@@ -1,0 +1,196 @@
+// Abgleich zwischen Gerät und Cloud-Speicher (vorerst Google Drive).
+// In der Cloud liegen nur verschlüsselte Dateien:
+//   dt-keys.json      – verschlossener Hauptschlüssel (Passwort + Notfallschlüssel)
+//   dt-c-<bereich>.json – alle Einträge eines Bereichs, verschlüsselt
+// Regel: pro Eintrag gewinnt die neueste Änderung (updatedAt).
+
+import * as drive from './drive.js';
+import { meta } from './db.js';
+import { store, keyring, onChange } from './store.js';
+import { encryptJSON, decryptJSON } from './crypto.js';
+
+const KEYS_FILE = 'dt-keys.json';
+const collFile = (c) => `dt-c-${c}.json`;
+const DEBOUNCE_MS = 3000;
+
+const state = { status: 'off', message: '', lastSync: null, busy: false };
+const listeners = new Set();
+let timer = null;
+const changedDuringSync = new Set();
+
+export const syncState = () => ({ ...state });
+export const onSyncState = (fn) => (listeners.add(fn), () => listeners.delete(fn));
+
+function setState(patch) {
+  Object.assign(state, patch);
+  listeners.forEach((fn) => fn(syncState()));
+}
+
+async function getSyncMeta() {
+  return (await meta.get('sync')) || { connected: false, known: {}, dirty: [], lastSync: null };
+}
+const saveSyncMeta = (m) => meta.set('sync', m);
+
+/** Merkt sich geänderte Bereiche und startet den Abgleich nach kurzer Pause. */
+export function initSync() {
+  onChange(async (coll, source) => {
+    if (source !== 'local') return;
+    if (state.busy) changedDuringSync.add(coll);
+    const m = await getSyncMeta();
+    if (!m.dirty.includes(coll)) m.dirty.push(coll);
+    await saveSyncMeta(m);
+    if (m.connected) schedule();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncNow({ quiet: true });
+  });
+  getSyncMeta().then((m) => {
+    state.lastSync = m.lastSync;
+    if (!drive.configured()) setState({ status: 'off', message: 'Abgleich nicht eingerichtet' });
+    else if (!m.connected) setState({ status: 'off', message: 'Nicht mit Google verbunden' });
+    else syncNow({ quiet: true });
+  });
+}
+
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(() => syncNow({ quiet: true }), DEBOUNCE_MS);
+}
+
+export async function isConnected() {
+  return (await getSyncMeta()).connected;
+}
+
+/** Schlüsseldatei aus der Cloud holen (für „schon auf anderem Gerät eingerichtet“). */
+export async function fetchRemoteKeyfile() {
+  const files = await drive.listFiles();
+  if (!files[KEYS_FILE]) return null;
+  return drive.readFile(files[KEYS_FILE].id);
+}
+
+/** Nach Google-Anmeldung: Gerät als verbunden markieren und abgleichen. */
+export async function connect() {
+  const m = await getSyncMeta();
+  m.connected = true;
+  // Beim ersten Verbinden alles hochladen, was lokal schon existiert.
+  m.dirty = [...new Set([...m.dirty, ...(await store.collections())])];
+  m.keysSyncedAt = null;
+  await saveSyncMeta(m);
+  return syncNow();
+}
+
+export async function disconnect() {
+  const m = await getSyncMeta();
+  m.connected = false;
+  m.known = {};
+  await saveSyncMeta(m);
+  drive.clearToken();
+  setState({ status: 'off', message: 'Nicht mit Google verbunden' });
+}
+
+/** Lokale Schlüsseldatei hat sich geändert (z. B. neues Passwort). */
+export async function keysChanged() {
+  if ((await getSyncMeta()).connected) schedule();
+}
+
+function merge(local, remote) {
+  const byId = new Map(local.map((r) => [r.id, r]));
+  const toLocal = [];
+  for (const r of remote) {
+    const l = byId.get(r.id);
+    if (!l || r.updatedAt > l.updatedAt) {
+      byId.set(r.id, r);
+      toLocal.push(r);
+    }
+  }
+  const remoteById = new Map(remote.map((r) => [r.id, r]));
+  const remoteBehind = [...byId.values()].some((r) => {
+    const x = remoteById.get(r.id);
+    return !x || x.updatedAt < r.updatedAt;
+  });
+  return { merged: [...byId.values()], toLocal, remoteBehind };
+}
+
+async function syncKeys(files, m) {
+  const local = await meta.get('keyfile');
+  const remoteInfo = files[KEYS_FILE];
+  if (!remoteInfo) {
+    const r = await drive.writeFile(KEYS_FILE, local);
+    m.known[KEYS_FILE] = r.modifiedTime;
+    m.keysSyncedAt = local.updatedAt;
+    return;
+  }
+  if (m.known[KEYS_FILE] === remoteInfo.modifiedTime && m.keysSyncedAt === local.updatedAt) return;
+  const remote = await drive.readFile(remoteInfo.id);
+  if (remote.keyId !== local.keyId) {
+    throw new Error('In Google Drive liegt ein anderer DayTracker-Schlüssel. Dieses Gerät wurde getrennt eingerichtet.');
+  }
+  let current = local;
+  if (remote.updatedAt > local.updatedAt) {
+    await meta.set('keyfile', remote);
+    current = remote;
+  } else if (remote.updatedAt < local.updatedAt) {
+    const r = await drive.writeFile(KEYS_FILE, local, remoteInfo.id);
+    remoteInfo.modifiedTime = r.modifiedTime;
+  }
+  m.known[KEYS_FILE] = remoteInfo.modifiedTime;
+  m.keysSyncedAt = current.updatedAt;
+}
+
+// Während des Abgleichs geänderte Bereiche nicht verlieren.
+async function finishMeta(m) {
+  m.dirty = [...new Set([...m.dirty, ...changedDuringSync])];
+  await saveSyncMeta(m);
+  if (changedDuringSync.size) schedule();
+  changedDuringSync.clear();
+}
+
+/** Einen kompletten Abgleich durchführen. */
+export async function syncNow({ quiet = false } = {}) {
+  if (state.busy) return;
+  const m = await getSyncMeta();
+  if (!drive.configured() || !m.connected || !keyring.key) return;
+  if (!drive.hasToken()) {
+    setState({ status: 'auth', message: 'Für den Abgleich bei Google anmelden' });
+    return;
+  }
+  setState({ busy: true, status: 'busy', message: 'Gleiche ab …' });
+  changedDuringSync.clear();
+  try {
+    const files = await drive.listFiles();
+    await syncKeys(files, m);
+
+    const colls = new Set(await store.collections());
+    for (const name of Object.keys(files)) if (name.startsWith('dt-c-')) colls.add(name.slice(5, -5));
+
+    for (const coll of colls) {
+      const name = collFile(coll);
+      const info = files[name];
+      const isDirty = m.dirty.includes(coll);
+      const remoteChanged = info && m.known[name] !== info.modifiedTime;
+      if (!isDirty && !remoteChanged && info) continue;
+
+      let remote = [];
+      if (info) remote = (await decryptJSON(keyring.key, await drive.readFile(info.id))).records || [];
+      const local = await store.dump(coll);
+      const { merged, toLocal, remoteBehind } = merge(local, remote);
+      await store.apply(coll, toLocal);
+      if (remoteBehind || !info) {
+        const box = await encryptJSON(keyring.key, { records: merged });
+        const r = await drive.writeFile(name, { v: 1, ...box }, info && info.id);
+        m.known[name] = r.modifiedTime;
+      } else {
+        m.known[name] = info.modifiedTime;
+      }
+      m.dirty = m.dirty.filter((c) => c !== coll);
+    }
+    m.lastSync = Date.now();
+    await finishMeta(m);
+    setState({ busy: false, status: 'ok', message: 'Abgeglichen', lastSync: m.lastSync });
+  } catch (e) {
+    await finishMeta(m);
+    const auth = e instanceof drive.AuthError;
+    setState({ busy: false, status: auth ? 'auth' : 'error', message: e.message });
+    if (!quiet && !auth) throw e;
+  }
+}
