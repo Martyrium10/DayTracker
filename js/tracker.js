@@ -517,7 +517,7 @@ function meter(v, cls = '') {
   return wrap;
 }
 
-/** Kurve als SVG: x = Tag, y = 1–5. Stimmung durchgezogen, Energie gestrichelt.
+/** Kurve als SVG: x = Tag, y = 1–5. Stimmung rot, Energie grün, beide durchgezogen.
  *  Lücken (kein Eintrag) unterbrechen die Linie. */
 function moodCurve(moods, energies) {
   const n = moods.length;

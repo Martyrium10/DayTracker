@@ -245,11 +245,11 @@ table.month .pnum { font-size: 1.1rem; text-align: right; }
 .curve .ax { fill: var(--p-muted); font-size: 10px; font-family: system-ui, sans-serif; }
 .curve .ln { fill: none; stroke: var(--p-mood); stroke-width: 2; stroke-linejoin: round; }
 .curve .pt { fill: var(--p-mood); }
-.curve .ln-e { fill: none; stroke: var(--p-energy); stroke-width: 2; stroke-dasharray: 5 3; stroke-linejoin: round; }
+.curve .ln-e { fill: none; stroke: var(--p-energy); stroke-width: 2; stroke-linejoin: round; }
 .curve .pt-e { fill: var(--p-bg); stroke: var(--p-energy); stroke-width: 1.6; }
 .legend { display: flex; gap: 16px; margin-top: 4px; color: var(--p-muted); }
 .legend span::before { content: ''; display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--p-mood); }
-.legend .lg-energy::before { border-top: 2px dashed var(--p-energy); }
+.legend .lg-energy::before { border-top: 2px solid var(--p-energy); }
 .mood-meter.small { height: 10px; width: 36px; border-width: 1px; vertical-align: middle; }
 table.month .ecell { text-align: center; }
 .sum-row { display: grid; grid-template-columns: 6.5em 3em 1fr; align-items: center; gap: 8px; margin: 8px 0; }
