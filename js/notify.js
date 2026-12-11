@@ -39,7 +39,7 @@ export function plan({ tasks, eveningTime: time, closedDays, now = new Date() })
       body: 'Erinnerung',
       channelId: 'erinnerungen',
       schedule: { at: new Date(t.remind), allowWhileIdle: true },
-      extra: { hash: `#todos/aktiv/alle/${t.id}` },
+      extra: { hash: `#todos/aktiv/alle/!${t.id}` }, // Reiter öffnen, Aufgabe aufblinken
       ...STYLE,
     });
   }

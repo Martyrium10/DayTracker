@@ -417,6 +417,14 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .tlist { list-style: none; margin: 0; padding: 0; }
 .todo { border-bottom: 1px solid var(--line); }
 .todo.dragging { background: var(--panel); opacity: 0.85; }
+.todo.flash { animation: todo-flash 1.3s ease-in-out 3; border-radius: var(--radius); }
+@keyframes todo-flash {
+  0%, 100% { background: transparent; box-shadow: none; }
+  50% { background: color-mix(in srgb, var(--accent) 24%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .todo.flash { animation: none; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+}
 .todo.open { background: var(--panel); border-radius: var(--radius); border-bottom-color: transparent; margin: 6px 0; }
 .trow { display: flex; align-items: flex-start; gap: 8px; padding: 10px 6px; }
 .drag { cursor: grab; color: var(--muted); padding: 4px 2px; touch-action: none; user-select: none; letter-spacing: -3px; opacity: 0.5; }
