@@ -1,0 +1,648 @@
+// To-dos: Listen, Horizont Aktiv/Irgendwann, Priorität, Fälligkeit, Erinnerung,
+// Wiederholung, Teilschritte, Notiz, Sortieren (von Hand / Fälligkeit / Priorität).
+// Bereiche: „todo“ (ein verschlüsselter Eintrag pro Aufgabe), „todoliste“ (Listen),
+// „todometa“ (ID „review“: letzte Durchsicht der Irgendwann-Liste).
+// Startlisten stehen in js/config.js und werden erst gespeichert, wenn man sie ändert.
+
+import { h } from './ui.js';
+import { store, onChange } from './store.js';
+import * as sync from './sync.js';
+import { TODO_LISTS } from './config.js';
+import { seeded } from './pen.js';
+
+export const COLL = 'todo';
+export const LIST_COLL = 'todoliste';
+export const META_COLL = 'todometa';
+const SORT_KEY = 'dt_todoSort';
+const DAY = 864e5;
+export const STALE_DAYS = 30; // aktive Aufgabe so lange unberührt → Frage „nach Irgendwann?“
+export const REVIEW_DAYS = 30; // Durchsicht der Irgendwann-Liste
+const TABS = [['aktiv', 'Aktiv'], ['irgendwann', 'Irgendwann'], ['erledigt', 'Erledigt']];
+const PRIOS = [['hoch', 'Hoch'], ['normal', 'Normal'], ['niedrig', 'Niedrig']];
+const PRIO_RANK = { hoch: 0, normal: 1, niedrig: 2 };
+const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const REPEATS = [['', 'Keine'], ['taeglich', 'Täglich'], ['wochentage', 'An Wochentagen'], ['monatlich', 'Monatlich'], ['nach', 'X Tage nach Erledigen']];
+
+// ---------- Datum ----------
+const pad = (n) => String(n).padStart(2, '0');
+const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseDay = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+export const addDays = (s, n) => {
+  const d = parseDay(s);
+  d.setDate(d.getDate() + n);
+  return isoDay(d);
+};
+const today = () => isoDay(new Date());
+const nowLocal = () => {
+  const d = new Date();
+  return `${isoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const wdIndex = (s) => (parseDay(s).getDay() + 6) % 7; // Mo = 0
+const dayDiff = (a, b) => Math.round((parseDay(b) - parseDay(a)) / DAY);
+const monthStep = (s, dom) => {
+  const d = parseDay(s);
+  const last = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
+  return isoDay(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(dom, last)));
+};
+
+/** Nächste Fälligkeit einer wiederkehrenden Aufgabe, erledigt am Tag `doneDay`. */
+export function nextDue(t, doneDay = today()) {
+  const r = t.repeat;
+  if (!r?.type) return null;
+  if (r.type === 'nach') return addDays(doneDay, Math.max(1, Number(r.n) || 1));
+  const start = t.due || doneDay;
+  const dom = Number(start.slice(8));
+  const step = (s) => {
+    if (r.type === 'monatlich') return monthStep(s, dom);
+    if (r.type === 'wochentage') {
+      const days = r.days?.length ? r.days : [wdIndex(start)];
+      let x = s;
+      for (let i = 0; i < 7; i++) {
+        x = addDays(x, 1);
+        if (days.includes(wdIndex(x))) break;
+      }
+      return x;
+    }
+    return addDays(s, 1); // täglich
+  };
+  let d = step(start);
+  for (let i = 0; d <= doneDay && i < 2000; i++) d = step(d);
+  return d;
+}
+
+/** „heute“, „morgen“, „Mi“, „12. Jan.“ … */
+export function fmtDue(s) {
+  if (!s) return '';
+  const diff = dayDiff(today(), s);
+  if (diff === 0) return 'heute';
+  if (diff === 1) return 'morgen';
+  if (diff === -1) return 'gestern';
+  if (diff > 1 && diff < 7) return parseDay(s).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+  const sameYear = s.slice(0, 4) === today().slice(0, 4);
+  return parseDay(s).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+const dueClass = (s) => {
+  if (!s) return '';
+  const diff = dayDiff(today(), s);
+  return diff < 0 ? 'overdue' : diff <= 1 ? 'soon' : '';
+};
+
+// ---------- Daten ----------
+export function newTask(over = {}) {
+  const now = Date.now();
+  return {
+    title: '', note: '', list: '', horizon: 'aktiv', prio: 'normal',
+    due: '', dueTime: '', remind: '', remindSeen: false, repeat: null,
+    steps: [], done: false, doneAt: null, doneLog: [],
+    order: -now, // neue Aufgaben oben
+    createdAt: now, touchedAt: now,
+    planned: '', // Auswahl „für heute/morgen“ (Etappe ④)
+    ...over,
+  };
+}
+const norm = (id, d) => ({ ...newTask(), ...d, id, steps: (d.steps || []).map((s) => ({ ...s })), doneLog: [...(d.doneLog || [])], repeat: d.repeat ? { ...d.repeat } : null });
+const clone = (t) => JSON.parse(JSON.stringify(t));
+const dataOf = ({ id, ...d }) => d;
+
+export async function loadTasks() {
+  return (await store.list(COLL)).map((r) => norm(r.id, r.data));
+}
+
+/** Listen: Startlisten aus config.js, solange es keinen Eintrag mit ihrer ID gibt (auch keinen gelöschten). */
+export async function loadLists() {
+  const all = await store.dump(LIST_COLL);
+  const ids = new Set(all.map((r) => r.id));
+  const out = TODO_LISTS.map((l, i) => ({ id: l.id, name: l.name, order: i })).filter((l) => !ids.has(l.id));
+  all.forEach((r) => !r.deleted && out.push({ order: 0, ...r.data, id: r.id }));
+  return out.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+}
+
+const saveTask = (t, touch = true) => {
+  if (touch) t.touchedAt = Date.now();
+  return store.put(COLL, dataOf(t), t.id);
+};
+
+/** Aktive Aufgabe ist lange unberührt (ohne Wiederholung, nicht in Zukunft fällig). */
+export const isStale = (t) =>
+  t.horizon === 'aktiv' && !t.done && !t.repeat?.type && !(t.due && t.due >= today()) && Date.now() - t.touchedAt > STALE_DAYS * DAY;
+
+/** Erinnerungen, die jetzt fällig und noch nicht bestätigt sind. */
+export const dueReminders = (tasks) =>
+  tasks.filter((t) => t.horizon === 'aktiv' && !t.done && t.remind && !t.remindSeen && t.remind <= nowLocal())
+    .sort((a, b) => a.remind.localeCompare(b.remind));
+
+function compare(sort) {
+  const byOrder = (a, b) => a.order - b.order;
+  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
+  const byPrio = (a, b) => PRIO_RANK[a.prio] - PRIO_RANK[b.prio];
+  if (sort === 'faellig') return (a, b) => byDue(a, b) || byPrio(a, b) || byOrder(a, b);
+  if (sort === 'prio') return (a, b) => byPrio(a, b) || byDue(a, b) || byOrder(a, b);
+  return byOrder;
+}
+
+// ---------- Stift-Häkchen ----------
+/** Kreis wie von Hand gezogen, bei erledigt mit lila Häkchen. Fester Zufall pro Aufgabe. */
+function checkSvg(seed, on, animate = false) {
+  const rnd = seeded(seed);
+  const r = (a, b) => a + rnd() * (b - a);
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    return e;
+  };
+  const svg = mk('svg', { viewBox: '0 0 24 24', class: 'tick-svg', 'aria-hidden': 'true' });
+  // Kreis: leicht unrund, Anfang und Ende überlappen ein Stück
+  const a0 = r(0, Math.PI * 2);
+  const pts = [];
+  for (let i = 0; i <= 26; i++) {
+    const a = a0 + (i / 24) * Math.PI * 2;
+    const rad = 8.6 + r(-0.35, 0.35) + (i > 22 ? 0.4 : 0);
+    pts.push(`${(12 + Math.cos(a) * rad).toFixed(2)} ${(12 + Math.sin(a) * rad).toFixed(2)}`);
+  }
+  svg.append(mk('path', { class: 'ring', d: 'M' + pts.join(' L') }));
+  if (on) {
+    const j = () => r(-0.6, 0.6);
+    const d = `M${6 + j()} ${12.5 + j()} Q${8.6 + j()} ${14.6 + j()} ${10.2 + j()} ${17.6 + j()} Q${13.5 + j()} ${10 + j()} ${21.5 + j()} ${2.5 + j()}`;
+    svg.append(mk('path', { class: 'tick' + (animate ? ' draw' : ''), d, pathLength: '1' }));
+  }
+  return svg;
+}
+
+// ---------- Hinweisleiste für Erinnerungen (oben in der App) ----------
+let barEl = null;
+async function refreshBar() {
+  const bar = barEl;
+  if (!bar) return;
+  const due = dueReminders(await loadTasks());
+  if (!bar.isConnected) return;
+  bar.hidden = !due.length;
+  bar.replaceChildren(...due.slice(0, 3).map((t) =>
+    h('div', { class: 'remind-item' },
+      h('span', { class: 'remind-ico', 'aria-hidden': 'true' }, '⏰'),
+      h('a', { href: `#todos/aktiv/alle/${t.id}`, class: 'remind-title' }, t.title || '(ohne Titel)'),
+      h('span', { class: 'muted small' }, t.due ? `fällig ${fmtDue(t.due)}` : ''),
+      h('button', {
+        class: 'btn small', type: 'button',
+        onclick: async () => {
+          t.remindSeen = true;
+          await saveTask(t, false);
+        },
+      }, 'OK'))),
+    due.length > 3 ? h('div', { class: 'muted small' }, `+ ${due.length - 3} weitere`) : null);
+}
+setInterval(refreshBar, 30000);
+onChange((coll) => coll === COLL && refreshBar());
+
+export function reminderBar() {
+  barEl = h('div', { class: 'remind-bar', id: 'remind-bar', hidden: true, role: 'status' });
+  refreshBar();
+  return barEl;
+}
+
+// ---------- Seite ----------
+let toastTimer = null;
+
+export function todosView(args = []) {
+  const tab = TABS.some(([id]) => id === args[0]) ? args[0] : 'aktiv';
+  const listSel = args[1] || 'alle';
+  let openId = args[2] || null;
+  let sort = localStorage.getItem(SORT_KEY) || 'hand';
+  let tasks = [];
+  let lists = [];
+  let review = null;
+  let editLists = false;
+  const timers = new Map(); // verzögertes Speichern beim Tippen
+
+  const root = h('section', { class: 'todos', id: 'todos' });
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
+  const toast = h('div', { class: 'toast', id: 'toast', hidden: true, role: 'status' });
+  root.append(h('h2', {}, 'To-dos'), body, toast);
+
+  const href = (t = tab, l = listSel) => `#todos/${t}/${l}`;
+  const listName = (id) => lists.find((l) => l.id === id)?.name || '–';
+  const defaultList = () => (lists.some((l) => l.id === listSel) ? listSel : lists[0]?.id || '');
+
+  const saveLater = (t) => {
+    clearTimeout(timers.get(t.id));
+    timers.set(t.id, setTimeout(() => {
+      timers.delete(t.id);
+      saveTask(t);
+    }, 400));
+  };
+  const flush = () => {
+    for (const [id, tm] of timers) {
+      clearTimeout(tm);
+      const t = tasks.find((x) => x.id === id);
+      if (t) saveTask(t);
+    }
+    timers.clear();
+  };
+  window.addEventListener('hashchange', flush, { once: true });
+  window.addEventListener('pagehide', flush, { once: true });
+
+  async function load() {
+    [tasks, lists, review] = await Promise.all([loadTasks(), loadLists(), store.get(META_COLL, 'review')]);
+    draw();
+  }
+
+  function showToast(text, undo) {
+    clearTimeout(toastTimer);
+    toast.hidden = false;
+    toast.replaceChildren(h('span', {}, text),
+      undo ? h('button', { class: 'link', type: 'button', id: 'undo', onclick: async () => {
+        toast.hidden = true;
+        await undo();
+      } }, 'Rückgängig') : null);
+    toastTimer = setTimeout(() => (toast.hidden = true), 5000);
+  }
+
+  // --- Abhaken ---
+  async function toggle(t, li) {
+    const before = clone(t);
+    const doing = !t.done;
+    if (doing) {
+      li?.classList.add('leaving');
+      li?.querySelector('.tcheck')?.replaceChildren(checkSvg(t.id, true, true));
+      await new Promise((r) => setTimeout(r, 550));
+    }
+    let text;
+    if (doing && t.repeat?.type) {
+      const d = today();
+      const nd = nextDue(t, d);
+      if (t.remind) {
+        const shift = t.due ? dayDiff(t.due, nd) : dayDiff(t.remind.slice(0, 10), nd);
+        t.remind = addDays(t.remind.slice(0, 10), shift) + t.remind.slice(10);
+      }
+      t.doneLog.push(d);
+      t.due = nd;
+      t.remindSeen = false;
+      t.steps.forEach((s) => (s.done = false));
+      text = `Erledigt. Nächstes Mal: ${fmtDue(nd)}`;
+    } else {
+      t.done = doing;
+      t.doneAt = doing ? Date.now() : null;
+      text = doing ? 'Erledigt' : 'Wieder offen';
+    }
+    await saveTask(t);
+    draw();
+    showToast(text, async () => {
+      Object.assign(t, before);
+      await saveTask(t);
+      draw();
+    });
+  }
+
+  // --- Zeichnen ---
+  function draw() {
+    if (!root.isConnected) return;
+    const focusId = document.activeElement?.id;
+    const tabs = h('div', { class: 'tseg', role: 'tablist' },
+      TABS.map(([id, label]) => {
+        const n = tasks.filter((t) => (id === 'erledigt' ? t.done : !t.done && t.horizon === id) && (listSel === 'alle' || t.list === listSel)).length;
+        return h('a', { href: href(id), class: id === tab ? 'on' : '', id: `tab-${id}` }, label, id !== 'erledigt' && n ? h('span', { class: 'cnt' }, String(n)) : null);
+      }));
+    const chips = h('div', { class: 'chips' },
+      h('a', { href: href(tab, 'alle'), class: 'chip' + (listSel === 'alle' ? ' on' : '') }, 'Alle'),
+      lists.map((l) => h('a', { href: href(tab, l.id), class: 'chip' + (listSel === l.id ? ' on' : ''), 'data-list': l.id }, l.name)),
+      h('button', { class: 'chip ghost', type: 'button', id: 'edit-lists', title: 'Listen bearbeiten', onclick: () => ((editLists = !editLists), draw()) }, editLists ? 'Fertig' : '✎ Listen'));
+
+    const parts = [tabs, chips];
+    if (editLists) parts.push(listEditor());
+    const rb = reviewBanner();
+    if (rb) parts.push(rb);
+    if (tab !== 'erledigt') parts.push(addForm());
+    if (tab === 'aktiv') parts.push(sortBar());
+
+    let shown = tasks.filter((t) => (listSel === 'alle' || t.list === listSel));
+    if (tab === 'erledigt') shown = shown.filter((t) => t.done).sort((a, b) => b.doneAt - a.doneAt);
+    else shown = shown.filter((t) => !t.done && t.horizon === tab).sort(compare(tab === 'aktiv' ? sort : 'hand'));
+    const ul = h('ul', { class: 'tlist', id: 'tlist' }, shown.map((t) => item(t, tab !== 'erledigt' && (tab !== 'aktiv' || sort === 'hand'))));
+    parts.push(shown.length ? ul : h('p', { class: 'muted empty' }, { aktiv: 'Keine offenen Aufgaben.', irgendwann: 'Noch nichts für irgendwann.', erledigt: 'Noch nichts erledigt.' }[tab]));
+    body.replaceChildren(...parts);
+    if (focusId) document.getElementById(focusId)?.focus();
+  }
+
+  function sortBar() {
+    const sel = h('select', { id: 'sort', 'aria-label': 'Sortieren' },
+      [['hand', 'Von Hand'], ['faellig', 'Nach Fälligkeit'], ['prio', 'Nach Priorität']].map(([v, l]) => h('option', { value: v, selected: v === sort }, l)));
+    sel.onchange = () => {
+      sort = sel.value;
+      localStorage.setItem(SORT_KEY, sort);
+      draw();
+    };
+    return h('div', { class: 'sortbar' }, h('span', { class: 'muted small' }, 'Sortieren:'), sel);
+  }
+
+  function addForm() {
+    const inp = h('input', { type: 'text', id: 'new-task', autocomplete: 'off', placeholder: `Neue Aufgabe${tab === 'irgendwann' ? ' für irgendwann' : ''} in ${listName(defaultList())} …` });
+    return h('form', {
+      class: 'addform',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const title = inp.value.trim();
+        if (!title || !lists.length) return;
+        const t = { id: '', ...newTask({ title, list: defaultList(), horizon: tab }) };
+        const minOrder = Math.min(0, ...tasks.map((x) => x.order));
+        t.order = Math.min(t.order, minOrder - 1);
+        t.id = await store.put(COLL, dataOf(t));
+        tasks.push(t);
+        inp.value = '';
+        draw();
+        document.getElementById('new-task')?.focus();
+      },
+    }, inp, h('button', { class: 'btn primary', type: 'submit' }, '＋'));
+  }
+
+  function reviewBanner() {
+    const later = tasks.filter((t) => !t.done && t.horizon === 'irgendwann');
+    if (!later.length) return null;
+    const since = review?.at || Math.min(...later.map((t) => t.createdAt));
+    if (Date.now() - since < REVIEW_DAYS * DAY) return null;
+    const done = h('button', { class: 'btn small', type: 'button', id: 'review-done', onclick: async () => {
+      review = { at: Date.now() };
+      await store.put(META_COLL, review, 'review');
+      draw();
+    } }, 'Durchgesehen');
+    return h('div', { class: 'banner', id: 'review-banner' },
+      h('span', {}, `Monatliche Durchsicht: ${later.length} Aufgabe${later.length > 1 ? 'n' : ''} für irgendwann. Noch aktuell? Etwas davon jetzt angehen?`),
+      h('div', { class: 'row' }, tab === 'irgendwann' ? null : h('a', { class: 'btn small', href: href('irgendwann', 'alle') }, 'Ansehen'), done));
+  }
+
+  function listEditor() {
+    const box = h('div', { class: 'card listedit', id: 'list-editor' });
+    const save = (l) => store.put(LIST_COLL, { name: l.name, order: l.order }, l.id);
+    lists.forEach((l, i) => {
+      const name = h('input', { type: 'text', value: l.name, 'aria-label': 'Name der Liste' });
+      name.onchange = async () => {
+        if (!name.value.trim()) return (name.value = l.name);
+        l.name = name.value.trim();
+        await save(l);
+        draw();
+      };
+      const move = (dir) => async () => {
+        const other = lists[i + dir];
+        if (!other) return;
+        lists.forEach((x, k) => (x.order = k));
+        [l.order, other.order] = [other.order, l.order];
+        await Promise.all([save(l), save(other)]);
+        lists.sort((a, b) => a.order - b.order);
+        draw();
+      };
+      const n = tasks.filter((t) => t.list === l.id).length;
+      const del = h('button', { class: 'btn small danger', type: 'button', disabled: lists.length < 2 });
+      del.textContent = 'Löschen';
+      del.onclick = async () => {
+        if (!del.dataset.sure) {
+          del.dataset.sure = '1';
+          del.textContent = n ? `Wirklich? ${n} Aufgabe${n > 1 ? 'n' : ''} weg` : 'Wirklich?';
+          return;
+        }
+        await store.remove(LIST_COLL, l.id);
+        for (const t of tasks.filter((x) => x.list === l.id)) await store.remove(COLL, t.id);
+        tasks = tasks.filter((x) => x.list !== l.id);
+        lists = lists.filter((x) => x.id !== l.id);
+        if (listSel === l.id) location.hash = href(tab, 'alle');
+        else draw();
+      };
+      box.append(h('div', { class: 'lrow' }, name,
+        h('button', { class: 'btn small', type: 'button', 'aria-label': 'Nach oben', disabled: i === 0, onclick: move(-1) }, '↑'),
+        h('button', { class: 'btn small', type: 'button', 'aria-label': 'Nach unten', disabled: i === lists.length - 1, onclick: move(1) }, '↓'),
+        del));
+    });
+    const add = h('input', { type: 'text', id: 'new-list', placeholder: 'Neue Liste …' });
+    box.append(h('form', {
+      class: 'lrow',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const name = add.value.trim();
+        if (!name) return;
+        const l = { name, order: Math.max(-1, ...lists.map((x) => x.order)) + 1 };
+        l.id = await store.put(LIST_COLL, l);
+        lists.push(l);
+        draw();
+      },
+    }, add, h('button', { class: 'btn small', type: 'submit' }, 'Hinzufügen')));
+    return box;
+  }
+
+  function metaLine(t) {
+    const bits = [];
+    if (listSel === 'alle') bits.push(h('span', { class: 'm-list' }, listName(t.list)));
+    if (t.horizon === 'aktiv' && !t.done) {
+      if (t.prio !== 'normal') bits.push(h('span', { class: `m-prio ${t.prio}` }, t.prio === 'hoch' ? '!! Hoch' : 'Niedrig'));
+      if (t.due) bits.push(h('span', { class: `m-due ${dueClass(t.due)}` }, fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
+      if (t.repeat?.type) bits.push(h('span', { title: 'Wiederholt sich' }, '↻'));
+      if (t.remind) bits.push(h('span', { title: 'Erinnerung' }, `⏰ ${fmtDue(t.remind.slice(0, 10))} ${t.remind.slice(11)}`));
+    }
+    if (t.done && t.doneAt) bits.push(h('span', {}, 'erledigt ' + fmtDue(isoDay(new Date(t.doneAt)))));
+    if (t.steps.length) bits.push(h('span', {}, `☑ ${t.steps.filter((s) => s.done).length}/${t.steps.length}`));
+    if (t.note.trim()) bits.push(h('span', { title: 'Notiz' }, '≡'));
+    return bits.length ? h('div', { class: 'tmeta' }, bits) : null;
+  }
+
+  function item(t, draggable) {
+    const li = h('li', { class: `todo prio-${t.prio}${t.done ? ' done' : ''}${openId === t.id ? ' open' : ''}`, 'data-id': t.id });
+    const check = h('button', {
+      class: 'tcheck' + (t.done ? ' on' : ''), type: 'button',
+      'aria-label': t.done ? 'Wieder öffnen' : 'Erledigt', 'aria-pressed': String(!!t.done),
+      onclick: () => toggle(t, li),
+    }, checkSvg(t.id, t.done));
+    const main = h('div', { class: 'tmain', onclick: () => ((openId = openId === t.id ? null : t.id), draw()) },
+      h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), metaLine(t));
+    const row = h('div', { class: 'trow' }, draggable ? dragHandle(li, t) : null, check, main);
+    li.append(row);
+    if (tab === 'aktiv' && isStale(t)) {
+      li.append(h('div', { class: 'stale' },
+        h('span', {}, `Seit über ${STALE_DAYS} Tagen unberührt. Nach Irgendwann?`),
+        h('button', { class: 'btn small', type: 'button', onclick: async () => {
+          t.horizon = 'irgendwann';
+          await saveTask(t);
+          draw();
+        } }, 'Nach Irgendwann'),
+        h('button', { class: 'btn small', type: 'button', onclick: async () => {
+          await saveTask(t);
+          draw();
+        } }, 'Bleibt aktiv')));
+    }
+    if (openId === t.id) li.append(editor(t));
+    return li;
+  }
+
+  // Ziehen zum Sortieren (Maus und Finger)
+  function dragHandle(li, t) {
+    const handle = h('span', { class: 'drag', title: 'Ziehen zum Sortieren', 'aria-hidden': 'true' }, '⋮⋮');
+    handle.onpointerdown = (e) => {
+      e.preventDefault();
+      const ul = li.parentElement;
+      li.classList.add('dragging');
+      const onMove = (ev) => {
+        const items = [...ul.children].filter((x) => x !== li);
+        const next = items.find((x) => {
+          const r = x.getBoundingClientRect();
+          return ev.clientY < r.top + r.height / 2;
+        });
+        if (next !== li.nextElementSibling) ul.insertBefore(li, next || null);
+      };
+      const onUp = async () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        li.classList.remove('dragging');
+        const prev = tasks.find((x) => x.id === li.previousElementSibling?.dataset.id);
+        const next = tasks.find((x) => x.id === li.nextElementSibling?.dataset.id);
+        const order = prev && next ? (prev.order + next.order) / 2 : prev ? prev.order + 1000 : next ? next.order - 1000 : t.order;
+        if (order !== t.order) {
+          t.order = order;
+          await saveTask(t);
+        }
+        draw();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    };
+    return handle;
+  }
+
+  function seg(opts, value, onPick, id) {
+    return h('div', { class: 'tseg small', id }, opts.map(([v, l]) =>
+      h('button', { type: 'button', class: v === value ? 'on' : '', onclick: () => onPick(v) }, l)));
+  }
+
+  function editor(t) {
+    const set = async (fn) => {
+      fn();
+      await saveTask(t);
+      draw();
+    };
+    const field = (label, ...els) => h('div', { class: 'field' }, h('label', {}, label), h('div', { class: 'frow' }, ...els));
+    const clearBtn = (fn) => h('button', { class: 'btn small', type: 'button', 'aria-label': 'Leeren', onclick: () => set(fn) }, '×');
+
+    const title = h('input', { type: 'text', id: 'ed-title', value: t.title, 'aria-label': 'Titel' });
+    title.oninput = () => {
+      t.title = title.value;
+      saveLater(t);
+    };
+    title.onchange = () => draw();
+
+    const listSelEl = h('select', { id: 'ed-list' }, lists.map((l) => h('option', { value: l.id, selected: l.id === t.list }, l.name)));
+    listSelEl.onchange = () => set(() => (t.list = listSelEl.value));
+
+    const parts = [
+      title,
+      h('div', { class: 'fgrid' },
+        field('Liste', listSelEl),
+        field('Horizont', seg([['aktiv', 'Aktiv'], ['irgendwann', 'Irgendwann']], t.horizon, (v) => set(() => (t.horizon = v)), 'ed-horizon'))),
+    ];
+
+    if (t.horizon === 'aktiv') {
+      const due = h('input', { type: 'date', id: 'ed-due', value: t.due });
+      due.onchange = () => set(() => (t.due = due.value));
+      const dueTime = h('input', { type: 'time', id: 'ed-due-time', value: t.dueTime, disabled: !t.due });
+      dueTime.onchange = () => set(() => (t.dueTime = dueTime.value));
+      const remind = h('input', { type: 'datetime-local', id: 'ed-remind', value: t.remind });
+      remind.onchange = () => set(() => {
+        t.remind = remind.value;
+        t.remindSeen = false;
+      });
+
+      const rep = h('select', { id: 'ed-repeat' }, REPEATS.map(([v, l]) => h('option', { value: v, selected: v === (t.repeat?.type || '') }, l)));
+      rep.onchange = () => set(() => {
+        const type = rep.value;
+        t.repeat = !type ? null : type === 'wochentage' ? { type, days: [wdIndex(t.due || today())] } : type === 'nach' ? { type, n: 7 } : { type };
+      });
+      const repExtra = [];
+      if (t.repeat?.type === 'wochentage') {
+        repExtra.push(h('div', { class: 'wdays', id: 'ed-wdays' }, WD.map((d, i) =>
+          h('button', { type: 'button', class: t.repeat.days.includes(i) ? 'on' : '', onclick: () => set(() => {
+            const days = new Set(t.repeat.days);
+            days.has(i) ? days.delete(i) : days.add(i);
+            if (days.size) t.repeat.days = [...days].sort();
+          }) }, d))));
+      }
+      if (t.repeat?.type === 'nach') {
+        const n = h('input', { type: 'number', id: 'ed-repeat-n', min: 1, max: 365, value: t.repeat.n, class: 'num' });
+        n.onchange = () => set(() => (t.repeat.n = Math.max(1, Math.min(365, Number(n.value) || 1))));
+        repExtra.push(h('span', { class: 'frow' }, n, h('span', { class: 'muted small' }, 'Tage nach Erledigen')));
+      }
+      parts.push(
+        h('div', { class: 'fgrid' },
+          field('Priorität', seg(PRIOS, t.prio, (v) => set(() => (t.prio = v)), 'ed-prio')),
+          field('Fällig', due, dueTime, t.due ? clearBtn(() => ((t.due = ''), (t.dueTime = ''))) : null),
+          field('Erinnerung', remind, t.remind ? clearBtn(() => (t.remind = '')) : null),
+          field('Wiederholung', rep, ...repExtra)),
+        t.remind ? h('p', { class: 'muted small' }, 'Erinnerung am PC als Hinweis oben in der App; aufs Handy kommt sie mit der Pixel-App.') : null
+      );
+    }
+
+    // Teilschritte
+    const steps = h('ul', { class: 'steps', id: 'ed-steps' }, t.steps.map((s, i) => {
+      const txt = h('input', { type: 'text', value: s.text, 'aria-label': 'Teilschritt' });
+      txt.oninput = () => {
+        s.text = txt.value;
+        saveLater(t);
+      };
+      return h('li', { class: s.done ? 'done' : '' },
+        h('button', { class: 'tcheck mini' + (s.done ? ' on' : ''), type: 'button', 'aria-label': 'Teilschritt erledigt', 'aria-pressed': String(!!s.done),
+          onclick: () => set(() => (s.done = !s.done)) }, checkSvg(t.id + i, s.done)),
+        txt,
+        h('button', { class: 'btn small', type: 'button', 'aria-label': 'Teilschritt löschen', onclick: () => set(() => t.steps.splice(i, 1)) }, '×'));
+    }));
+    const newStep = h('input', { type: 'text', id: 'ed-new-step', placeholder: 'Teilschritt hinzufügen …' });
+    const stepForm = h('form', { class: 'frow', onsubmit: async (e) => {
+      e.preventDefault();
+      if (!newStep.value.trim()) return;
+      await set(() => t.steps.push({ text: newStep.value.trim(), done: false }));
+      document.getElementById('ed-new-step')?.focus();
+    } }, newStep);
+
+    const note = h('textarea', { id: 'ed-note', placeholder: 'Notiz …' });
+    note.value = t.note;
+    note.oninput = () => {
+      t.note = note.value;
+      saveLater(t);
+    };
+
+    const del = h('button', { class: 'btn small danger', type: 'button', id: 'ed-delete' }, 'Aufgabe löschen');
+    del.onclick = async () => {
+      if (!del.dataset.sure) {
+        del.dataset.sure = '1';
+        del.textContent = 'Wirklich löschen?';
+        return;
+      }
+      clearTimeout(timers.get(t.id));
+      timers.delete(t.id);
+      const before = clone(t);
+      await store.remove(COLL, t.id);
+      tasks = tasks.filter((x) => x.id !== t.id);
+      openId = null;
+      draw();
+      showToast('Gelöscht', async () => {
+        await store.put(COLL, dataOf(before), before.id);
+        tasks.push(before);
+        draw();
+      });
+    };
+
+    const info = [`Erstellt ${new Date(t.createdAt).toLocaleDateString('de-DE')}`];
+    if (t.doneLog.length) info.push(`${t.doneLog.length}× erledigt, zuletzt ${fmtDue(t.doneLog[t.doneLog.length - 1])}`);
+    parts.push(
+      h('div', { class: 'field' }, h('label', {}, 'Teilschritte'), steps, stepForm),
+      h('div', { class: 'field' }, h('label', { for: 'ed-note' }, 'Notiz'), note),
+      h('div', { class: 'row' }, del, h('span', { class: 'muted small grow' }, info.join(' · ')),
+        h('button', { class: 'btn small', type: 'button', onclick: () => ((openId = null), flush(), draw()) }, 'Schließen')));
+    return h('div', { class: 'tedit', id: 'editor', onclick: (e) => e.stopPropagation() }, parts);
+  }
+
+  // Neu laden, wenn der Abgleich Daten gebracht hat (nicht während getippt wird).
+  const unsub = sync.onSyncState((st) => {
+    if (!root.isConnected) return unsub();
+    if (st.status === 'ok' && !root.contains(document.activeElement) && !timers.size) load();
+  });
+  load();
+  return root;
+}

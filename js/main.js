@@ -5,6 +5,7 @@ import { meta } from './db.js';
 import { keyring } from './store.js';
 import { showGate } from './gate.js';
 import { views } from './views.js';
+import { reminderBar } from './todos.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
 
@@ -79,6 +80,7 @@ function render() {
   mount(
     h('div', {},
       h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, syncPill()),
+      reminderBar(),
       h('main', { class: name === 'tracker' ? 'wide' : '' }, views[name]({ onLock: lock, args }))
     )
   );

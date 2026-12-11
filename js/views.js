@@ -1,9 +1,10 @@
-// Seiten der App. Heute, To-dos und Notizen werden in den Etappen ③–⑤ gefüllt.
+// Seiten der App. Heute und Notizen werden in den Etappen ④–⑤ gefüllt.
 
 import { h, msgLine, busy, checkNewPassword, formatTime } from './ui.js';
 import { meta } from './db.js';
 import { keyring } from './store.js';
 import { trackerView } from './tracker.js';
+import { todosView } from './todos.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
@@ -20,7 +21,7 @@ export const views = {
       h('div', { class: 'card placeholder' }, 'Hier entsteht deine Heute-Seite (Etappe ④).'));
   },
   tracker: ({ args }) => trackerView(args),
-  todos: () => placeholder('To-dos', 'Aufgaben mit Listen, Prioritäten und Fälligkeiten kommen in Etappe ③.'),
+  todos: ({ args }) => todosView(args),
   notizen: () => placeholder('Notizen', 'Notizen mit Tags, Anheften und Suche kommen in Etappe ⑤.'),
   einstellungen: (ctx) => settings(ctx),
 };
