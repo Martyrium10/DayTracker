@@ -596,6 +596,8 @@ function demoMonth(ym, daysIn) {
     if (date.getDay() === 1 || d === 1) ratings[`W-${isoWeek(date)}`] = ['schlecht', 'neutral', 'gut'][Math.floor(rnd() * 3)];
   }
   ratings[`M-${ym}`] = 'gut';
+  // Schlafenszeit am letzten Abend des Vormonats, damit der 1. eine Schlafdauer hat
+  byDay[addDays(`${ym}-01`, -1)] = normalize({ sleep: time(22 * 60, 165) });
   return { byDay, ratings };
 }
 
