@@ -11,4 +11,3 @@ export function systemBars(light) {
   plugin('SystemBars')?.setStyle({ style: light ? 'LIGHT' : 'DARK' }).catch(() => {});
 }
 
-export const APP_LATER = 'In der Handy-App kommt der Kalender mit einem späteren Update (direkt aus dem Handy-Kalender).';

@@ -1,10 +1,13 @@
 // Google-Kalender, nur lesen. Termine werden nur angezeigt: nie gespeichert und nie
 // abgeglichen (nur kurz im Speicher der Seite, damit nicht jeder Seitenwechsel neu lädt).
 // Eigene Anmeldung mit eigener Berechtigung (calendar.readonly), unabhängig vom Drive-Abgleich.
+// In der Handy-App stattdessen direkt der Kalender des Handys (alle Konten dort, ohne Google-Login).
 
 import { GOOGLE_CLIENT_ID } from './config.js';
 import { loadGis } from './drive.js';
-import { isApp, APP_LATER } from './native.js';
+import { isApp, plugin } from './native.js';
+
+const Cal = () => plugin('Calendar');
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
 const API = 'https://www.googleapis.com/calendar/v3';
@@ -16,7 +19,7 @@ const CACHE_MS = 5 * 60e3;
 const cache = new Map(); // `${von}|${bis}` → { at, events }
 let calendarsCache = null;
 
-export const configured = () => !!GOOGLE_CLIENT_ID;
+export const configured = () => isApp() || !!GOOGLE_CLIENT_ID;
 export const isOn = () => localStorage.getItem(ON_KEY) === '1';
 
 function savedToken() {
@@ -27,7 +30,8 @@ function savedToken() {
     return null;
   }
 }
-export const hasToken = () => !!savedToken();
+// App: Erlaubnis fehlt erst beim Lesen auf (dann Status „auth“).
+export const hasToken = () => isApp() || !!savedToken();
 
 /** Status für die Anzeige: off (nicht verbunden), auth (Anmeldung abgelaufen), ok. */
 export const status = () => (!isOn() ? 'off' : hasToken() ? 'ok' : 'auth');
@@ -36,8 +40,8 @@ export class CalAuthError extends Error {}
 
 /** Google-Fenster öffnen (muss aus einem Klick kommen). consent = beim ersten Verbinden. */
 export async function connect({ consent = false } = {}) {
+  if (isApp()) return connectDevice();
   if (!configured()) throw new Error('Google ist noch nicht eingerichtet (Client-ID fehlt).');
-  if (isApp()) throw new Error(APP_LATER);
   await loadGis();
   await new Promise((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({
@@ -55,6 +59,17 @@ export async function connect({ consent = false } = {}) {
   });
   localStorage.setItem(ON_KEY, '1');
   cache.clear();
+}
+
+async function connectDevice() {
+  if (!Cal()) throw new Error('Kalender-Baustein fehlt in dieser App-Version.');
+  const r = await Cal().requestPermissions({ permissions: ['readCalendar'] });
+  if (r.readCalendar !== 'granted') {
+    throw new Error('Kalender-Zugriff nicht erlaubt. Ändern in Android: Einstellungen → Apps → DayTracker → Berechtigungen → Kalender.');
+  }
+  localStorage.setItem(ON_KEY, '1');
+  cache.clear();
+  calendarsCache = null;
 }
 
 export function disconnect() {
@@ -78,8 +93,22 @@ async function call(path, params = {}) {
   return res.json();
 }
 
+async function deviceCall(fn) {
+  try {
+    if ((await Cal().checkPermissions()).readCalendar !== 'granted') throw new CalAuthError('Kalender-Zugriff ist nicht erlaubt.');
+    return await fn(Cal());
+  } catch (e) {
+    if (e instanceof CalAuthError) throw e;
+    throw new Error(`Handy-Kalender: ${e?.message || e}`);
+  }
+}
+
 /** [{ id, name, primary, on }] */
 export async function calendars() {
+  if (!calendarsCache && isApp()) {
+    const r = await deviceCall((c) => c.listCalendars());
+    calendarsCache = (r.calendars || []).map((c) => ({ id: String(c.id), summary: c.displayName || c.name, primary: !!c.isPrimary, selected: true }));
+  }
   if (!calendarsCache) {
     const data = await call('/users/me/calendarList', { fields: 'items(id,summary,summaryOverride,primary,selected)', maxResults: '250' });
     calendarsCache = data.items || [];
@@ -119,6 +148,14 @@ export async function events(from, to) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.events;
   const cals = (await calendars()).filter((c) => c.on);
+  if (isApp()) {
+    const byId = new Map(cals.map((c) => [c.id, c]));
+    const r = await deviceCall((c) => c.findEvents({ startDate: parseDay(from).getTime(), endDate: parseDay(to).getTime() }));
+    const out = (r.events || []).filter((e) => byId.has(String(e.calendarId))).map((e) => fromDevice(e, byId.get(String(e.calendarId))))
+      .sort((a, b) => a.start - b.start);
+    cache.set(key, { at: Date.now(), events: out });
+    return out;
+  }
   const lists = await Promise.all(cals.map(async (c) => {
     const data = await call(`/calendars/${encodeURIComponent(c.id)}/events`, {
       timeMin: parseDay(from).toISOString(),
@@ -145,6 +182,24 @@ function toEvent(e, cal) {
     // ganztägig: Ende ist in Google der Folgetag (exklusiv)
     start: allDay ? parseDay(e.start.date) : new Date(e.start.dateTime),
     end: allDay ? parseDay(e.end?.date || e.start.date) : new Date(e.end?.dateTime || e.start.dateTime),
+    cal: cal.name,
+  };
+}
+
+// Android speichert ganztägige Termine als Mitternacht UTC (Ende exklusiv).
+const utcDay = (ms) => {
+  const d = new Date(ms);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
+function fromDevice(e, cal) {
+  const allDay = !!e.isAllDay;
+  return {
+    id: `${cal.id}|${e.id}|${e.startDate}`,
+    title: e.title || '(ohne Titel)',
+    location: e.location || '',
+    allDay,
+    start: allDay ? utcDay(e.startDate) : new Date(e.startDate),
+    end: allDay ? utcDay(e.endDate || e.startDate) : new Date(e.endDate || e.startDate),
     cal: cal.name,
   };
 }
