@@ -11,6 +11,7 @@ import { HABITS } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue } from './todos.js';
 import { isApp } from './native.js';
+import { photoCard } from './fotos.js';
 import {
   isDemo, setDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
   timeline, goalsEditor, blockPlanner, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
@@ -88,7 +89,7 @@ function todayPage(day) {
     if (!root.isConnected) return;
     const left = h('div', { class: 'col' }, scheduleCard());
     const top = morningTop();
-    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), momentCard());
+    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), momentCard(), photoCard(day));
     body.replaceChildren(...[
       top ? sleepCard(true) : null,
       plan.closedAt ? h('div', { class: 'banner closed', id: 'closed-banner' },

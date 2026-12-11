@@ -147,7 +147,8 @@ export async function listFiles() {
   const out = {};
   let pageToken = '';
   do {
-    const q = new URLSearchParams({ spaces: 'appDataFolder', fields: 'nextPageToken,files(id,name,modifiedTime)', pageSize: '1000' });
+    // Nur die oberste Ebene: Fotos liegen im Unterordner dt-fotos und bleiben hier außen vor.
+    const q = new URLSearchParams({ spaces: 'appDataFolder', q: "'appDataFolder' in parents and trashed = false", fields: 'nextPageToken,files(id,name,modifiedTime)', pageSize: '1000' });
     if (pageToken) q.set('pageToken', pageToken);
     const data = await (await call(`${API}/files?${q}`)).json();
     for (const f of data.files || []) out[f.name] = { id: f.id, modifiedTime: f.modifiedTime };
@@ -182,4 +183,52 @@ export async function writeFile(name, obj, id) {
     body: multipart,
   });
   return res.json();
+}
+
+// ---- Fotos: verschlüsselte Binärdateien im Unterordner dt-fotos ----
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+let folderId = null;
+
+/** Ordner dt-fotos im App-Ordner suchen oder anlegen. */
+export async function photoFolder() {
+  if (folderId) return folderId;
+  const q = new URLSearchParams({ spaces: 'appDataFolder', q: `name = 'dt-fotos' and mimeType = '${FOLDER_MIME}' and trashed = false`, fields: 'files(id)' });
+  const found = (await (await call(`${API}/files?${q}`)).json()).files || [];
+  if (found.length) return (folderId = found[0].id);
+  const res = await call(`${API}/files?fields=id`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'dt-fotos', mimeType: FOLDER_MIME, parents: ['appDataFolder'] }),
+  });
+  return (folderId = (await res.json()).id);
+}
+
+/** Bei Überlastung (429/5xx) kurz warten und es erneut versuchen. */
+async function retry(fn, tries = 4) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      const status = Number(/Fehler (\d+)/.exec(e.message)?.[1] || 0);
+      const again = !(e instanceof AuthError) && (status === 429 || status >= 500 || e instanceof TypeError);
+      if (!again || i >= tries - 1) throw e;
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** i + Math.random() * 500));
+    }
+  }
+}
+
+/** Lädt Bytes als neue Datei hoch, gibt die Datei-ID zurück. */
+export async function uploadBytes(name, bytes) {
+  const parent = await photoFolder();
+  return retry(async () => {
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify({ name, parents: [parent] })], { type: 'application/json' }));
+    form.append('file', new Blob([bytes], { type: 'application/octet-stream' }));
+    const res = await call(`${UPLOAD}/files?uploadType=multipart&fields=id`, { method: 'POST', body: form });
+    return (await res.json()).id;
+  });
+}
+
+export async function downloadBytes(id) {
+  return retry(async () => (await call(`${API}/files/${id}?alt=media`)).arrayBuffer());
 }

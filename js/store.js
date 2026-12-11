@@ -60,6 +60,19 @@ export const store = {
     return id;
   },
 
+  /** Mehrere Einträge auf einmal anlegen: [{ id, data }] (z. B. Import). */
+  async putMany(coll, items) {
+    if (!items.length) return;
+    const now = Date.now();
+    await records.putMany(await Promise.all(items.map((it) => toRow(coll, { id: it.id, updatedAt: now, deleted: false, data: it.data }))));
+    changed(coll, 'local');
+  },
+
+  /** Nur die IDs (ohne Entschlüsseln). */
+  async ids(coll) {
+    return (await records.byColl(coll)).filter((r) => !r.deleted).map((r) => r.id);
+  },
+
   async get(coll, id) {
     const row = await records.get(rowKey(coll, id));
     return row && !row.deleted ? (await fromRow(row)).data : null;

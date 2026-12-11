@@ -2,7 +2,7 @@
 // (gleiche Herkunft martyrium10.github.io) kollidiert.
 
 const DB_NAME = 'daytracker';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // 2: Foto-Zwischenspeicher „blobs“
 let dbPromise = null;
 
 function open() {
@@ -16,6 +16,8 @@ function open() {
         const s = db.createObjectStore('records', { keyPath: 'key' });
         s.createIndex('coll', 'coll');
       }
+      // Fotos: verschlüsselte Dateien wie in Drive, Schlüssel = Drive-Datei-ID
+      if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs');
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -54,8 +56,14 @@ export const records = {
   all: () => tx('records', 'readonly', (s) => wrap(s.getAll())),
 };
 
+export const blobs = {
+  get: (k) => tx('blobs', 'readonly', (s) => wrap(s.get(k))),
+  set: (k, v) => tx('blobs', 'readwrite', (s) => s.put(v, k)),
+};
+
 /** Alles löschen (nur für „Gerät zurücksetzen“). */
 export async function wipe() {
   await tx('meta', 'readwrite', (s) => s.clear());
   await tx('records', 'readwrite', (s) => s.clear());
+  await tx('blobs', 'readwrite', (s) => s.clear());
 }

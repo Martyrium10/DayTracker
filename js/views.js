@@ -8,6 +8,7 @@ import { todosView } from './todos.js';
 import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
 import { kalenderView } from './kalender.js';
 import { notizenView } from './notizen.js';
+import { fotosView, importCard } from './fotos.js';
 import * as gcal from './gcal.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
@@ -22,6 +23,7 @@ export const views = {
   tracker: ({ args }) => trackerView(args),
   todos: ({ args }) => todosView(args),
   notizen: ({ args }) => notizenView(args),
+  fotos: ({ args }) => fotosView(args),
   einstellungen: (ctx) => settings(ctx),
 };
 
@@ -32,6 +34,7 @@ function settings({ onLock }) {
     calendarCard(),
     eveningCard(),
     isApp() ? notifyCard() : null,
+    isApp() ? null : importCard(),
     passwordCard(),
     h('div', { class: 'card' },
       h('h3', {}, 'Gerät'),
