@@ -8,6 +8,7 @@ import { h } from './ui.js';
 import { store } from './store.js';
 import * as sync from './sync.js';
 import { HABITS, MAX_POINTS } from './config.js';
+import { hatch } from './pen.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
@@ -103,15 +104,25 @@ function modeSwitch(mode, day, month) {
     h('a', { href: `#tracker/monat/${month}`, class: mode === 'monat' ? 'on' : '' }, 'Monat'));
 }
 
-function box(state, extra = {}) {
-  return h('span', { class: `box ${state || 'leer'}`, 'aria-hidden': 'true', ...extra });
+/** Kästchen; voll/halb mit Stift-Schraffur. seed = Datum + Gewohnheit (gleiche Striche bei jedem Zeichnen). */
+function box(state, seed = '', small = false) {
+  const el = h('span', { class: `box ${state || 'leer'}`, 'aria-hidden': 'true' });
+  if (state === 'voll' || state === 'halb') el.append(hatch({ seed: seed + state, half: state === 'halb', width: small ? 1 : 1.5 }));
+  return el;
 }
 
-function pointsBar(p, cls = '') {
+function pointsBar(p, cls = '', seed = 'p') {
   const bar = h('span', { class: `pbar ${cls}`, title: `${fmtPts(p)} von ${MAX} Punkten` });
+  const width = cls.includes('big') ? 1.5 : 1.1;
   for (let i = 0; i < MAX; i++) {
     const fill = Math.max(0, Math.min(1, p - i));
-    bar.append(h('span', { class: 'seg-cell' + (fill >= 1 ? ' full' : fill > 0 ? ' half' : '') }));
+    const cell = h('span', { class: 'seg-cell' + (fill >= 1 ? ' full' : fill > 0 ? ' half' : '') });
+    if (fill > 0) {
+      // halber Punkt: linke Hälfte ausgemalt
+      const area = fill >= 1 ? cell : cell.appendChild(h('span', { class: 'half-area' }));
+      area.append(hatch({ seed: `${seed}-${i}`, aspect: fill >= 1 ? 1 : 0.5, width }));
+    }
+    bar.append(cell);
   }
   return bar;
 }
@@ -175,14 +186,14 @@ function dayPage(dayId) {
   const updatePoints = () => {
     const p = points(data);
     ptsText.textContent = `${fmtPts(p)} / ${MAX}`;
-    ptsBarWrap.replaceChildren(pointsBar(p, 'big'));
+    ptsBarWrap.replaceChildren(pointsBar(p, 'big', dayId));
   };
 
   const habitBtn = (hb) => {
     const btn = h('button', { type: 'button', class: 'habit', 'data-habit': hb.id });
     const draw = () => {
       const st = data.habits[hb.id] || '';
-      btn.replaceChildren(box(st), h('span', { class: 'hlabel' }, hb.label));
+      btn.replaceChildren(box(st, dayId + hb.id), h('span', { class: 'hlabel' }, hb.label));
       btn.setAttribute('aria-label', `${hb.label}: ${st || 'leer'}`);
       btn.dataset.state = st || 'leer';
     };
@@ -384,12 +395,12 @@ function monthPage(ym) {
           },
           h('td', { class: 'dnum' }, h('span', {}, String(d)), h('span', { class: 'wd' }, wd)),
           h('td', { class: 'dtext' }, data?.text?.trim().split('\n')[0] || ''),
-          HABITS.map((hb) => h('td', { class: 'hcell' }, box(data?.habits?.[hb.id] || ''))),
+          HABITS.map((hb) => h('td', { class: 'hcell' }, box(data?.habits?.[hb.id] || '', id + hb.id, true))),
           h('td', { class: 'tcell' }, data?.wake || ''),
           h('td', { class: 'tcell' }, data?.sleep || ''),
           h('td', { class: 'ecell', title: data?.mood != null ? `Stimmung ${fmt1(data.mood)}` : '' }, data?.mood != null ? meter(data.mood, 'small mood') : ''),
           h('td', { class: 'ecell', title: data?.energy != null ? `Energie ${fmt1(data.energy)}` : '' }, data?.energy != null ? meter(data.energy, 'small energy') : ''),
-          h('td', { class: 'barcell' }, pointsBar(p)),
+          h('td', { class: 'barcell' }, pointsBar(p, '', id)),
           h('td', { class: 'pnum hand' }, data && hasContent(data) ? fmtPts(p) : ''),
           weekCell(date, d, daysIn, ratings))
       );
@@ -438,7 +449,7 @@ function monthPage(ym) {
           h('div', { class: 'sum-row' },
             h('span', { class: 'sum-label' }, 'Ø Punkte'),
             h('span', { class: 'hand sum-val', id: 'avg-points' }, avgPts == null ? '–' : fmt1(avgPts)),
-            pointsBar(avgPts ?? 0, 'sum')),
+            pointsBar(avgPts ?? 0, 'sum', 'sum' + ym)),
           h('div', { class: 'month-rating' },
             h('span', { class: 'sum-label' }, 'Monat'),
             ratingPicker(`M-${ym}`, ratings[`M-${ym}`], 'row', `Bewertung ${monthName} ${y}`)),
@@ -512,7 +523,10 @@ function face(kind) {
 function meter(v, cls = '') {
   const wrap = h('span', { class: `mood-meter ${cls}`, title: v == null ? '' : `${fmt1(v)} von 5` });
   const fill = h('span', { class: 'mood-fill' });
-  fill.style.width = v == null ? '0' : `${(v / 5) * 100}%`; // 1 = sehr niedrig, nicht leer
+  const share = v == null ? 0 : v / 5; // 1 = sehr niedrig, nicht leer
+  fill.style.width = `${share * 100}%`;
+  const small = cls.includes('small');
+  if (share > 0) fill.append(hatch({ seed: `${cls}${v}`, aspect: share * (small ? 3.6 : 10), width: small ? 0.9 : 1.2 }));
   wrap.append(fill);
   return wrap;
 }
