@@ -1,3 +1,9 @@
+// Lädt bei Bedarf automatisch ein passendes Java (z. B. 21 für Capacitor-Bausteine),
+// falls Android Studio ein anderes mitbringt. Nichts von Hand installieren nötig.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 include ':app'
 
 apply from: 'capacitor.settings.gradle'
