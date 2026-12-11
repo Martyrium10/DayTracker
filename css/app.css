@@ -1,4 +1,4 @@
-/* DayTracker – dunkel und schlicht. Papier-Look kommt nur im Tracker (Etappe ②). */
+/* DayTracker – dunkel und schlicht. Papier-Look nur im Tracker (unten). */
 :root {
   --bg: #16171a;
   --panel: #1f2024;
@@ -96,6 +96,143 @@ button.link { background: none; border: 0; color: var(--accent); cursor: pointer
   user-select: all; word-break: break-all;
 }
 
-.testlist { list-style: none; padding: 0; margin: 10px 0 0; }
-.testlist li { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
-.testlist li span { flex: 1; white-space: pre-wrap; }
+main.wide { max-width: 1100px; }
+
+/* ---------- Tracker: Papier-Look ---------- */
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/caveat-600.woff2') format('woff2');
+}
+.hand { font-family: 'Caveat', 'Segoe Print', cursive; font-weight: 600; }
+.paper {
+  --p-bg: #212226; --p-grid: #2f3136; --p-ink: #f1f0ea; --p-muted: #9c9da3; --p-accent: var(--accent);
+  color-scheme: dark;
+  background-color: var(--p-bg);
+  background-image: linear-gradient(var(--p-grid) 1px, transparent 1px), linear-gradient(90deg, var(--p-grid) 1px, transparent 1px);
+  background-size: 18px 18px;
+  color: var(--p-ink);
+  border-radius: var(--radius);
+  padding: 16px 18px 20px;
+  border: 1px solid var(--line);
+}
+.paper.paper-light {
+  --p-bg: #fbfaf6; --p-grid: #dde2e8; --p-ink: #1c1c1c; --p-muted: #6c6c70; --p-accent: #e0761a;
+  color-scheme: light;
+  border-color: #cfd3d8;
+}
+.paper h3 { color: var(--p-accent); font-size: 1.55rem; margin: 0 0 6px; font-weight: 600; }
+.paper .pmuted { color: var(--p-muted); }
+.paper .accent { color: var(--p-accent); }
+.pblock { margin-top: 18px; }
+.ptools { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.seg { display: inline-flex; border: 1.5px solid var(--p-ink); border-radius: 8px; overflow: hidden; }
+.seg a { padding: 4px 14px; color: var(--p-ink); text-decoration: none; }
+.seg a.on { background: var(--p-ink); color: var(--p-bg); }
+.pbtn {
+  font: inherit; color: var(--p-ink); background: transparent; border: 1.5px solid var(--p-ink); border-radius: 8px;
+  padding: 4px 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; line-height: 1.3;
+}
+.pbtn:hover { border-color: var(--p-accent); color: var(--p-accent); }
+.pbtn.small { padding: 2px 8px; font-size: 0.85rem; }
+.pnav { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.pnav .pbtn { font-size: 1.2rem; padding: 0 12px; }
+.ptitle { margin: 0; font-size: 2.1rem; flex: 1; text-align: center; line-height: 1.1; }
+.month-title { font-size: 2.6rem; letter-spacing: 0.04em; }
+
+/* Kästchen: leer / voll / halb (Dreieck wie im Notizbuch) */
+.box {
+  display: inline-block; width: 20px; height: 20px; border: 2px solid var(--p-ink); border-radius: 3px; flex: none;
+  background: transparent;
+}
+.box.voll { background: var(--p-ink); }
+.box.halb { background: linear-gradient(135deg, var(--p-ink) 50%, transparent 50%); }
+
+/* Tagesseite */
+.habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.habit {
+  display: flex; align-items: center; gap: 10px; font: inherit; color: var(--p-ink); text-align: left;
+  background: transparent; border: 1px dashed transparent; border-radius: 8px; padding: 8px; cursor: pointer;
+}
+.habit:hover { border-color: var(--p-muted); }
+.habit .hlabel { font-size: 1rem; }
+.pts-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.pts-num { font-size: 1.6rem; }
+.pbar { display: inline-flex; border: 1.5px solid var(--p-ink); height: 14px; flex: none; }
+.pbar .seg-cell { width: 14px; border-right: 1px solid var(--p-ink); background: transparent; }
+.pbar .seg-cell:last-child { border-right: 0; }
+.pbar .seg-cell.full { background: var(--p-accent); }
+.pbar .seg-cell.half { background: linear-gradient(90deg, var(--p-accent) 50%, transparent 50%); }
+.pbar.big { height: 22px; }
+.pbar.big .seg-cell { width: 26px; }
+.times { display: flex; gap: 24px; flex-wrap: wrap; }
+.ptime label { color: var(--p-ink); margin: 0 0 4px; font-size: 1rem; }
+.ptime .arrow { color: var(--p-accent); font-weight: 700; margin-right: 6px; font-size: 1.2rem; }
+.paper input[type='time'], .paper input[type='number'], .paper input[type='text'], .paper textarea {
+  font: inherit; color: var(--p-ink); background: color-mix(in srgb, var(--p-bg) 85%, transparent);
+  border: 1.5px solid var(--p-ink); border-radius: 6px; padding: 6px 8px; width: auto;
+}
+.paper textarea { width: 100%; min-height: 120px; line-height: 1.5; }
+.paper input.num { width: 5.5em; }
+.paper input:focus, .paper textarea:focus { outline: 2px solid var(--p-accent); outline-offset: 0; }
+.mood-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mood-row input[type='range'] { flex: 1; min-width: 160px; accent-color: var(--p-accent); }
+.mood-row input[type='range'].unset { opacity: 0.35; }
+.moments { list-style: none; margin: 0 0 10px; padding: 0; }
+.moments li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--p-muted); }
+.moments .mt { font-variant-numeric: tabular-nums; min-width: 3.2em; }
+.moments .mv { font-size: 1.4rem; color: var(--p-accent); min-width: 2.2em; }
+.moments .mw { flex: 1; }
+.moment-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.moment-form input[type='text'] { flex: 1; min-width: 140px; }
+
+/* Monatsseite */
+.table-wrap { overflow-x: auto; margin-top: 14px; }
+table.month { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+table.month th, table.month td { padding: 2px 4px; border-bottom: 1px solid var(--p-grid); white-space: nowrap; }
+table.month th { font-weight: 600; vertical-align: bottom; }
+table.month .vhead { height: 92px; width: 26px; padding: 0 0 4px; }
+table.month .vhead span { writing-mode: vertical-rl; transform: rotate(180deg); text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; }
+table.month .arrowhead { color: var(--p-accent); font-size: 1.2rem; text-align: center; }
+table.month .phead { color: var(--p-accent); font-size: 1.6rem; text-align: left; }
+table.month tbody tr { cursor: pointer; }
+table.month tbody tr:hover, table.month tbody tr:focus { background: color-mix(in srgb, var(--p-accent) 14%, transparent); outline: none; }
+table.month tr.today .dnum { color: var(--p-accent); font-weight: 700; }
+table.month tr.future { opacity: 0.45; }
+table.month tr.sunday td { border-bottom-color: var(--p-muted); }
+table.month .dnum { font-variant-numeric: tabular-nums; }
+table.month .dnum .wd { color: var(--p-muted); margin-left: 4px; font-size: 0.75rem; }
+table.month .dtext { width: 100%; max-width: 0; min-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--p-muted); }
+table.month .hcell { text-align: center; }
+table.month .hcell .box { width: 13px; height: 13px; border-width: 1.5px; border-radius: 2px; vertical-align: middle; }
+table.month .tcell { font-variant-numeric: tabular-nums; text-align: center; font-size: 0.8rem; min-width: 3.4em; }
+table.month .pnum { min-width: 2.2em; }
+table.month .pnum { font-size: 1.1rem; text-align: right; }
+.month-bottom { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; align-items: start; }
+.curve { width: 100%; height: auto; display: block; }
+.curve .gl { stroke: var(--p-grid); stroke-width: 1; }
+.curve .ax { fill: var(--p-muted); font-size: 10px; font-family: system-ui, sans-serif; }
+.curve .ln { fill: none; stroke: var(--p-ink); stroke-width: 1.6; stroke-linejoin: round; }
+.curve .pt { fill: var(--p-accent); }
+.curve .ln-e { fill: none; stroke: var(--p-muted); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.curve .pt-e { fill: var(--p-bg); stroke: var(--p-muted); stroke-width: 1.4; }
+.legend { display: flex; gap: 16px; margin-top: 4px; color: var(--p-muted); }
+.legend span::before { content: ''; display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--p-ink); }
+.legend .lg-energy::before { border-top: 2px dashed var(--p-muted); }
+.mood-meter.small { height: 10px; width: 40px; border-width: 1px; vertical-align: middle; }
+table.month .ecell { text-align: center; }
+.sum-row { display: grid; grid-template-columns: 6.5em 3em 1fr; align-items: center; gap: 8px; margin: 8px 0; }
+.sum-val { font-size: 1.7rem; color: var(--p-accent); }
+.mood-meter { display: inline-block; height: 14px; border: 1.5px solid var(--p-ink); width: 100%; max-width: 140px; }
+.mood-fill { display: block; height: 100%; background: var(--p-accent); }
+.rotate-hint { display: none; margin: 10px 0 0; }
+@media (max-width: 640px) {
+  .paper { padding: 12px 10px 16px; margin: 0 -8px; }
+  .ptitle { font-size: 1.6rem; }
+  .month-title { font-size: 2rem; }
+  .month-bottom { grid-template-columns: 1fr; }
+  .rotate-hint { display: block; }
+  .habits { grid-template-columns: 1fr 1fr; }
+}

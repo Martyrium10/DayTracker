@@ -1,8 +1,9 @@
-// Seiten der App. Heute, Tracker, To-dos und Notizen werden in den Etappen ②–⑤ gefüllt.
+// Seiten der App. Heute, To-dos und Notizen werden in den Etappen ③–⑤ gefüllt.
 
 import { h, msgLine, busy, checkNewPassword, formatTime } from './ui.js';
 import { meta } from './db.js';
-import { store, keyring } from './store.js';
+import { keyring } from './store.js';
+import { trackerView } from './tracker.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
@@ -18,7 +19,7 @@ export const views = {
       h('h2', {}, today),
       h('div', { class: 'card placeholder' }, 'Hier entsteht deine Heute-Seite (Etappe ④).'));
   },
-  tracker: () => placeholder('Tracker', 'Gewohnheiten, Stimmung und Monatsseite kommen in Etappe ②.'),
+  tracker: ({ args }) => trackerView(args),
   todos: () => placeholder('To-dos', 'Aufgaben mit Listen, Prioritäten und Fälligkeiten kommen in Etappe ③.'),
   notizen: () => placeholder('Notizen', 'Notizen mit Tags, Anheften und Suche kommen in Etappe ⑤.'),
   einstellungen: (ctx) => settings(ctx),
@@ -29,7 +30,6 @@ function settings({ onLock }) {
     h('h2', {}, 'Einstellungen'),
     syncCard(),
     passwordCard(),
-    testCard(),
     h('div', { class: 'card' },
       h('h3', {}, 'Gerät'),
       h('p', { class: 'small muted' }, 'Sperren entfernt den Schlüssel von diesem Gerät. Deine Daten bleiben verschlüsselt gespeichert; zum Öffnen brauchst du wieder das Passwort.'),
@@ -127,50 +127,5 @@ function passwordCard() {
     h('label', { for: 'new-pw2' }, 'Neues Passwort wiederholen'), pw2,
     h('div', { class: 'row' }, go),
     msg
-  );
-}
-
-/** Vorläufig: kleine Testnotizen, um Speicher und Abgleich zwischen Geräten auszuprobieren. */
-function testCard() {
-  const text = h('textarea', { id: 'test-text', placeholder: 'z. B. „Hallo vom PC“' });
-  const list = h('ul', { class: 'testlist', id: 'test-list' });
-  const msg = msgLine();
-  const add = h('button', { class: 'btn', type: 'submit' }, 'Speichern');
-  const refresh = async () => {
-    const items = await store.list('test');
-    list.replaceChildren(
-      ...items.map((it) =>
-        h('li', {},
-          h('span', {}, it.data.text),
-          h('span', { class: 'small muted', style: 'flex:0' }, formatTime(it.updatedAt)),
-          h('button', { class: 'btn danger', type: 'button', onclick: async () => (await store.remove('test', it.id), refresh()) }, 'Löschen')
-        )
-      )
-    );
-    if (!items.length) list.append(h('li', { class: 'muted small' }, 'Noch keine Testnotizen.'));
-  };
-  const unsub = sync.onSyncState((st) => {
-    if (!list.isConnected) return unsub();
-    if (st.status === 'ok') refresh();
-  });
-  refresh();
-  return h('form', {
-      class: 'card',
-      onsubmit: (e) => {
-        e.preventDefault();
-        busy(add, msg, async () => {
-          if (!text.value.trim()) return;
-          await store.put('test', { text: text.value.trim() });
-          text.value = '';
-          refresh();
-        });
-      },
-    },
-    h('h3', {}, 'Test: Speicher und Abgleich'),
-    h('p', { class: 'small muted' }, 'Vorläufig, bis die echten Bereiche da sind. Eine Notiz hier speichern und auf dem anderen Gerät „Jetzt abgleichen“.'),
-    text,
-    h('div', { class: 'row' }, add),
-    msg,
-    list
   );
 }
