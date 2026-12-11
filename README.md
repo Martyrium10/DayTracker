@@ -17,6 +17,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/kalender.js`, `js/gcal.js` – Google-Kalender, nur lesen (Wochenansicht); Termine werden nie gespeichert oder abgeglichen
 - `js/notizen.js` – Notizen: Text mit Stichpunkten (`• `) und Abhakpunkten (`☐ `/`☑ `), Tags, Anheften, Archiv, Suche (Bereich `notiz`, ein Eintrag pro Notiz)
 - `js/theme.js` – Hell/Dunkel für die ganze App (Tracker: Kästchenpapier / schwarzes Notizbuch)
+- `js/native.js` – Brücke zur Android-App (Capacitor); im Browser ohne Wirkung
 - `js/config.js` – Google-Client-ID (öffentlich, kein Geheimnis), Gewohnheiten, Höchstpunktzahl und Startlisten der To-dos
 - `fonts/` – Handschrift „Caveat“ (SIL Open Font License, siehe `fonts/OFL-Caveat.txt`)
 
@@ -28,3 +29,10 @@ Alle Inhalte werden vor dem Speichern verschlüsselt. In diesem öffentlichen Re
 
 ## Lokal testen
 VS Code: Rechtsklick auf `index.html` → „Open with Live Server“.
+
+## Android-App (Pixel)
+Die gleiche Web-App, eingepackt mit [Capacitor](https://capacitorjs.com) (Ordner `android/`).
+Braucht Node.js (ab 24) und Android Studio.
+- Einmalig: im Repo-Ordner `npm install`
+- Nach jeder Änderung: `npm run app` (kopiert die Web-App nach `www/`, überträgt sie nach `android/` und öffnet Android Studio) → dort ▶ „Run“ mit angeschlossenem Pixel
+- `npm run sync` = nur übertragen, ohne Android Studio zu öffnen

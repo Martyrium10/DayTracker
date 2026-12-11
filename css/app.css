@@ -25,6 +25,9 @@ header.top {
   position: sticky; top: 0; z-index: 2;
   display: flex; align-items: center; gap: 12px;
   padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--line);
+  /* Handy-App: unter der Statusleiste beginnen (im Browser 0) */
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  padding-left: calc(16px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px));
 }
 header.top h1 { font-size: 1.1rem; margin: 0; font-weight: 600; }
 header.top h1 span { color: var(--accent); }

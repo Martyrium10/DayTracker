@@ -2,6 +2,7 @@
 // dunkel = schwarzes Notizbuch. Früher galt der Schalter nur im Tracker (dt_trackerTheme).
 
 import { h } from './ui.js';
+import { systemBars } from './native.js';
 
 const KEY = 'dt_theme';
 const OLD_KEY = 'dt_trackerTheme';
@@ -21,6 +22,7 @@ export function applyTheme() {
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', light ? 'light' : 'dark');
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f3ef' : '#16171a');
   document.querySelectorAll('.paper').forEach(paperTheme);
+  systemBars(light);
 }
 
 export function themeToggle() {

@@ -6,6 +6,7 @@ import { keyring } from './store.js';
 import { createKeyfile, unlock, changePassword, formatRecoveryKey } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
+import { isApp } from './native.js';
 
 const logo = () => h('div', { class: 'logo' }, 'Day', h('span', {}, 'Tracker'));
 
@@ -92,7 +93,7 @@ function showRecovery(recoveryKey, onDone) {
         h('h3', {}, 'Dein Notfallschlüssel'),
         h('p', { class: 'small' }, 'Damit kommst du an deine Daten, falls du das Passwort vergisst. Er wird nur jetzt angezeigt.'),
         h('div', { class: 'recovery', id: 'recovery-key' }, shown),
-        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: download }, 'Als Datei herunterladen')),
+        isApp() ? null : h('div', { class: 'row' }, h('button', { class: 'btn', onclick: download }, 'Als Datei herunterladen')),
         h('p', { class: 'small muted' }, 'Abschreiben oder ausdrucken und sicher aufbewahren, nicht unverschlüsselt in die Cloud legen.'),
         h('label', { class: 'check', for: 'rk-ok' }, ok, 'Ich habe den Notfallschlüssel sicher notiert.'),
         h('div', { class: 'row' }, go)

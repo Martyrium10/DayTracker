@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DayTracker</string>
+    <string name="title_activity_main">DayTracker</string>
+    <string name="package_name">io.github.martyrium10.daytracker</string>
+    <string name="custom_url_scheme">io.github.martyrium10.daytracker</string>
+</resources>

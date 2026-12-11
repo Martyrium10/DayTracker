@@ -1,0 +1,20 @@
+{
+  "name": "daytracker",
+  "version": "0.6.0",
+  "private": true,
+  "description": "DayTracker als Android-App (Capacitor). Die Web-App selbst braucht keinen Build-Schritt.",
+  "type": "module",
+  "scripts": {
+    "web": "node scripts/copy-web.mjs",
+    "sync": "node scripts/copy-web.mjs && cap sync android",
+    "open": "cap open android",
+    "app": "node scripts/copy-web.mjs && cap sync android && cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}

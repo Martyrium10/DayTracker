@@ -2,6 +2,7 @@
 // für DayTracker sichtbar; andere Drive-Dateien bleiben unberührt.
 
 import { GOOGLE_CLIENT_ID } from './config.js';
+import { isApp, APP_LATER } from './native.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const API = 'https://www.googleapis.com/drive/v3';
@@ -49,6 +50,7 @@ export function clearToken() {
 /** Öffnet das Google-Fenster. Muss aus einem Klick heraus aufgerufen werden. */
 export async function signIn({ consent = false } = {}) {
   if (!configured()) throw new Error('Abgleich ist noch nicht eingerichtet (Google-Client-ID fehlt).');
+  if (isApp()) throw new Error(APP_LATER);
   await loadGis();
   return new Promise((resolve, reject) => {
     tokenClient = google.accounts.oauth2.initTokenClient({
