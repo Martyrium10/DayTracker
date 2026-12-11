@@ -17,6 +17,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/kalender.js`, `js/gcal.js` – Google-Kalender, nur lesen (Wochenansicht); Termine werden nie gespeichert oder abgeglichen
 - `js/notizen.js` – Notizen: Text mit Stichpunkten (`• `) und Abhakpunkten (`☐ `/`☑ `), Tags, Anheften, Archiv, Suche (Bereich `notiz`, ein Eintrag pro Notiz)
 - `js/theme.js` – Hell/Dunkel für die ganze App (Tracker: Kästchenpapier / schwarzes Notizbuch)
+- `js/notify.js` – Handy-App: Benachrichtigungen für To-do-Erinnerungen und Abendroutine (lokal geplant, `@capacitor/local-notifications`)
 - `js/native.js` – Brücke zur Android-App (Capacitor); im Browser ohne Wirkung
 - `js/config.js` – Google-Client-ID (öffentlich, kein Geheimnis), Gewohnheiten, Höchstpunktzahl und Startlisten der To-dos
 - `fonts/` – Handschrift „Caveat“ (SIL Open Font License, siehe `fonts/OFL-Caveat.txt`)

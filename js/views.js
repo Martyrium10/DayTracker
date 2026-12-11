@@ -13,6 +13,8 @@ import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
 import { APP_VERSION } from './config.js';
+import * as notify from './notify.js';
+import { isApp } from './native.js';
 
 export const views = {
   heute: ({ args }) => heuteView(args),
@@ -29,6 +31,7 @@ function settings({ onLock }) {
     syncCard(),
     calendarCard(),
     eveningCard(),
+    isApp() ? notifyCard() : null,
     passwordCard(),
     h('div', { class: 'card' },
       h('h3', {}, 'Gerät'),
@@ -154,13 +157,50 @@ function eveningCard() {
   const store = () => {
     localStorage.setItem(EVENING_KEY, on.checked ? time.value || '21:00' : 'aus');
     time.disabled = !on.checked;
+    notify.reschedule();
   };
   on.onchange = store;
   time.onchange = store;
   return h('div', { class: 'card', id: 'evening-card' },
     h('h3', {}, 'Abendroutine'),
-    h('p', { class: 'small muted' }, 'Ab dieser Uhrzeit erscheint oben ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät; die Benachrichtigung aufs Handy kommt mit der Pixel-App.'),
+    h('p', { class: 'small muted' }, isApp() ? 'Zu dieser Uhrzeit kommt eine Benachrichtigung, und oben erscheint ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät.' : 'Ab dieser Uhrzeit erscheint oben ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät; in der Handy-App kommt zusätzlich eine Benachrichtigung.'),
     h('div', { class: 'row' }, h('label', { class: 'check', for: 'evening-on' }, on, h('span', {}, 'Hinweis ab')), time));
+}
+
+function notifyCard() {
+  const card = h('div', { class: 'card', id: 'notify-card' });
+  const msg = msgLine();
+  const render = async () => {
+    const perm = await notify.permission();
+    const exact = await notify.exactAllowed();
+    const children = [h('h3', {}, 'Benachrichtigungen (Handy)'),
+      h('p', { class: 'small muted' }, 'To-do-Erinnerungen und Abendroutine. Werden auf dem Handy geplant, auch wenn die App zu ist.')];
+    if (perm !== 'granted') {
+      const btn = h('button', { class: 'btn primary', id: 'notify-allow' }, 'Erlauben');
+      btn.onclick = () => busy(btn, msg, async () => {
+        const r = await notify.requestPermission();
+        if (r !== 'granted') msg.show('Nicht erlaubt. Ändern in Android: Einstellungen → Apps → DayTracker → Benachrichtigungen.');
+        render();
+      });
+      children.push(h('p', { class: 'small' }, 'Status: nicht erlaubt'), h('div', { class: 'row' }, btn));
+    } else {
+      const testBtn = h('button', { class: 'btn', id: 'notify-test' }, 'Probe in 5 Sekunden');
+      testBtn.onclick = () => busy(testBtn, msg, async () => {
+        await notify.test();
+        msg.show('Kommt gleich. Gern die App dafür schließen.');
+      });
+      children.push(h('p', { class: 'small' }, 'Status: erlaubt'));
+      if (!exact) {
+        const ex = h('button', { class: 'btn', id: 'notify-exact' }, 'Genaue Uhrzeit erlauben');
+        ex.onclick = () => notify.openExactSetting().then(render);
+        children.push(h('p', { class: 'small muted' }, 'Ohne „Wecker und Erinnerungen“ kann Android Benachrichtigungen einige Minuten später zeigen.'), h('div', { class: 'row' }, ex, testBtn));
+      } else children.push(h('div', { class: 'row' }, testBtn));
+    }
+    children.push(msg);
+    card.replaceChildren(...children);
+  };
+  render();
+  return card;
 }
 
 function passwordCard() {

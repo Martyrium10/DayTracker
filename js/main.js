@@ -10,6 +10,7 @@ import { eveningBar } from './heute.js';
 import { applyTheme, themeToggle } from './theme.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
+import { initNotify, listenTaps } from './notify.js';
 
 const TABS = [
   ['heute', 'Heute'],
@@ -24,6 +25,7 @@ let started = false;
 
 async function boot() {
   applyTheme();
+  listenTaps();
   if (!crypto.subtle) {
     mount(h('p', { class: 'loading' }, 'Dieser Browser unterstützt keine Verschlüsselung (nur über https nutzbar).'));
     return;
@@ -38,6 +40,7 @@ function startApp() {
   if (!started) {
     started = true;
     sync.initSync();
+    initNotify();
     window.addEventListener('hashchange', render);
   }
   render();

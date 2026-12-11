@@ -643,7 +643,7 @@ export function todosView(args = []) {
           field('Wiederholung', rep, ...repExtra),
           field('Geplant für', seg([['', '–'], [logicalToday(), 'Heute'], [addDays(logicalToday(), 1), 'Morgen']],
             [logicalToday(), addDays(logicalToday(), 1)].includes(t.planned) ? t.planned : '', (v) => set(() => (t.planned = v)), 'ed-planned'))),
-        t.remind ? h('p', { class: 'muted small' }, 'Erinnerung am PC als Hinweis oben in der App; aufs Handy kommt sie mit der Pixel-App.') : null
+        t.remind ? h('p', { class: 'muted small' }, 'Erinnerung als Hinweis oben in der App; in der Handy-App zusätzlich als Benachrichtigung.') : null
       );
     }
 
