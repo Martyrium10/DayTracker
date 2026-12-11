@@ -111,3 +111,18 @@ export async function decryptJSON(key, box) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.from(box.iv) }, key, b64.from(box.ct));
   return JSON.parse(dec.decode(pt));
 }
+
+/** Binärdaten (Fotos): Ergebnis = 12 Byte IV + Geheimtext (AES-GCM). */
+export async function encryptBytes(key, data) {
+  const iv = rand(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data));
+  const out = new Uint8Array(12 + ct.length);
+  out.set(iv);
+  out.set(ct, 12);
+  return out;
+}
+
+export async function decryptBytes(key, buf) {
+  const u = new Uint8Array(buf);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, key, u.subarray(12));
+}

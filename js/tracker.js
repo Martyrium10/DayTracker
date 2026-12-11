@@ -10,6 +10,7 @@ import * as sync from './sync.js';
 import { HABITS, MAX_POINTS } from './config.js';
 import { hatch, seeded } from './pen.js';
 import { paperTheme } from './theme.js';
+import { trackerPhotos } from './fotos.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
@@ -369,7 +370,8 @@ export function dayPage(dayId, opts = {}) {
       scaleBlock('mood', 'Tagesstimmung'),
       scaleBlock('energy', 'Energie'),
       textBlock(),
-      momentsBlock()
+      momentsBlock(),
+      demoStore ? null : trackerPhotos(dayId)
     );
     updatePoints();
     updateDuration();
