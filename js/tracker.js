@@ -448,7 +448,8 @@ function monthPage(ym) {
           h('th', { class: 'vhead energy-c', title: 'Energie' }, h('span', {}, 'Energie')),
           h('th', { class: 'hand phead', colspan: '2' }, 'Punkte'),
           h('th', { class: 'vhead', title: 'Wochenbewertung' }, h('span', {}, 'Woche')))),
-      h('tbody', {}, rows));
+      h('tbody', {}, rows),
+      habitQuota(ym, byDay));
 
     // Zusammenfassung
     const filled = Object.entries(byDay).filter(([k, d]) => k.startsWith(ym + '-') && hasContent(d)).map(([, d]) => d);
@@ -490,6 +491,27 @@ function monthPage(ym) {
   load();
   onSynced(paper, load);
   return paper;
+}
+
+/** Fußzeile: pro Gewohnheit Anteil im Monat (voll 1, halb 0,5) bezogen auf die eingetragenen Tage. */
+function habitQuota(ym, byDay) {
+  const days = Object.entries(byDay).filter(([k, d]) => k.startsWith(ym + '-') && hasContent(d)).map(([, d]) => d);
+  const cells = HABITS.map((hb) => {
+    if (!days.length) return h('td', { class: 'qcell' });
+    const sum = days.reduce((a, d) => a + ({ voll: 1, halb: 0.5 }[d.habits?.[hb.id]] || 0), 0);
+    const pct = Math.round((sum / days.length) * 100);
+    const bar = h('span', { class: 'qbar', title: `${hb.label}: ${pct} % der eingetragenen Tage` });
+    const fill = h('span', { class: 'qfill' });
+    fill.style.height = `${pct}%`;
+    if (pct > 0) fill.append(hatch({ seed: `q${ym}${hb.id}`, aspect: 10 / (44 * (pct / 100)), width: 1.1 }));
+    bar.append(fill);
+    return h('td', { class: 'qcell', 'data-habit': hb.id }, bar, h('span', { class: 'qnum' }, String(pct)));
+  });
+  return h('tfoot', {},
+    h('tr', {},
+      h('td', { class: 'qlabel', colspan: '2' }, days.length ? `% der ${days.length} eingetragenen Tage` : ''),
+      cells,
+      h('td', { colspan: '8' })));
 }
 
 // ---------- Beispieldaten (nur Ansicht, nie gespeichert) ----------

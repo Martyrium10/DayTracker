@@ -289,3 +289,10 @@ table.month td.wcell { text-align: center; vertical-align: middle; padding: 2px 
 .demo-banner { margin-top: 12px; padding: 6px 10px; border: 1.5px dashed var(--p-accent); border-radius: 8px; color: var(--p-accent); font-size: 0.85rem; }
 .ptime .dur { display: inline-block; font-size: 1.6rem; padding-top: 2px; }
 table.month .dcell { color: var(--p-muted); }
+/* Gewohnheiten-Quote unter dem Monat */
+table.month tfoot td { border-bottom: 0; padding-top: 8px; vertical-align: top; }
+table.month .qlabel { text-align: right; color: var(--p-muted); font-size: 0.75rem; white-space: normal; padding-right: 10px; }
+table.month .qcell { text-align: center; }
+.qbar { display: flex; flex-direction: column; justify-content: flex-end; width: 10px; height: 44px; margin: 0 auto; border: 1.5px solid var(--p-ink); border-radius: 2px; }
+.qfill { display: block; position: relative; width: 100%; color: var(--p-pen); }
+.qnum { display: block; font-size: 0.7rem; margin-top: 2px; font-variant-numeric: tabular-nums; }
