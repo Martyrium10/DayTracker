@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DayTracker: Kästchen (hell) mit lila Haken wie im Tracker -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M38,36h26a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-26a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7z"
+        android:strokeColor="#E6E4EE"
+        android:strokeWidth="4.5"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M39,56L49,67L77,32"
+        android:strokeColor="#A37BF5"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

@@ -4,6 +4,7 @@
 
 import { GOOGLE_CLIENT_ID } from './config.js';
 import { loadGis } from './drive.js';
+import { isApp, APP_LATER } from './native.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
 const API = 'https://www.googleapis.com/calendar/v3';
@@ -36,6 +37,7 @@ export class CalAuthError extends Error {}
 /** Google-Fenster öffnen (muss aus einem Klick kommen). consent = beim ersten Verbinden. */
 export async function connect({ consent = false } = {}) {
   if (!configured()) throw new Error('Google ist noch nicht eingerichtet (Client-ID fehlt).');
+  if (isApp()) throw new Error(APP_LATER);
   await loadGis();
   await new Promise((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({
