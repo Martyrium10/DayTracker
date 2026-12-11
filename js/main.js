@@ -6,11 +6,14 @@ import { keyring } from './store.js';
 import { showGate } from './gate.js';
 import { views } from './views.js';
 import { reminderBar } from './todos.js';
+import { eveningBar } from './heute.js';
+import { applyTheme, themeToggle } from './theme.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
 
 const TABS = [
   ['heute', 'Heute'],
+  ['kalender', 'Kalender'],
   ['tracker', 'Tracker'],
   ['todos', 'To-dos'],
   ['notizen', 'Notizen'],
@@ -20,6 +23,7 @@ const TABS = [
 let started = false;
 
 async function boot() {
+  applyTheme();
   if (!crypto.subtle) {
     mount(h('p', { class: 'loading' }, 'Dieser Browser unterstützt keine Verschlüsselung (nur über https nutzbar).'));
     return;
@@ -79,9 +83,10 @@ function render() {
     ));
   mount(
     h('div', {},
-      h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, syncPill()),
+      h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, themeToggle(), syncPill()),
       reminderBar(),
-      h('main', { class: name === 'tracker' ? 'wide' : '' }, views[name]({ onLock: lock, args }))
+      eveningBar(),
+      h('main', { class: ['tracker', 'heute', 'kalender'].includes(name) ? 'wide' : '' }, views[name]({ onLock: lock, args }))
     )
   );
 }
