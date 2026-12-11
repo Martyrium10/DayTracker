@@ -54,7 +54,7 @@ export function isoWeek(date) {
 const STATES = ['', 'voll', 'halb']; // Reihenfolge beim Antippen: leer → voll → halb → leer
 
 export function emptyDay() {
-  return { habits: {}, wake: '', sleep: '', mood: null, energy: null, text: '', desc: '', moments: [] };
+  return { habits: {}, wake: '', sleep: '', mood: null, energy: null, sleepQ: '', text: '', desc: '', moments: [] };
 }
 const normalize = (d) => {
   const n = { ...emptyDay(), ...(d || {}), habits: { ...(d?.habits || {}) }, moments: [...(d?.moments || [])] };
@@ -72,7 +72,7 @@ export function points(day) {
   return Math.min(MAX, sum);
 }
 const hasContent = (d) =>
-  !!d && (Object.values(d.habits || {}).some(Boolean) || d.wake || d.sleep || d.mood != null || d.energy != null || d.text?.trim() || d.desc?.trim() || d.moments?.length);
+  !!d && (Object.values(d.habits || {}).some(Boolean) || d.wake || d.sleep || d.sleepQ || d.mood != null || d.energy != null || d.text?.trim() || d.desc?.trim() || d.moments?.length);
 
 export const fmt1 = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fmtPts = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
@@ -226,6 +226,26 @@ function dayPage(dayId) {
   let prevSleep = ''; // Schlafenszeit vom Vortag (für die Schlafdauer)
   const durText = h('span', { class: 'hand dur', id: 'sleep-duration' });
   const updateDuration = () => (durText.textContent = fmtDuration(sleepMinutes(prevSleep, data.wake)) || '–');
+  // Schlafqualität: gut / mittel / schlecht, nochmal antippen hebt auf
+  const sleepQPicker = () => {
+    const wrap = h('span', { class: 'rating row sleepq', id: 'sleep-quality', role: 'group', 'aria-label': 'Schlafqualität' });
+    const draw = () =>
+      wrap.replaceChildren(
+        ...SLEEP_Q.map(([v, face_, text]) =>
+          h('button', {
+              type: 'button', class: `smiley${data.sleepQ === v ? ' on' : ''}`, title: text, 'aria-label': text,
+              'aria-pressed': data.sleepQ === v ? 'true' : 'false', 'data-v': v,
+              onclick: () => {
+                data.sleepQ = data.sleepQ === v ? '' : v;
+                draw();
+                save();
+              },
+            },
+            face(face_)))
+      );
+    draw();
+    return wrap;
+  };
   const timeField = (key, id, label, hint) => {
     const input = h('input', { type: 'time', id, value: data[key] || '' });
     input.onchange = () => {
@@ -343,7 +363,10 @@ function dayPage(dayId) {
         timeField('sleep', 'sleep-time', '↓ Schlafenszeit'),
         h('div', { class: 'ptime' },
           h('label', { title: 'Schlafenszeit vom Vortag bis Aufstehzeit heute' }, h('span', { class: 'arrow' }, '☾'), 'Schlafdauer'),
-          durText)),
+          durText),
+        h('div', { class: 'ptime' },
+          h('label', {}, h('span', { class: 'arrow' }, '☾'), 'Schlafqualität'),
+          sleepQPicker())),
       scaleBlock('mood', 'Tagesstimmung'),
       scaleBlock('energy', 'Energie'),
       textBlock(),
@@ -428,6 +451,8 @@ function monthPage(ym) {
           h('td', { class: 'tcell' }, data?.wake || ''),
           h('td', { class: 'tcell' }, data?.sleep || ''),
           h('td', { class: 'tcell dcell' }, fmtDuration(sleepMinutes(byDay[addDays(id, -1)]?.sleep, data?.wake)).replace(' h', '')),
+          h('td', { class: 'qualcell', title: data?.sleepQ ? `Schlafqualität: ${data.sleepQ}` : '' },
+            data?.sleepQ ? h('span', { class: 'smiley on mini' }, face(SLEEP_Q.find((q) => q[0] === data.sleepQ)[1])) : ''),
           h('td', { class: 'ecell', title: data?.mood != null ? `Stimmung ${fmt1(data.mood)}` : '' }, data?.mood != null ? meter(data.mood, 'small mood') : ''),
           h('td', { class: 'ecell', title: data?.energy != null ? `Energie ${fmt1(data.energy)}` : '' }, data?.energy != null ? meter(data.energy, 'small energy') : ''),
           h('td', { class: 'barcell' }, pointsBar(p, '', id)),
@@ -444,6 +469,7 @@ function monthPage(ym) {
           h('th', { class: 'arrowhead', title: 'Aufstehzeit' }, '↑'),
           h('th', { class: 'arrowhead', title: 'Schlafenszeit' }, '↓'),
           h('th', { class: 'arrowhead', title: 'Schlafdauer (Stunden:Minuten)' }, '☾'),
+          h('th', { class: 'vhead', title: 'Schlafqualität' }, h('span', {}, 'Schlaf')),
           h('th', { class: 'vhead mood-c', title: 'Tagesstimmung' }, h('span', {}, 'Stimmung')),
           h('th', { class: 'vhead energy-c', title: 'Energie' }, h('span', {}, 'Energie')),
           h('th', { class: 'hand phead', colspan: '2' }, 'Punkte'),
@@ -466,8 +492,9 @@ function monthPage(ym) {
     body.replaceChildren(
       h('div', { class: 'table-wrap' }, table),
       h('div', { class: 'month-bottom' },
-        h('div', { class: 'pblock curve-block' }, h('h3', { class: 'hand' }, 'Stimmung & Energie'), moodCurve(moods, energies),
-          h('div', { class: 'legend small' }, h('span', { class: 'lg-mood' }, 'Stimmung'), h('span', { class: 'lg-energy' }, 'Energie'))),
+        h('div', { class: 'pblock curve-block' }, h('h3', { class: 'hand' }, 'Stimmung & Energie'), moodCurve(moods, energies, Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.sleepQ || '')),
+          h('div', { class: 'legend small' }, h('span', { class: 'lg-mood' }, 'Stimmung'), h('span', { class: 'lg-energy' }, 'Energie'),
+            h('span', { class: 'lg-sleep' }, 'Schlaf: ', h('i', { class: 'sq gut' }), 'gut ', h('i', { class: 'sq mittel' }), 'mittel ', h('i', { class: 'sq schlecht' }), 'schlecht'))),
         h('div', { class: 'pblock summary', id: 'summary' },
           h('h3', { class: 'hand' }, 'Zusammenfassung'),
           h('div', { class: 'sum-row' },
@@ -511,7 +538,7 @@ function habitQuota(ym, byDay) {
     h('tr', {},
       h('td', { class: 'qlabel', colspan: '2' }, days.length ? `% der ${days.length} eingetragenen Tage` : ''),
       cells,
-      h('td', { colspan: '8' })));
+      h('td', { colspan: '9' })));
 }
 
 // ---------- Beispieldaten (nur Ansicht, nie gespeichert) ----------
@@ -559,6 +586,7 @@ function demoMonth(ym, daysIn) {
       habits,
       wake: time(6 * 60, 150),
       sleep: time(22 * 60, 165),
+      sleepQ: ['gut', 'gut', 'mittel', 'mittel', 'schlecht'][Math.floor(rnd() * 5)],
       mood: Math.round(mood * 10) / 10,
       energy: Math.round(energy * 10) / 10,
       text: DEMO_TITLES[Math.floor(rnd() * DEMO_TITLES.length)],
@@ -569,6 +597,13 @@ function demoMonth(ym, daysIn) {
   ratings[`M-${ym}`] = 'gut';
   return { byDay, ratings };
 }
+
+// Schlafqualität: Wert, Gesicht, Text
+const SLEEP_Q = [
+  ['schlecht', 'schlecht', 'Schlecht geschlafen'],
+  ['mittel', 'neutral', 'Mittel geschlafen'],
+  ['gut', 'gut', 'Gut geschlafen'],
+];
 
 // ---------- Wochen- und Monatsbewertung (von Hand, nicht berechnet) ----------
 const RATINGS = [
@@ -643,9 +678,9 @@ function meter(v, cls = '') {
 
 /** Kurve als SVG: x = Tag, y = 1–5. Stimmung rot, Energie grün, beide durchgezogen.
  *  Lücken (kein Eintrag) unterbrechen die Linie. */
-function moodCurve(moods, energies) {
+function moodCurve(moods, energies, sleepQ = []) {
   const n = moods.length;
-  const W = 30 + n * 20, H = 130, top = 10, bottom = 105, left = 24;
+  const W = 30 + n * 20, H = 148, top = 10, bottom = 105, left = 24;
   const x = (i) => left + i * 20 + 10;
   const yv = (v) => bottom - ((v - 1) / 4) * (bottom - top);
   const el = (tag, attrs, text) => {
@@ -677,5 +712,10 @@ function moodCurve(moods, energies) {
   };
   series(energies, 'ln-e', 'pt-e');
   series(moods, 'ln', 'pt');
+  // Schlafqualität als dezente Punktreihe unter der Kurve
+  svg.append(el('text', { x: 6, y: 125, class: 'ax' }, '☾'));
+  sleepQ.forEach((q, i) => {
+    if (q) svg.append(el('circle', { cx: x(i), cy: 121, r: 3.4, class: `sq-dot ${q}` }));
+  });
   return svg;
 }
