@@ -322,14 +322,15 @@ table.month .qcell { text-align: center; }
 .mood-row .pbtn.small { flex: none; }
 @media (max-width: 400px) { .mood-row { gap: 6px; } .mood-row .num { width: 3.6em !important; } }
 /* Schlafqualität */
-.sleepq { padding-top: 4px; }
+.sleepq { display: flex; align-items: center; height: 38px; padding: 0; }
+.ptime .dur { display: flex; align-items: center; height: 38px; padding: 0; }
 .sleepq .smiley svg { width: 26px; height: 26px; }
 table.month .qualcell { text-align: center; }
 .smiley.mini { display: inline-block; padding: 0; cursor: inherit; opacity: 1; }
 .smiley.mini svg { width: 14px; height: 14px; vertical-align: middle; }
 /* Verlauf: Schalter und Schlafband */
-.paper { --sq-gut: #7b96ff; --sq-mittel: #4d62a8; --sq-schlecht: #3d4352; } /* Nachtblau: gut kräftig, schlecht blass */
-.paper.paper-light { --sq-gut: #2a45a8; --sq-mittel: #7d97dc; --sq-schlecht: #d3d8e2; }
+.paper { --sq-gut: #5b7cfa; --sq-mittel: #2bb5b0; --sq-schlecht: #d9a23b; } /* „Nacht und Sand“: Tiefblau, Türkis, Ocker */
+.paper.paper-light { --sq-gut: #1f3fae; --sq-mittel: #13968f; --sq-schlecht: #c0841a; }
 .curve .axis { stroke: var(--p-muted); stroke-width: 1; }
 .curve .sq-band { opacity: 0.85; }
 .curve .sq-band.gut { fill: var(--sq-gut); }
@@ -357,6 +358,7 @@ table.month .qualcell { text-align: center; }
 /* Gesichter der Schlafqualität in den Nachtblau-Stufen */
 .sleepq .smiley.on[data-v='gut'], .qualcell .smiley.gut { color: var(--sq-gut); }
 .sleepq .smiley.on[data-v='mittel'], .qualcell .smiley.mittel { color: var(--sq-mittel); }
-.sleepq .smiley.on[data-v='schlecht'], .qualcell .smiley.schlecht { color: var(--p-muted); }
+.sleepq .smiley.on[data-v='schlecht'], .qualcell .smiley.schlecht { color: var(--sq-schlecht); }
 .sleepq .smiley.on .f { fill: color-mix(in srgb, currentColor 22%, transparent); }
 .legend.sleep-legend { display: block; }
+.rating.row { margin-top: 0; } /* nicht vom allgemeinen .row-Abstand */
