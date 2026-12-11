@@ -452,7 +452,7 @@ function monthPage(ym) {
           h('td', { class: 'tcell' }, data?.sleep || ''),
           h('td', { class: 'tcell dcell' }, fmtDuration(sleepMinutes(byDay[addDays(id, -1)]?.sleep, data?.wake)).replace(' h', '')),
           h('td', { class: 'qualcell', title: data?.sleepQ ? `Schlafqualität: ${data.sleepQ}` : '' },
-            data?.sleepQ ? h('span', { class: 'smiley on mini' }, face(SLEEP_Q.find((q) => q[0] === data.sleepQ)[1])) : ''),
+            data?.sleepQ ? h('span', { class: `smiley mini ${data.sleepQ}` }, face(SLEEP_Q.find((q) => q[0] === data.sleepQ)[1])) : ''),
           h('td', { class: 'ecell', title: data?.mood != null ? `Stimmung ${fmt1(data.mood)}` : '' }, data?.mood != null ? meter(data.mood, 'small mood') : ''),
           h('td', { class: 'ecell', title: data?.energy != null ? `Energie ${fmt1(data.energy)}` : '' }, data?.energy != null ? meter(data.energy, 'small energy') : ''),
           h('td', { class: 'barcell' }, pointsBar(p, '', id)),
@@ -492,9 +492,7 @@ function monthPage(ym) {
     body.replaceChildren(
       h('div', { class: 'table-wrap' }, table),
       h('div', { class: 'month-bottom' },
-        h('div', { class: 'pblock curve-block' }, h('h3', { class: 'hand' }, 'Stimmung & Energie'), moodCurve(moods, energies, Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.sleepQ || '')),
-          h('div', { class: 'legend small' }, h('span', { class: 'lg-mood' }, 'Stimmung'), h('span', { class: 'lg-energy' }, 'Energie'),
-            h('span', { class: 'lg-sleep' }, 'Schlaf: ', h('i', { class: 'sq gut' }), 'gut ', h('i', { class: 'sq mittel' }), 'mittel ', h('i', { class: 'sq schlecht' }), 'schlecht'))),
+        curveBlock(moods, energies, Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.sleepQ || '')),
         h('div', { class: 'pblock summary', id: 'summary' },
           h('h3', { class: 'hand' }, 'Zusammenfassung'),
           h('div', { class: 'sum-row' },
@@ -680,25 +678,33 @@ function meter(v, cls = '') {
  *  Lücken (kein Eintrag) unterbrechen die Linie. */
 function moodCurve(moods, energies, sleepQ = []) {
   const n = moods.length;
-  const W = 30 + n * 20, H = 148, top = 10, bottom = 105, left = 24;
+  const W = 30 + n * 20, H = 128, top = 10, bottom = 108, left = 24;
   const x = (i) => left + i * 20 + 10;
-  const yv = (v) => bottom - ((v - 1) / 4) * (bottom - top);
+  const yv = (v) => bottom - (v / 5) * (bottom - top); // Achse 0–5, Werte 1–5, Band für Schlaf 0–0,5
   const el = (tag, attrs, text) => {
     const e = document.createElementNS(SVG, tag);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
     if (text != null) e.textContent = text;
     return e;
   };
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'curve', id: 'mood-curve', role: 'img', 'aria-label': 'Stimmungskurve' });
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'curve', id: 'mood-curve', role: 'img', 'aria-label': 'Stimmung, Energie und Schlafqualität' });
   for (let v = 1; v <= 5; v++) {
     svg.append(el('line', { x1: left, x2: W - 4, y1: yv(v), y2: yv(v), class: 'gl' }));
     svg.append(el('text', { x: 6, y: yv(v) + 4, class: 'ax' }, String(v)));
   }
-  for (let i = 0; i < n; i++) if ((i + 1) % 5 === 0 || i === 0) svg.append(el('text', { x: x(i), y: H - 6, class: 'ax', 'text-anchor': 'middle' }, String(i + 1)));
-  const series = (vals, lineCls, ptCls) => {
+  // Schlafqualität: blasses Farbband direkt über der x-Achse (bis 0,5), ein Abschnitt pro Tag
+  const gSleep = el('g', { class: 'g-sleep' });
+  sleepQ.forEach((q, i) => {
+    if (q) gSleep.append(el('rect', { x: x(i) - 10, y: yv(0.5), width: 20, height: yv(0) - yv(0.5), class: `sq-band ${q}` }));
+  });
+  svg.append(gSleep);
+  svg.append(el('line', { x1: left, x2: W - 4, y1: yv(0), y2: yv(0), class: 'axis' }));
+  for (let i = 0; i < n; i++) if ((i + 1) % 5 === 0 || i === 0) svg.append(el('text', { x: x(i), y: H - 4, class: 'ax', 'text-anchor': 'middle' }, String(i + 1)));
+  const series = (vals, lineCls, ptCls, group) => {
+    const g = el('g', { class: group });
     let seg = [];
     const flush = () => {
-      if (seg.length > 1) svg.append(el('polyline', { points: seg.join(' '), class: lineCls }));
+      if (seg.length > 1) g.append(el('polyline', { points: seg.join(' '), class: lineCls }));
       seg = [];
     };
     vals.forEach((v, i) => {
@@ -707,15 +713,53 @@ function moodCurve(moods, energies, sleepQ = []) {
     });
     flush();
     vals.forEach((v, i) => {
-      if (v != null) svg.append(el('circle', { cx: x(i), cy: yv(v), r: 3.2, class: ptCls }));
+      if (v != null) g.append(el('circle', { cx: x(i), cy: yv(v), r: 3.2, class: ptCls }));
     });
+    svg.append(g);
   };
-  series(energies, 'ln-e', 'pt-e');
-  series(moods, 'ln', 'pt');
-  // Schlafqualität als dezente Punktreihe unter der Kurve
-  svg.append(el('text', { x: 6, y: 125, class: 'ax' }, '☾'));
-  sleepQ.forEach((q, i) => {
-    if (q) svg.append(el('circle', { cx: x(i), cy: 121, r: 3.4, class: `sq-dot ${q}` }));
-  });
+  series(energies, 'ln-e', 'pt-e', 'g-energy');
+  series(moods, 'ln', 'pt', 'g-mood');
   return svg;
+}
+
+const CURVE_KEY = 'dt_curveShow';
+const CURVE_PARTS = [
+  ['mood', 'Stimmung'],
+  ['energy', 'Energie'],
+  ['sleep', 'Schlaf'],
+];
+
+/** Graph mit Schaltern: Stimmung, Energie, Schlafqualität einzeln ein- und ausblenden (Wahl pro Gerät). */
+function curveBlock(moods, energies, sleepQ) {
+  let show;
+  try {
+    show = { mood: true, energy: true, sleep: true, ...JSON.parse(localStorage.getItem(CURVE_KEY) || '{}') };
+  } catch {
+    show = { mood: true, energy: true, sleep: true };
+  }
+  const svg = moodCurve(moods, energies, sleepQ);
+  const apply = () => CURVE_PARTS.forEach(([k]) => svg.classList.toggle(`hide-${k}`, !show[k]));
+  const toggles = h('div', { class: 'curve-toggles', role: 'group', 'aria-label': 'Im Graphen zeigen' },
+    CURVE_PARTS.map(([k, label]) => {
+      const btn = h('button', { type: 'button', class: `ctoggle c-${k}`, 'data-part': k }, h('span', { class: 'swatch' }), label);
+      const draw = () => {
+        btn.classList.toggle('on', show[k]);
+        btn.setAttribute('aria-pressed', show[k] ? 'true' : 'false');
+      };
+      btn.onclick = () => {
+        show[k] = !show[k];
+        localStorage.setItem(CURVE_KEY, JSON.stringify(show));
+        draw();
+        apply();
+      };
+      draw();
+      return btn;
+    }));
+  apply();
+  return h('div', { class: 'pblock curve-block' },
+    h('h3', { class: 'hand' }, 'Verlauf'),
+    toggles,
+    svg,
+    h('div', { class: 'legend small sleep-legend' }, 'Schlaf: ',
+      h('i', { class: 'sq gut' }), 'gut ', h('i', { class: 'sq mittel' }), 'mittel ', h('i', { class: 'sq schlecht' }), 'schlecht'));
 }
