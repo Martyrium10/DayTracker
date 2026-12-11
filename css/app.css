@@ -362,3 +362,8 @@ table.month .qualcell { text-align: center; }
 .sleepq .smiley.on .f { fill: color-mix(in srgb, currentColor 22%, transparent); }
 .legend.sleep-legend { display: block; }
 .rating.row { margin-top: 0; } /* nicht vom allgemeinen .row-Abstand */
+/* Handy: Aufsteh- und Schlafenszeit in einer Zeile, Schlafdauer und -qualität darunter */
+@media (max-width: 640px) {
+  .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .times .ptime input[type='time'] { width: 100%; }
+}
