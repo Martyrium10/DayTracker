@@ -36,3 +36,4 @@ Braucht Node.js (ab 24) und Android Studio.
 - Einmalig: im Repo-Ordner `npm install`
 - Nach jeder Änderung: `npm run app` (kopiert die Web-App nach `www/`, überträgt sie nach `android/` und öffnet Android Studio) → dort ▶ „Run“ mit angeschlossenem Pixel
 - `npm run sync` = nur übertragen, ohne Android Studio zu öffnen
+- Google-Login in der App: nativer Baustein `@capgo/capacitor-social-login` (Google sperrt die Anmeldung in WebViews). Im Google-Cloud-Projekt muss ein Android-Client mit Paketname `io.github.martyrium10.daytracker` und dem SHA-1 des Signierschlüssels existieren; im Code steht nur die Web-Client-ID.
