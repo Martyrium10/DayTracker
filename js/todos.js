@@ -35,6 +35,9 @@ export const addDays = (s, n) => {
   d.setDate(d.getDate() + n);
   return isoDay(d);
 };
+// Der Tag wechselt um 4 Uhr morgens (wer um 0:30 noch plant, plant noch „heute“).
+export const DAY_START_HOUR = 4;
+export const logicalToday = () => isoDay(new Date(Date.now() - DAY_START_HOUR * 3600e3));
 const today = () => isoDay(new Date());
 const nowLocal = () => {
   const d = new Date();
@@ -105,7 +108,7 @@ export function newTask(over = {}) {
 }
 const norm = (id, d) => ({ ...newTask(), ...d, id, steps: (d.steps || []).map((s) => ({ ...s })), doneLog: [...(d.doneLog || [])], repeat: d.repeat ? { ...d.repeat } : null });
 const clone = (t) => JSON.parse(JSON.stringify(t));
-const dataOf = ({ id, ...d }) => d;
+export const dataOf = ({ id, ...d }) => d;
 
 export async function loadTasks() {
   return (await store.list(COLL)).map((r) => norm(r.id, r.data));
@@ -150,9 +153,59 @@ function compare(sort) {
   return byOrder;
 }
 
+/** Abhaken (doing = true) oder wieder öffnen. Wiederholungen springen weiter. Gibt den Hinweistext zurück. */
+export function applyDone(t, doing) {
+  if (doing && t.repeat?.type) {
+    const d = today();
+    const nd = nextDue(t, d);
+    if (t.remind) {
+      const shift = t.due ? dayDiff(t.due, nd) : dayDiff(t.remind.slice(0, 10), nd);
+      t.remind = addDays(t.remind.slice(0, 10), shift) + t.remind.slice(10);
+    }
+    t.doneLog.push(d);
+    t.due = nd;
+    t.remindSeen = false;
+    t.steps.forEach((s) => (s.done = false));
+    return `Erledigt. Nächstes Mal: ${fmtDue(nd)}`;
+  }
+  t.done = doing;
+  t.doneAt = doing ? Date.now() : null;
+  return doing ? 'Erledigt' : 'Wieder offen';
+}
+
+/**
+ * Vorschlag für die Auswahl „für Tag D“ (Abendplanung bzw. Heute):
+ * übrig (geplant, nicht erledigt) → überfällig → an D fällig → Hoch → in 7 Tagen fällig → Rest.
+ * Gibt [[Titel, Aufgaben], …] ohne leere Gruppen zurück; schon für D geplante Aufgaben fehlen.
+ */
+export function suggestFor(tasks, D) {
+  const ref = logicalToday();
+  const open = tasks.filter((t) => !t.done && t.horizon === 'aktiv' && t.planned !== D);
+  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio] || a.order - b.order;
+  const groups = [
+    [D > ref ? 'Übrig von heute' : 'Übrig von gestern', (t) => t.planned && t.planned < D],
+    [D > ref ? 'Überfällig oder heute fällig' : 'Überfällig', (t) => t.due && t.due < D],
+    [D > ref ? 'Morgen fällig' : 'Heute fällig', (t) => t.due === D],
+    ['Hoch', (t) => t.prio === 'hoch'],
+    ['In 7 Tagen fällig', (t) => t.due && t.due <= addDays(D, 7)],
+    ['Rest', () => true],
+  ];
+  const used = new Set();
+  return groups.map(([title, test]) => {
+    const list = open.filter((t) => !used.has(t.id) && test(t)).sort(byDue);
+    list.forEach((t) => used.add(t.id));
+    return [title, list];
+  }).filter(([, list]) => list.length);
+}
+
+/** Für Tag D geplante Aufgaben (offene und an D erledigte). */
+export const plannedFor = (tasks, D) =>
+  tasks.filter((t) => t.planned === D && (!t.done || isoDay(new Date(t.doneAt || 0)) === D || t.doneLog.includes(D)));
+export const doneOn = (t, D) => (t.done && isoDay(new Date(t.doneAt || 0)) === D) || t.doneLog.includes(D);
+
 // ---------- Stift-Häkchen ----------
 /** Kreis wie von Hand gezogen, bei erledigt mit lila Häkchen. Fester Zufall pro Aufgabe. */
-function checkSvg(seed, on, animate = false) {
+export function checkSvg(seed, on, animate = false) {
   const rnd = seeded(seed);
   const r = (a, b) => a + rnd() * (b - a);
   const NS = 'http://www.w3.org/2000/svg';
@@ -199,7 +252,7 @@ async function refreshBar() {
           await store.put(COLL, dataOf(t), t.id); // echte Aufgabe, auch während Beispieldaten
         },
       }, 'OK'))),
-    due.length > 3 ? h('div', { class: 'muted small' }, `+ ${due.length - 3} weitere`) : null);
+    due.length > 3 ? h('div', { class: 'muted small' }, `+ ${due.length - 3} weitere`) : '');
 }
 setInterval(refreshBar, 30000);
 onChange((coll) => coll === COLL && refreshBar());
@@ -242,7 +295,7 @@ export function todosView(args = []) {
   }, demo ? 'Beispieldaten aus' : 'Beispieldaten');
   root.append(
     h('div', { class: 'thead' }, h('h2', {}, 'To-dos'), demoBtn),
-    demo ? h('div', { class: 'banner demo', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Aufgaben bleiben unberührt.') : null,
+    demo ? h('div', { class: 'banner demo', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Aufgaben bleiben unberührt.') : '',
     body, toast);
 
   const href = (t = tab, l = listSel) => `#todos/${t}/${l}`;
@@ -284,7 +337,7 @@ export function todosView(args = []) {
       undo ? h('button', { class: 'link', type: 'button', id: 'undo', onclick: async () => {
         toast.hidden = true;
         await undo();
-      } }, 'Rückgängig') : null);
+      } }, 'Rückgängig') : '');
     toastTimer = setTimeout(() => (toast.hidden = true), 5000);
   }
 
@@ -297,24 +350,7 @@ export function todosView(args = []) {
       li?.querySelector('.tcheck')?.replaceChildren(checkSvg(t.id, true, true));
       await new Promise((r) => setTimeout(r, 550));
     }
-    let text;
-    if (doing && t.repeat?.type) {
-      const d = today();
-      const nd = nextDue(t, d);
-      if (t.remind) {
-        const shift = t.due ? dayDiff(t.due, nd) : dayDiff(t.remind.slice(0, 10), nd);
-        t.remind = addDays(t.remind.slice(0, 10), shift) + t.remind.slice(10);
-      }
-      t.doneLog.push(d);
-      t.due = nd;
-      t.remindSeen = false;
-      t.steps.forEach((s) => (s.done = false));
-      text = `Erledigt. Nächstes Mal: ${fmtDue(nd)}`;
-    } else {
-      t.done = doing;
-      t.doneAt = doing ? Date.now() : null;
-      text = doing ? 'Erledigt' : 'Wieder offen';
-    }
+    const text = applyDone(t, doing);
     await saveTask(t);
     draw();
     showToast(text, async () => {
@@ -461,6 +497,8 @@ export function todosView(args = []) {
     const bits = [];
     if (listSel === 'alle') bits.push(h('span', { class: 'm-list' }, listName(t.list)));
     if (t.horizon === 'aktiv' && !t.done) {
+      const pl = t.planned === logicalToday() ? 'heute' : t.planned === addDays(logicalToday(), 1) ? 'morgen' : '';
+      if (pl) bits.push(h('span', { class: 'm-plan', title: `Für ${pl} geplant` }, '★ für ' + pl));
       if (t.prio !== 'normal') bits.push(h('span', { class: `m-prio ${t.prio}` }, t.prio === 'hoch' ? '!! Hoch' : 'Niedrig'));
       if (t.due) bits.push(h('span', { class: `m-due ${dueClass(t.due)}` }, fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
       if (t.repeat?.type) bits.push(h('span', { title: 'Wiederholt sich' }, '↻'));
@@ -602,7 +640,9 @@ export function todosView(args = []) {
           field('Priorität', seg(PRIOS, t.prio, (v) => set(() => (t.prio = v)), 'ed-prio')),
           field('Fällig', due, dueTime, t.due ? clearBtn(() => ((t.due = ''), (t.dueTime = ''))) : null),
           field('Erinnerung', remind, t.remind ? clearBtn(() => (t.remind = '')) : null),
-          field('Wiederholung', rep, ...repExtra)),
+          field('Wiederholung', rep, ...repExtra),
+          field('Geplant für', seg([['', '–'], [logicalToday(), 'Heute'], [addDays(logicalToday(), 1), 'Morgen']],
+            [logicalToday(), addDays(logicalToday(), 1)].includes(t.planned) ? t.planned : '', (v) => set(() => (t.planned = v)), 'ed-planned'))),
         t.remind ? h('p', { class: 'muted small' }, 'Erinnerung am PC als Hinweis oben in der App; aufs Handy kommt sie mit der Pixel-App.') : null
       );
     }
@@ -676,7 +716,7 @@ export function todosView(args = []) {
 }
 
 // ---------- Beispieldaten ----------
-function demoData() {
+export function demoData() {
   const t0 = today();
   const now = Date.now();
   const d = (n) => addDays(t0, n);

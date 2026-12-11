@@ -1,0 +1,355 @@
+// Heute-Seite (Startseite) und Abendroutine.
+// Heute: Hauptziele, Zeitplan (Termine + eigene Blöcke), To-dos für heute, Gewohnheiten,
+// Momentstimmung, morgens Aufsteh- und Schlafenszeit.
+// Abendroutine: ① Tag abschließen (Tracker-Felder) ② Morgen planen → Heute-Seite von morgen.
+// Der Tag wechselt um 4 Uhr morgens (logicalToday).
+
+import { h } from './ui.js';
+import * as sync from './sync.js';
+import * as gcal from './gcal.js';
+import { HABITS } from './config.js';
+import { box, dayPage, fmt1 } from './tracker.js';
+import { checkSvg, applyDone, plannedFor, doneOn, fmtDue } from './todos.js';
+import {
+  isDemo, setDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
+  timeline, goalsEditor, blocksEditor, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
+} from './plan.js';
+
+const STATES = ['', 'voll', 'halb'];
+const MORNING_SKIP_KEY = 'dt_morningSkip'; // Datum, an dem die Morgenkarte weggeklickt wurde
+export const EVENING_KEY = 'dt_eveningTime'; // Uhrzeit für den Hinweis, „aus“ = kein Hinweis
+const EVENING_LATER_KEY = 'dt_eveningLater'; // Datum, an dem „Später“ gewählt wurde
+export const eveningTime = () => localStorage.getItem(EVENING_KEY) ?? '21:00';
+
+const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+function demoButton() {
+  return h('button', {
+    class: 'btn small' + (isDemo() ? ' on' : ''), type: 'button', id: 'demo-toggle',
+    title: 'Einen gefüllten Tag anzeigen (wird nicht gespeichert)',
+    onclick: () => {
+      setDemo(!isDemo());
+      rerender();
+    },
+  }, isDemo() ? 'Beispieldaten aus' : 'Beispieldaten');
+}
+const demoBanner = () => (isDemo()
+  ? h('div', { class: 'banner demo', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Daten bleiben unberührt.')
+  : null);
+
+let toastTimer = null;
+function toast(text) {
+  const el = document.getElementById('htoast');
+  if (!el) return;
+  clearTimeout(toastTimer);
+  el.textContent = text;
+  el.hidden = false;
+  toastTimer = setTimeout(() => (el.hidden = true), 4000);
+}
+
+// ---------- Einstieg ----------
+export function heuteView(args = []) {
+  if (args[0] === 'abend') return eveningView(args[1] === '2' ? 2 : 1);
+  return todayPage(validDay(args[0]) ? args[0] : logicalToday());
+}
+
+// ---------- Heute ----------
+function todayPage(day) {
+  const isToday = day === logicalToday();
+  const root = h('section', { class: 'today', id: 'heute' });
+  const body = h('div', { class: 'today-body' }, h('p', { class: 'muted' }, 'Lade …'));
+  const nav = h('div', { class: 'daynav' },
+    h('a', { class: 'btn small', href: `#heute/${addDays(day, -1)}`, 'aria-label': 'Vorheriger Tag', id: 'prev-day' }, '‹'),
+    h('h2', { class: 'hand day-h' }, isToday ? 'Heute' : longDate(day).split(',')[0], h('span', { class: 'day-sub' }, isToday ? longDate(day) : longDate(day).split(', ')[1])),
+    h('a', { class: 'btn small', href: `#heute/${addDays(day, 1)}`, 'aria-label': 'Nächster Tag', id: 'next-day' }, '›'),
+    isToday ? null : h('a', { class: 'btn small', href: '#heute' }, 'Heute'));
+  root.append(
+    h('div', { class: 'thead' }, nav,
+      h('div', { class: 'row tight' },
+        h('a', { class: 'btn small evening-btn', href: '#heute/abend/1', id: 'evening-start' }, '☾ Abendroutine'),
+        demoButton())),
+    ...[demoBanner(), body, h('div', { class: 'toast', id: 'htoast', hidden: true, role: 'status' })].filter(Boolean));
+
+  let plan, tag, tasks, events, calStatus, prevSleep, closedYesterday;
+  let showPicker = false;
+  let showBlocks = false;
+  let openBlock = null;
+  let showMoment = false;
+
+  async function load() {
+    await null;
+    [plan, tag, tasks, { events, status: calStatus }, prevSleep] = await Promise.all([
+      getPlan(day), getDay(day), getTasks(), loadEvents(day, addDays(day, 1)), getDay(addDays(day, -1)).then((d) => d.sleep)]);
+    closedYesterday = plan.closedAt;
+    draw();
+  }
+  const save = () => savePlan(day, plan);
+
+  function draw() {
+    if (!root.isConnected) return;
+    const left = h('div', { class: 'col' }, scheduleCard());
+    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard());
+    body.replaceChildren(...[
+      isToday ? morningCard() : null,
+      plan.closedAt ? h('div', { class: 'banner closed', id: 'closed-banner' },
+        h('span', {}, '✓ Tag abgeschlossen. '),
+        h('a', { href: `#heute/${addDays(day, 1)}` }, 'Plan für morgen ansehen')) : null,
+      h('div', { class: 'today-grid' }, left, right)].filter(Boolean));
+  }
+
+  // --- Morgenkarte: Aufstehzeit heute, Schlafenszeit gestern ---
+  function morningCard() {
+    if (tag.wake && prevSleep) return null;
+    if (localStorage.getItem(MORNING_SKIP_KEY) === day && !isDemo()) return null;
+    const wake = h('input', { type: 'time', id: 'mc-wake', value: tag.wake });
+    const sleep = h('input', { type: 'time', id: 'mc-sleep', value: prevSleep });
+    return h('form', { class: 'card morning', id: 'morning-card', onsubmit: async (e) => {
+        e.preventDefault();
+        if (wake.value) await updateDay(day, (d) => (d.wake = wake.value));
+        if (sleep.value) await updateDay(addDays(day, -1), (d) => (d.sleep = sleep.value));
+        tag.wake = wake.value || tag.wake;
+        prevSleep = sleep.value || prevSleep;
+        if (!tag.wake || !prevSleep) localStorage.setItem(MORNING_SKIP_KEY, day);
+        draw();
+      } },
+      h('div', { class: 'mc-head' }, h('h3', { class: 'hand' }, 'Guten Morgen'),
+        h('button', { type: 'button', class: 'btn small x', id: 'mc-skip', 'aria-label': 'Ausblenden', onclick: () => {
+          localStorage.setItem(MORNING_SKIP_KEY, day);
+          draw();
+        } }, '×')),
+      h('div', { class: 'mc-row' },
+        h('label', { for: 'mc-wake' }, '↑ Aufstehzeit heute'), wake,
+        h('label', { for: 'mc-sleep' }, '↓ Schlafenszeit gestern'), sleep,
+        h('button', { type: 'submit', class: 'btn primary small', id: 'mc-save' }, 'Speichern')));
+  }
+
+  // --- Zeitplan ---
+  function scheduleCard() {
+    const tl = timeline(day, events, plan.blocks, { onBlock: (b) => {
+      showBlocks = true;
+      openBlock = b.id;
+      draw();
+      document.querySelector(`.brow[data-block="${b.id}"] input[type=text]`)?.focus();
+    } });
+    const calLine = calStatus === 'off' && gcal.configured() && !isDemo()
+      ? h('p', { class: 'muted small cal-hint' }, 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen' }, 'Kalender verbinden'))
+      : calStatus === 'auth'
+        ? h('p', { class: 'muted small cal-hint' }, 'Kalender-Anmeldung abgelaufen. ',
+          h('button', { type: 'button', class: 'link', id: 'cal-relogin', onclick: async () => {
+            try {
+              await gcal.connect();
+              load();
+            } catch (e) {
+              toast(e.message);
+            }
+          } }, 'Termine laden'))
+        : calStatus === 'error' ? h('p', { class: 'muted small cal-hint' }, 'Termine konnten nicht geladen werden.') : null;
+    return h('div', { class: 'card c-sched' },
+      h('div', { class: 'card-head' }, h('h3', { class: 'hand' }, 'Zeitplan'),
+        h('button', { type: 'button', class: 'btn small', id: 'blocks-toggle', onclick: () => {
+          showBlocks = !showBlocks;
+          openBlock = null;
+          draw();
+        } }, showBlocks ? 'Fertig' : '＋ Block')),
+      showBlocks ? blocksEditor(plan, save, { openId: openBlock, onChange: draw }) : null,
+      calLine, tl,
+      h('div', { class: 'legend-row muted small' }, h('span', { class: 'lg ev' }), 'Termine', h('span', { class: 'lg blk' }), 'eigene Blöcke'));
+  }
+
+  // --- Ziele ---
+  function goalsCard() {
+    return h('div', { class: 'card c-goals' }, h('h3', { class: 'hand' }, 'Hauptziele'), goalsEditor(plan, save));
+  }
+
+  // --- To-dos ---
+  function todosCard() {
+    const list = plannedFor(tasks, day).sort((a, b) => Number(doneOn(a, day)) - Number(doneOn(b, day)) || a.order - b.order);
+    const items = list.map((t) => {
+      const done = doneOn(t, day);
+      const li = h('li', { class: 'todo' + (done ? ' done' : ''), 'data-id': t.id });
+      const check = h('button', { class: 'tcheck' + (done ? ' on' : ''), type: 'button', 'aria-label': done ? 'Wieder öffnen' : 'Erledigt', 'aria-pressed': String(done),
+        onclick: async () => {
+          if (!done) {
+            check.replaceChildren(checkSvg(t.id, true, true));
+            li.classList.add('leaving');
+            await new Promise((r) => setTimeout(r, 450));
+            toast(applyDone(t, true));
+          } else if (t.repeat?.type && t.doneLog.includes(day)) {
+            t.doneLog = t.doneLog.filter((d) => d !== day); // Fälligkeit bleibt beim nächsten Termin
+          } else applyDone(t, false);
+          await saveTask(t);
+          draw();
+        } }, checkSvg(t.id, done));
+      const meta = [];
+      if (t.due && !done) meta.push(h('span', { class: 'm-due' + (t.due < day ? ' overdue' : '') }, fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
+      if (t.prio === 'hoch' && !done) meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
+      if (t.repeat?.type) meta.push(h('span', {}, '↻'));
+      li.append(h('div', { class: 'trow' }, check,
+        h('a', { class: 'tmain', href: isDemo() ? null : `#todos/aktiv/alle/${t.id}` }, h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), meta.length ? h('div', { class: 'tmeta' }, meta) : null),
+        done ? null : h('button', { type: 'button', class: 'btn small x', title: 'Nicht mehr für heute', 'aria-label': 'Nicht mehr für heute', onclick: async () => {
+          t.planned = '';
+          await saveTask(t);
+          draw();
+        } }, '×')));
+      return li;
+    });
+    const doneN = list.filter((t) => doneOn(t, day)).length;
+    return h('div', { class: 'card c-todos', id: 'today-todos' },
+      h('div', { class: 'card-head' }, h('h3', { class: 'hand' }, 'To-dos', list.length ? h('span', { class: 'count' }, ` ${doneN}/${list.length}`) : null),
+        h('button', { type: 'button', class: 'btn small', id: 'pick-toggle', onclick: () => ((showPicker = !showPicker), draw()) }, showPicker ? 'Fertig' : '＋ für heute')),
+      items.length ? h('ul', { class: 'tlist' }, items) : showPicker ? null : h('p', { class: 'muted small' }, 'Noch keine To-dos für heute gewählt.'),
+      showPicker ? todoPicker(day, tasks, { onChange: () => {} }) : null);
+  }
+
+  // --- Gewohnheiten + Momentstimmung ---
+  function habitsCard() {
+    const grid = h('div', { class: 'hgrid', id: 'today-habits' }, HABITS.map((hb) => {
+      const st = tag.habits[hb.id] || '';
+      return h('button', { type: 'button', class: 'habit', 'data-habit': hb.id, 'data-state': st || 'leer', 'aria-label': `${hb.label}: ${st || 'leer'}`,
+        onclick: async () => {
+          const next = STATES[(STATES.indexOf(st) + 1) % STATES.length];
+          await updateDay(day, (d) => {
+            if (next) d.habits[hb.id] = next;
+            else delete d.habits[hb.id];
+          });
+          tag = await getDay(day);
+          draw();
+        } }, box(st, day + hb.id), h('span', { class: 'hlabel' }, hb.label));
+    }));
+    const moments = tag.moments.length
+      ? h('ul', { class: 'mlist' }, [...tag.moments].sort((a, b) => (a.t || '').localeCompare(b.t || '')).map((m) =>
+        h('li', {}, h('span', { class: 'muted' }, m.t), h('span', { class: 'hand mv' }, fmt1(m.v)), h('span', {}, m.why || ''))))
+      : null;
+    return h('div', { class: 'card c-habits' },
+      h('div', { class: 'card-head' }, h('h3', { class: 'hand' }, 'Gewohnheiten'),
+        h('button', { type: 'button', class: 'btn small', id: 'moment-toggle', onclick: () => ((showMoment = !showMoment), draw()) }, showMoment ? 'Abbrechen' : '☺ Momentstimmung')),
+      showMoment ? momentForm() : null,
+      grid, moments);
+  }
+
+  function momentForm() {
+    const range = h('input', { type: 'range', min: '1', max: '5', step: '0.1', value: '3', id: 'mom-range', 'aria-label': 'Stimmung 1 bis 5' });
+    const val = h('span', { class: 'hand mom-val', id: 'mom-val' }, '3,0');
+    range.oninput = () => (val.textContent = fmt1(Number(range.value)));
+    const why = h('input', { type: 'text', id: 'mom-why', placeholder: 'Grund (optional)' });
+    return h('form', { class: 'moment', id: 'moment-form', onsubmit: async (e) => {
+        e.preventDefault();
+        const m = { id: Math.random().toString(36).slice(2, 10), t: fmtClock(new Date()), v: Math.round(Number(range.value) * 10) / 10, why: why.value.trim() };
+        await updateDay(day, (d) => d.moments.push(m));
+        tag = await getDay(day);
+        showMoment = false;
+        draw();
+        toast('Momentstimmung eingetragen');
+      } },
+      h('div', { class: 'mom-row' }, h('span', { class: 'muted' }, '1'), range, h('span', { class: 'muted' }, '5'), val),
+      h('div', { class: 'mom-row' }, why, h('button', { type: 'submit', class: 'btn primary small', id: 'mom-save' }, 'Eintragen')));
+  }
+
+  const unsub = sync.onSyncState((st) => {
+    if (!root.isConnected) return unsub();
+    const editing = root.contains(document.activeElement) && document.activeElement.matches('input, textarea');
+    if (st.status === 'ok' && !isDemo() && !editing) load();
+  });
+  load();
+  return root;
+}
+
+// ---------- Abendroutine ----------
+function eveningView(step) {
+  const day = logicalToday();
+  const next = addDays(day, 1);
+  const root = h('section', { class: 'today evening', id: 'abend' });
+  const steps = h('div', { class: 'tseg steps-nav' },
+    h('a', { href: '#heute/abend/1', class: step === 1 ? 'on' : '', id: 'step-1' }, '① Tag abschließen'),
+    h('a', { href: '#heute/abend/2', class: step === 2 ? 'on' : '', id: 'step-2' }, '② Morgen planen'));
+  root.append(
+    h('div', { class: 'thead' },
+      h('h2', { class: 'hand day-h' }, 'Abendroutine', h('span', { class: 'day-sub' }, longDate(day))),
+      demoButton()),
+    ...[demoBanner(), steps].filter(Boolean));
+
+  if (step === 1) {
+    root.append(
+      dayPage(day, { embed: true, demo: demoTags() }),
+      h('div', { class: 'row end' },
+        h('a', { class: 'btn', href: '#heute' }, 'Abbrechen'),
+        h('a', { class: 'btn primary-link', href: '#heute/abend/2', id: 'to-step-2' }, 'Weiter: Morgen planen →')));
+    return root;
+  }
+
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
+  root.append(body);
+  let plan, tasks, events, calStatus;
+  const save = () => savePlan(next, plan);
+  (async () => {
+    await null;
+    [plan, tasks, { events, status: calStatus }] = await Promise.all([getPlan(next), getTasks(), loadEvents(next, addDays(next, 1))]);
+    draw();
+  })();
+
+  function draw() {
+    if (!root.isConnected) return;
+    const dayEv = gcal.onDay(events, next);
+    const evList = dayEv.length
+      ? h('ul', { class: 'evlist', id: 'next-events' }, dayEv.map((ev) =>
+        h('li', {}, h('span', { class: 'ev-time' }, ev.allDay ? 'ganztägig' : `${fmtClock(ev.start)}–${fmtClock(ev.end)}`), h('span', {}, ev.title))))
+      : h('p', { class: 'muted small', id: 'next-events' }, calStatus === 'off' ? 'Kalender nicht verbunden (Einstellungen).' : calStatus === 'ok' ? 'Keine Termine.' : 'Termine konnten nicht geladen werden.');
+    const tlWrap = h('div', {});
+    const drawTl = () => tlWrap.replaceChildren(timeline(next, events, plan.blocks, { compact: true }));
+    drawTl();
+    body.replaceChildren(
+      h('div', { class: 'today-grid' },
+        h('div', { class: 'col' },
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, `Termine ${longDate(next)}`), evList),
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'To-dos für morgen'), todoPicker(next, tasks)),
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Ziele für morgen'), h('p', { class: 'muted small' }, '1 bis 3 Dinge, die morgen wichtig sind.'), goalsEditor(plan, save, 'ngoal'))),
+        h('div', { class: 'col' },
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Zeitblöcke'), blocksEditor(plan, save, { onChange: drawTl }), tlWrap))),
+      h('div', { class: 'row end' },
+        h('a', { class: 'btn', href: '#heute/abend/1' }, '← Zurück'),
+        h('button', { type: 'button', class: 'btn primary', id: 'evening-done', onclick: async () => {
+          document.activeElement?.blur?.();
+          await save();
+          const today = await getPlan(day);
+          today.closedAt = Date.now();
+          await savePlan(day, today);
+          location.hash = '#heute';
+        } }, 'Fertig ✓')));
+  }
+  return root;
+}
+
+// ---------- Hinweis „Zeit für die Abendroutine“ (Leiste oben) ----------
+const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+/** Ist es (im Tag ab 4 Uhr gerechnet) nach der eingestellten Uhrzeit? */
+export function afterEveningTime(now = new Date(), time = eveningTime()) {
+  if (!/^\d\d:\d\d$/.test(time)) return false;
+  const shift = (m) => (m - 240 + 1440) % 1440;
+  return shift(now.getHours() * 60 + now.getMinutes()) >= shift(minutes(time));
+}
+
+let eveningEl = null;
+async function refreshEvening() {
+  const el = eveningEl;
+  if (!el?.isConnected) return;
+  const day = logicalToday();
+  let show = afterEveningTime() && localStorage.getItem(EVENING_LATER_KEY) !== day && !location.hash.startsWith('#heute/abend');
+  if (isDemo()) show = false; // Beispieldaten: Hinweis bezieht sich nur auf echte Tage
+  if (show) show = !(await getPlan(day)).closedAt;
+  el.hidden = !show;
+  el.replaceChildren(h('div', { class: 'remind-item' },
+    h('span', { class: 'remind-ico', 'aria-hidden': 'true' }, '☾'),
+    h('span', { class: 'remind-title' }, 'Zeit für die Abendroutine'),
+    h('a', { class: 'btn small', href: '#heute/abend/1', id: 'evening-go' }, 'Starten'),
+    h('button', { class: 'btn small', type: 'button', id: 'evening-later', onclick: () => {
+      localStorage.setItem(EVENING_LATER_KEY, day);
+      el.hidden = true;
+    } }, 'Heute nicht')));
+}
+setInterval(refreshEvening, 60000);
+
+export function eveningBar() {
+  eveningEl = h('div', { class: 'remind-bar evening-bar', id: 'evening-bar', hidden: true, role: 'status' });
+  setTimeout(refreshEvening); // erst wenn die Leiste eingehängt ist
+  return eveningEl;
+}

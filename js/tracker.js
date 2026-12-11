@@ -9,10 +9,10 @@ import { store } from './store.js';
 import * as sync from './sync.js';
 import { HABITS, MAX_POINTS } from './config.js';
 import { hatch, seeded } from './pen.js';
+import { paperTheme } from './theme.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
-const THEME_KEY = 'dt_trackerTheme';
 const MAX = Math.max(1, MAX_POINTS);
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -56,7 +56,7 @@ const STATES = ['', 'voll', 'halb']; // Reihenfolge beim Antippen: leer → voll
 export function emptyDay() {
   return { habits: {}, wake: '', sleep: '', mood: null, energy: null, sleepQ: '', text: '', desc: '', moments: [] };
 }
-const normalize = (d) => {
+export const normalize = (d) => {
   const n = { ...emptyDay(), ...(d || {}), habits: { ...(d?.habits || {}) }, moments: [...(d?.moments || [])] };
   // Ältere Einträge: mehrzeiliger Tagestext → erste Zeile Titel, Rest Beschreibung.
   if (n.text.includes('\n') && !n.desc) {
@@ -89,25 +89,6 @@ export function sleepMinutes(prevSleep, wake) {
 export const fmtDuration = (m) => (m == null ? '' : `${Math.floor(m / 60)}:${pad(m % 60)} h`);
 
 // ---------- Darstellung ----------
-const getTheme = () => (localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark');
-
-function themeButton(paper) {
-  const btn = h('button', { class: 'pbtn', type: 'button', id: 'theme-toggle' });
-  const set = (t) => {
-    paper.classList.toggle('paper-light', t === 'light');
-    paper.classList.toggle('paper-dark', t !== 'light');
-    btn.textContent = t === 'light' ? '☾ Dunkel' : '☀ Hell';
-    btn.title = t === 'light' ? 'Schwarzes Notizbuch' : 'Kästchenpapier';
-  };
-  btn.onclick = () => {
-    const t = getTheme() === 'light' ? 'dark' : 'light';
-    localStorage.setItem(THEME_KEY, t);
-    set(t);
-  };
-  set(getTheme());
-  return btn;
-}
-
 function modeSwitch(mode, day, month) {
   return h('div', { class: 'seg' },
     h('a', { href: `#tracker/tag/${day}`, class: mode === 'tag' ? 'on' : '' }, 'Tag'),
@@ -115,7 +96,7 @@ function modeSwitch(mode, day, month) {
 }
 
 /** Kästchen; voll/halb mit Stift-Schraffur. seed = Datum + Gewohnheit (gleiche Striche bei jedem Zeichnen). */
-function box(state, seed = '', small = false) {
+export function box(state, seed = '', small = false) {
   const el = h('span', { class: `box ${state || 'leer'}`, 'aria-hidden': 'true' });
   if (state === 'voll' || state === 'halb') el.append(hatch({ seed: seed + state, half: state === 'halb', width: small ? 1 : 1.5 }));
   return el;
@@ -158,13 +139,19 @@ export function trackerView(args = []) {
 // ---------- Tagesseite ----------
 let lastSave = Promise.resolve(); // letzte Speicherung (auch vom vorher offenen Tag)
 
-function dayPage(dayId) {
-  const paper = h('section', { class: 'paper', id: 'tracker' });
+/**
+ * Tagesseite. opts.embed: ohne Kopf/Navigation, nur Tag abschließen (Abendroutine).
+ * opts.demo: { [datum]: tag } im Speicher der Seite statt des echten Speichers.
+ */
+export function dayPage(dayId, opts = {}) {
+  const { embed = false, demo: demoStore = null } = opts;
+  const paper = h('section', { class: 'paper' + (embed ? ' embed' : ''), id: embed ? 'day-close' : 'tracker' });
   const isToday = dayId === today();
   const title = parseDay(dayId).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-  paper.append(
-    h('div', { class: 'ptools' }, modeSwitch('tag', dayId, dayId.slice(0, 7)), themeButton(paper)),
+  paperTheme(paper); // Hell/Dunkel gilt für die ganze App (Schalter oben)
+  if (!embed) paper.append(
+    h('div', { class: 'ptools' }, modeSwitch('tag', dayId, dayId.slice(0, 7))),
     h('div', { class: 'pnav' },
       h('a', { class: 'pbtn', href: `#tracker/tag/${addDays(dayId, -1)}`, 'aria-label': 'Vorheriger Tag', id: 'prev-day' }, '‹'),
       h('h2', { class: 'hand ptitle' }, title),
@@ -185,7 +172,7 @@ function dayPage(dayId) {
     const json = JSON.stringify(snapshot);
     if (json === savedJSON) return saving;
     savedJSON = json;
-    saving = saving.then(() => store.put(COLL, snapshot, dayId)).catch((e) => console.error(e));
+    saving = saving.then(() => (demoStore ? (demoStore[dayId] = snapshot) : store.put(COLL, snapshot, dayId))).catch((e) => console.error(e));
     lastSave = saving;
     return saving;
   };
@@ -353,6 +340,18 @@ function dayPage(dayId) {
   };
 
   const fill = () => {
+    if (embed) {
+      body.replaceChildren(
+        h('div', { class: 'pblock' },
+          h('h3', { class: 'hand' }, 'Gewohnheiten'),
+          h('div', { class: 'habits', id: 'habits' }, HABITS.map(habitBtn)),
+          h('div', { class: 'pts-row' }, ptsBarWrap, ptsText)),
+        scaleBlock('mood', 'Tagesstimmung'),
+        scaleBlock('energy', 'Energie'),
+        textBlock());
+      updatePoints();
+      return;
+    }
     body.replaceChildren(
       h('div', { class: 'pblock' },
         h('h3', { class: 'hand' }, 'Gewohnheiten'),
@@ -378,9 +377,10 @@ function dayPage(dayId) {
 
   const load = async () => {
     await lastSave; // erst fertig speichern, was der vorige Tag noch offen hatte
-    const rec = await store.get(COLL, dayId);
+    const get = (id) => (demoStore ? demoStore[id] || null : store.get(COLL, id));
+    const rec = await get(dayId);
     data = normalize(rec);
-    prevSleep = (await store.get(COLL, addDays(dayId, -1)))?.sleep || '';
+    prevSleep = (await get(addDays(dayId, -1)))?.sleep || '';
     savedJSON = JSON.stringify(data);
     fill();
   };
@@ -388,6 +388,7 @@ function dayPage(dayId) {
 
   // Neue Daten vom anderen Gerät übernehmen, solange hier nichts offen ist.
   onSynced(paper, async () => {
+    if (demoStore) return;
     const rec = normalize(await store.get(COLL, dayId));
     const json = JSON.stringify(rec);
     const editing = paper.contains(document.activeElement) && document.activeElement.matches('input, textarea');
@@ -404,6 +405,7 @@ function dayPage(dayId) {
 // ---------- Monatsseite ----------
 function monthPage(ym) {
   const paper = h('section', { class: 'paper', id: 'tracker' });
+  paperTheme(paper);
   const [y, m] = ym.split('-').map(Number);
   const first = new Date(y, m - 1, 1);
   const daysIn = new Date(y, m, 0).getDate();
@@ -412,8 +414,8 @@ function monthPage(ym) {
   const dayLink = t.startsWith(ym) ? t : `${ym}-01`;
 
   paper.append(
-    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym), h('span', { class: 'ptools-r' }, demoButton(), themeButton(paper))),
-    demo ? h('div', { class: 'demo-banner', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen, nichts davon wird gespeichert oder abgeglichen. Deine echten Einträge bleiben unberührt.') : null,
+    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym), h('span', { class: 'ptools-r' }, demoButton())),
+    demo ? h('div', { class: 'demo-banner', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen, nichts davon wird gespeichert oder abgeglichen. Deine echten Einträge bleiben unberührt.') : '',
     h('div', { class: 'pnav' },
       h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, -1)}`, 'aria-label': 'Vorheriger Monat', id: 'prev-month' }, '‹'),
       h('h2', { class: 'hand ptitle month-title' }, h('span', { class: 'accent' }, monthName.toUpperCase()), ' ', h('span', {}, String(y).slice(2))),

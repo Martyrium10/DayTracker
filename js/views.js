@@ -1,10 +1,13 @@
-// Seiten der App. Heute und Notizen werden in den Etappen ④–⑤ gefüllt.
+// Seiten der App. Notizen kommen in Etappe ⑤.
 
 import { h, msgLine, busy, checkNewPassword, formatTime } from './ui.js';
 import { meta } from './db.js';
 import { keyring } from './store.js';
 import { trackerView } from './tracker.js';
 import { todosView } from './todos.js';
+import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
+import { kalenderView } from './kalender.js';
+import * as gcal from './gcal.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
@@ -14,12 +17,8 @@ const placeholder = (title, text) =>
   h('section', {}, h('h2', {}, title), h('div', { class: 'card placeholder' }, text));
 
 export const views = {
-  heute: () => {
-    const today = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    return h('section', {},
-      h('h2', {}, today),
-      h('div', { class: 'card placeholder' }, 'Hier entsteht deine Heute-Seite (Etappe ④).'));
-  },
+  heute: ({ args }) => heuteView(args),
+  kalender: ({ args }) => kalenderView(args),
   tracker: ({ args }) => trackerView(args),
   todos: ({ args }) => todosView(args),
   notizen: () => placeholder('Notizen', 'Notizen mit Tags, Anheften und Suche kommen in Etappe ⑤.'),
@@ -30,6 +29,8 @@ function settings({ onLock }) {
   return h('section', {},
     h('h2', {}, 'Einstellungen'),
     syncCard(),
+    calendarCard(),
+    eveningCard(),
     passwordCard(),
     h('div', { class: 'card' },
       h('h3', {}, 'Gerät'),
@@ -92,6 +93,76 @@ function syncCard() {
   const unsub = sync.onSyncState(() => (card.isConnected ? render() : unsub()));
   render();
   return card;
+}
+
+function calendarCard() {
+  const card = h('div', { class: 'card', id: 'cal-card' });
+  const msg = msgLine();
+  const render = async () => {
+    const children = [h('h3', {}, 'Kalender (Google, nur lesen)')];
+    if (!gcal.configured()) {
+      children.push(h('p', { class: 'small muted' }, 'Google ist noch nicht eingerichtet.'));
+    } else if (!gcal.isOn()) {
+      const btn = h('button', { class: 'btn primary', id: 'cal-connect' }, 'Kalender verbinden');
+      btn.onclick = () => busy(btn, msg, async () => {
+        await gcal.connect({ consent: true });
+        render();
+      });
+      children.push(
+        h('p', { class: 'small muted' }, 'Termine erscheinen auf Heute, in der Abendplanung und im Kalender-Reiter. Sie werden nur angezeigt, nie gespeichert oder abgeglichen. Die Verbindung gilt pro Gerät.'),
+        h('div', { class: 'row' }, btn));
+    } else {
+      const off = h('button', { class: 'btn danger', id: 'cal-disconnect' }, 'Trennen');
+      off.onclick = () => {
+        gcal.disconnect();
+        render();
+      };
+      if (!gcal.hasToken()) {
+        const login = h('button', { class: 'btn', id: 'cal-login' }, 'Anmelden, um Kalender zu wählen');
+        login.onclick = () => busy(login, msg, async () => {
+          await gcal.connect();
+          render();
+        });
+        children.push(h('p', { class: 'small muted' }, 'Verbunden. Die Anmeldung ist abgelaufen.'), h('div', { class: 'row' }, login, off));
+      } else {
+        children.push(h('p', { class: 'small muted' }, 'Welche Kalender angezeigt werden:'));
+        const listEl = h('div', { class: 'cal-list', id: 'cal-list' }, h('p', { class: 'small muted' }, 'Lade …'));
+        children.push(listEl, h('div', { class: 'row' }, off));
+        gcal.calendars().then((cals) => {
+          listEl.replaceChildren(...cals.map((c) => {
+            const cb = h('input', { type: 'checkbox', checked: c.on, 'data-cal': c.id });
+            cb.onchange = () => {
+              const ids = [...listEl.querySelectorAll('input:checked')].map((x) => x.dataset.cal);
+              gcal.setSelected(ids);
+            };
+            return h('label', { class: 'check' }, cb, h('span', {}, c.name + (c.primary ? ' (Hauptkalender)' : '')));
+          }));
+        }).catch((e) => {
+          listEl.replaceChildren(h('p', { class: 'small msg error' }, e.message));
+        });
+      }
+    }
+    children.push(msg);
+    card.replaceChildren(...children);
+  };
+  render();
+  return card;
+}
+
+function eveningCard() {
+  const cur = eveningTime();
+  const on = h('input', { type: 'checkbox', id: 'evening-on', checked: cur !== 'aus' });
+  const time = h('input', { type: 'time', id: 'evening-time', value: cur === 'aus' ? '21:00' : cur, disabled: cur === 'aus' });
+  const store = () => {
+    localStorage.setItem(EVENING_KEY, on.checked ? time.value || '21:00' : 'aus');
+    time.disabled = !on.checked;
+  };
+  on.onchange = store;
+  time.onchange = store;
+  return h('div', { class: 'card', id: 'evening-card' },
+    h('h3', {}, 'Abendroutine'),
+    h('p', { class: 'small muted' }, 'Ab dieser Uhrzeit erscheint oben ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät; die Benachrichtigung aufs Handy kommt mit der Pixel-App.'),
+    h('div', { class: 'row' }, h('label', { class: 'check', for: 'evening-on' }, on, h('span', {}, 'Hinweis ab')), time));
 }
 
 function passwordCard() {

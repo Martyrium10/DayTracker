@@ -13,7 +13,7 @@ let tokenClient = null;
 
 export const configured = () => !!GOOGLE_CLIENT_ID;
 
-function loadGis() {
+export function loadGis() {
   if (gisLoaded) return gisLoaded;
   gisLoaded = new Promise((resolve, reject) => {
     const s = document.createElement('script');
