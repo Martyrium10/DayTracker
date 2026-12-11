@@ -5,6 +5,7 @@
 import { h } from './ui.js';
 import * as gcal from './gcal.js';
 import { isDemo, setDemo, getPlan, loadEvents, addDays, parseDay, validDay, fmtClock, logicalToday } from './plan.js';
+import { isApp } from './native.js';
 
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const monday = (day) => addDays(day, -((parseDay(day).getDay() + 6) % 7));
@@ -56,7 +57,7 @@ export function kalenderView(args = []) {
           items.map((x) => x.el)),
         !evs.length && !plans[i].blocks.length ? h('div', { class: 'wk-empty muted small' }, '–') : null);
     })));
-    parts.push(h('div', { class: 'legend-row muted small' }, h('span', { class: 'lg ev' }), 'Termine (Google-Kalender)', h('span', { class: 'lg blk' }), 'eigene Blöcke'));
+    parts.push(h('div', { class: 'legend-row muted small' }, h('span', { class: 'lg ev' }), isApp() ? 'Termine (Handy-Kalender)' : 'Termine (Google-Kalender)', h('span', { class: 'lg blk' }), 'eigene Blöcke'));
     body.replaceChildren(...parts);
   })();
   return root;
@@ -75,7 +76,7 @@ function connectCard(status, error) {
     }
   } }, status === 'off' ? 'Kalender verbinden' : 'Termine laden');
   const text = status === 'off'
-    ? 'Verbinde deinen Google-Kalender, um Termine hier und auf der Heute-Seite zu sehen (nur lesen).'
-    : status === 'auth' ? 'Die Kalender-Anmeldung ist abgelaufen.' : `Termine konnten nicht geladen werden. ${error || ''}`;
+    ? (isApp() ? 'Erlaube den Zugriff auf den Handy-Kalender, um Termine hier und auf der Heute-Seite zu sehen (nur lesen).' : 'Verbinde deinen Google-Kalender, um Termine hier und auf der Heute-Seite zu sehen (nur lesen).')
+    : status === 'auth' ? (isApp() ? 'Der Zugriff auf den Handy-Kalender ist nicht erlaubt.' : 'Die Kalender-Anmeldung ist abgelaufen.') : `Termine konnten nicht geladen werden. ${error || ''}`;
   return h('div', { class: 'card cal-connect' }, h('p', { class: 'small' }, text), h('div', { class: 'row' }, btn), msg);
 }

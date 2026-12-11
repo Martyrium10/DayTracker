@@ -10,6 +10,7 @@ import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue } from './todos.js';
+import { isApp } from './native.js';
 import {
   isDemo, setDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
   timeline, goalsEditor, blockPlanner, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
@@ -159,7 +160,7 @@ function todayPage(day) {
       draw();
     } }, blk.open ? 'Fertig' : '＋ Block');
     const calLine = calStatus === 'off' && gcal.configured() && !isDemo()
-      ? h('p', { class: 'muted small cal-hint' }, 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen' }, 'Kalender verbinden'))
+      ? h('p', { class: 'muted small cal-hint' }, isApp() ? 'Termine aus dem Handy-Kalender: ' : 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen' }, 'Kalender verbinden'))
       : calStatus === 'auth'
         ? h('p', { class: 'muted small cal-hint' }, 'Kalender-Anmeldung abgelaufen. ',
           h('button', { type: 'button', class: 'link', id: 'cal-relogin', onclick: async () => {

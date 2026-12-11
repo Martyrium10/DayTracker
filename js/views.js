@@ -100,7 +100,7 @@ function calendarCard() {
   const card = h('div', { class: 'card', id: 'cal-card' });
   const msg = msgLine();
   const render = async () => {
-    const children = [h('h3', {}, 'Kalender (Google, nur lesen)')];
+    const children = [h('h3', {}, isApp() ? 'Kalender (Handy, nur lesen)' : 'Kalender (Google, nur lesen)')];
     if (!gcal.configured()) {
       children.push(h('p', { class: 'small muted' }, 'Google ist noch nicht eingerichtet.'));
     } else if (!gcal.isOn()) {
@@ -110,7 +110,7 @@ function calendarCard() {
         render();
       });
       children.push(
-        h('p', { class: 'small muted' }, 'Termine erscheinen auf Heute, in der Abendplanung und im Kalender-Reiter. Sie werden nur angezeigt, nie gespeichert oder abgeglichen. Die Verbindung gilt pro Gerät.'),
+        h('p', { class: 'small muted' }, (isApp() ? 'Liest die Termine aus dem Kalender des Handys (alle dort eingerichteten Konten). ' : '') + 'Termine erscheinen auf Heute, in der Abendplanung und im Kalender-Reiter. Sie werden nur angezeigt, nie gespeichert oder abgeglichen. Die Verbindung gilt pro Gerät.'),
         h('div', { class: 'row' }, btn));
     } else {
       const off = h('button', { class: 'btn danger', id: 'cal-disconnect' }, 'Trennen');

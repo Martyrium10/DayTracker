@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
@@ -40,4 +41,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Erinnerungen pünktlich (App nicht im Play Store, daher erlaubt) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Kalender nur lesen: Schreibrecht des Kalender-Bausteins entfernen -->
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" tools:node="remove" />
 </manifest>
