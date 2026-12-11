@@ -1,0 +1,465 @@
+// Tracker: Tagesseite (Gewohnheiten, Zeiten, Stimmung, Text, Momentstimmungen)
+// und Monatsseite (Tabelle, Punktebalken, Stimmungskurve, Zusammenfassung).
+// Stimmung und Energie: je 1,0–5,0 pro Tag.
+// Ein verschlüsselter Eintrag pro Tag im Bereich „tag“, ID = Datum (JJJJ-MM-TT).
+
+import { h } from './ui.js';
+import { store } from './store.js';
+import * as sync from './sync.js';
+import { HABITS, MAX_POINTS } from './config.js';
+
+export const COLL = 'tag';
+const THEME_KEY = 'dt_trackerTheme';
+const MAX = Math.max(1, MAX_POINTS);
+const SVG = 'http://www.w3.org/2000/svg';
+
+// ---------- Datum ----------
+const pad = (n) => String(n).padStart(2, '0');
+export const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseDay = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const addDays = (s, n) => {
+  const d = parseDay(s);
+  d.setDate(d.getDate() + n);
+  return isoDay(d);
+};
+const addMonths = (ym, n) => {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+};
+const validDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && isoDay(parseDay(s)) === s;
+const validMonth = (s) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s || '');
+const today = () => isoDay(new Date());
+const nowTime = () => {
+  const d = new Date();
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+// ---------- Daten ----------
+const STATES = ['', 'voll', 'halb']; // Reihenfolge beim Antippen: leer → voll → halb → leer
+
+export function emptyDay() {
+  return { habits: {}, wake: '', sleep: '', mood: null, energy: null, text: '', moments: [] };
+}
+const normalize = (d) => ({ ...emptyDay(), ...(d || {}), habits: { ...(d?.habits || {}) }, moments: [...(d?.moments || [])] });
+
+export function points(day) {
+  const sum = HABITS.reduce((s, hb) => s + ({ voll: 1, halb: 0.5 }[day?.habits?.[hb.id]] || 0), 0);
+  return Math.min(MAX, sum);
+}
+const hasContent = (d) =>
+  !!d && (Object.values(d.habits || {}).some(Boolean) || d.wake || d.sleep || d.mood != null || d.energy != null || d.text?.trim() || d.moments?.length);
+
+export const fmt1 = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmtPts = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+const clampMood = (v) => Math.round(Math.min(5, Math.max(1, v)) * 10) / 10;
+
+// ---------- Darstellung ----------
+const getTheme = () => (localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark');
+
+function themeButton(paper) {
+  const btn = h('button', { class: 'pbtn', type: 'button', id: 'theme-toggle' });
+  const set = (t) => {
+    paper.classList.toggle('paper-light', t === 'light');
+    paper.classList.toggle('paper-dark', t !== 'light');
+    btn.textContent = t === 'light' ? '☾ Dunkel' : '☀ Hell';
+    btn.title = t === 'light' ? 'Schwarzes Notizbuch' : 'Kästchenpapier';
+  };
+  btn.onclick = () => {
+    const t = getTheme() === 'light' ? 'dark' : 'light';
+    localStorage.setItem(THEME_KEY, t);
+    set(t);
+  };
+  set(getTheme());
+  return btn;
+}
+
+function modeSwitch(mode, day, month) {
+  return h('div', { class: 'seg' },
+    h('a', { href: `#tracker/tag/${day}`, class: mode === 'tag' ? 'on' : '' }, 'Tag'),
+    h('a', { href: `#tracker/monat/${month}`, class: mode === 'monat' ? 'on' : '' }, 'Monat'));
+}
+
+function box(state, extra = {}) {
+  return h('span', { class: `box ${state || 'leer'}`, 'aria-hidden': 'true', ...extra });
+}
+
+function pointsBar(p, cls = '') {
+  const bar = h('span', { class: `pbar ${cls}`, title: `${fmtPts(p)} von ${MAX} Punkten` });
+  for (let i = 0; i < MAX; i++) {
+    const fill = Math.max(0, Math.min(1, p - i));
+    bar.append(h('span', { class: 'seg-cell' + (fill >= 1 ? ' full' : fill > 0 ? ' half' : '') }));
+  }
+  return bar;
+}
+
+/** Aktualisiert die Ansicht, wenn der Abgleich neue Daten gebracht hat. */
+function onSynced(el, fn) {
+  const unsub = sync.onSyncState((st) => {
+    if (!el.isConnected) return unsub();
+    if (st.status === 'ok') fn();
+  });
+}
+
+// ---------- Einstieg ----------
+export function trackerView(args = []) {
+  const [mode, param] = args;
+  if (mode === 'monat') {
+    const ym = validMonth(param) ? param : today().slice(0, 7);
+    return monthPage(ym);
+  }
+  return dayPage(mode === 'tag' && validDay(param) ? param : today());
+}
+
+// ---------- Tagesseite ----------
+function dayPage(dayId) {
+  const paper = h('section', { class: 'paper', id: 'tracker' });
+  const isToday = dayId === today();
+  const title = parseDay(dayId).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  paper.append(
+    h('div', { class: 'ptools' }, modeSwitch('tag', dayId, dayId.slice(0, 7)), themeButton(paper)),
+    h('div', { class: 'pnav' },
+      h('a', { class: 'pbtn', href: `#tracker/tag/${addDays(dayId, -1)}`, 'aria-label': 'Vorheriger Tag', id: 'prev-day' }, '‹'),
+      h('h2', { class: 'hand ptitle' }, title),
+      h('a', { class: 'pbtn', href: `#tracker/tag/${addDays(dayId, 1)}`, 'aria-label': 'Nächster Tag', id: 'next-day' }, '›'),
+      isToday ? null : h('a', { class: 'pbtn', href: '#tracker/tag/' + today() }, 'Heute'))
+  );
+  const body = h('div', { class: 'pbody' }, h('p', { class: 'pmuted' }, 'Lade …'));
+  paper.append(body);
+
+  let data = emptyDay();
+  let savedJSON = JSON.stringify(data);
+  let saving = Promise.resolve();
+  let textTimer = null;
+
+  const save = () => {
+    clearTimeout(textTimer);
+    const snapshot = normalize(data);
+    const json = JSON.stringify(snapshot);
+    if (json === savedJSON) return saving;
+    savedJSON = json;
+    saving = saving.then(() => store.put(COLL, snapshot, dayId)).catch((e) => console.error(e));
+    return saving;
+  };
+  // Beim Verlassen der Seite nichts verlieren.
+  window.addEventListener('hashchange', save, { once: true });
+  window.addEventListener('pagehide', save, { once: true });
+
+  // --- Bausteine ---
+  const ptsText = h('span', { class: 'hand pts-num', id: 'points' });
+  const ptsBarWrap = h('span', {});
+  const updatePoints = () => {
+    const p = points(data);
+    ptsText.textContent = `${fmtPts(p)} / ${MAX}`;
+    ptsBarWrap.replaceChildren(pointsBar(p, 'big'));
+  };
+
+  const habitBtn = (hb) => {
+    const btn = h('button', { type: 'button', class: 'habit', 'data-habit': hb.id });
+    const draw = () => {
+      const st = data.habits[hb.id] || '';
+      btn.replaceChildren(box(st), h('span', { class: 'hlabel' }, hb.label));
+      btn.setAttribute('aria-label', `${hb.label}: ${st || 'leer'}`);
+      btn.dataset.state = st || 'leer';
+    };
+    btn.onclick = () => {
+      const st = data.habits[hb.id] || '';
+      const next = STATES[(STATES.indexOf(st) + 1) % STATES.length];
+      if (next) data.habits[hb.id] = next;
+      else delete data.habits[hb.id];
+      draw();
+      updatePoints();
+      save();
+    };
+    draw();
+    return btn;
+  };
+
+  const timeField = (key, id, label, hint) => {
+    const input = h('input', { type: 'time', id, value: data[key] || '' });
+    input.onchange = () => {
+      data[key] = input.value;
+      save();
+    };
+    return h('div', { class: 'ptime' },
+      h('label', { for: id }, h('span', { class: 'arrow' }, label.slice(0, 1)), label.slice(1)),
+      input,
+      hint ? h('div', { class: 'pmuted small' }, hint) : null);
+  };
+
+  /** Skala 1,0–5,0 mit Regler und Zahl (Tagesstimmung, Energie). */
+  const scaleBlock = (key, title) => {
+    const range = h('input', { type: 'range', min: '1', max: '5', step: '0.1', id: `${key}-range`, 'aria-label': title });
+    const num = h('input', { type: 'text', inputmode: 'decimal', id: `${key}-num`, 'aria-label': `${title} als Zahl`, class: 'num' });
+    const clear = h('button', { type: 'button', class: 'pbtn small', id: `${key}-clear` }, 'leeren');
+    const draw = () => {
+      const set = data[key] != null;
+      range.value = set ? data[key] : 3;
+      range.classList.toggle('unset', !set);
+      num.value = set ? fmt1(data[key]) : '';
+      num.placeholder = '–';
+      clear.hidden = !set;
+    };
+    const setMood = (v) => {
+      data[key] = Number.isFinite(v) ? clampMood(v) : null;
+      draw();
+      save();
+    };
+    range.oninput = () => setMood(parseFloat(range.value));
+    num.onchange = () => setMood(num.value === '' ? NaN : parseFloat(num.value.replace(',', '.')));
+    clear.onclick = () => setMood(NaN);
+    draw();
+    return h('div', { class: `pblock scale-${key}` },
+      h('h3', { class: 'hand' }, title),
+      h('div', { class: 'mood-row' }, h('span', { class: 'pmuted' }, '1'), range, h('span', { class: 'pmuted' }, '5'), num, clear));
+  };
+
+  const textBlock = () => {
+    const ta = h('textarea', { id: 'day-text', placeholder: 'Wie war der Tag?', value: data.text });
+    ta.oninput = () => {
+      data.text = ta.value;
+      clearTimeout(textTimer);
+      textTimer = setTimeout(save, 600);
+    };
+    ta.onblur = save;
+    return h('div', { class: 'pblock' }, h('h3', { class: 'hand' }, 'Tagestext'), ta);
+  };
+
+  const momentsBlock = () => {
+    const list = h('ul', { class: 'moments', id: 'moments' });
+    const draw = () => {
+      const items = [...data.moments].sort((a, b) => (a.t || '').localeCompare(b.t || ''));
+      list.replaceChildren(
+        ...items.map((m) =>
+          h('li', {},
+            h('span', { class: 'mt' }, m.t || '–'),
+            h('span', { class: 'mv hand' }, fmt1(m.v)),
+            h('span', { class: 'mw' }, m.why || ''),
+            h('button', {
+              type: 'button', class: 'pbtn small', 'aria-label': 'Momentstimmung löschen',
+              onclick: () => {
+                data.moments = data.moments.filter((x) => x.id !== m.id);
+                draw();
+                save();
+              },
+            }, '✕')))
+      );
+      if (!items.length) list.append(h('li', { class: 'pmuted small' }, 'Noch keine Momentstimmung.'));
+    };
+    const t = h('input', { type: 'time', id: 'moment-time', value: nowTime(), 'aria-label': 'Uhrzeit' });
+    const v = h('input', { type: 'text', inputmode: 'decimal', id: 'moment-val', placeholder: '3,5', class: 'num', 'aria-label': 'Wert 1 bis 5' });
+    const why = h('input', { type: 'text', id: 'moment-why', placeholder: 'Grund', 'aria-label': 'Grund' });
+    const err = h('div', { class: 'msg error' });
+    const form = h('form', {
+        class: 'moment-form',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const val = parseFloat(String(v.value).replace(',', '.'));
+          if (!Number.isFinite(val) || val < 1 || val > 5) {
+            err.textContent = 'Wert zwischen 1,0 und 5,0 eingeben.';
+            return;
+          }
+          err.textContent = '';
+          data.moments.push({ id: Math.random().toString(36).slice(2, 10), t: t.value, v: clampMood(val), why: why.value.trim() });
+          v.value = why.value = '';
+          t.value = nowTime();
+          draw();
+          save();
+        },
+      },
+      t, v, why, h('button', { class: 'pbtn', type: 'submit', id: 'moment-add' }, '+ Eintragen'));
+    draw();
+    return h('div', { class: 'pblock' },
+      h('h3', { class: 'hand' }, 'Momentstimmungen'),
+      list, form, err);
+  };
+
+  const fill = () => {
+    body.replaceChildren(
+      h('div', { class: 'pblock' },
+        h('h3', { class: 'hand' }, 'Gewohnheiten'),
+        h('div', { class: 'habits', id: 'habits' }, HABITS.map(habitBtn)),
+        h('div', { class: 'pts-row' }, ptsBarWrap, ptsText)),
+      h('div', { class: 'pblock times' },
+        timeField('wake', 'wake-time', '↑ Aufgestanden'),
+        timeField('sleep', 'sleep-time', '↓ Schlafen gegangen', 'Abends bzw. in der Nacht nach diesem Tag')),
+      scaleBlock('mood', 'Tagesstimmung'),
+      scaleBlock('energy', 'Energie'),
+      textBlock(),
+      momentsBlock()
+    );
+    updatePoints();
+  };
+
+  const load = async () => {
+    const rec = await store.get(COLL, dayId);
+    data = normalize(rec);
+    savedJSON = JSON.stringify(data);
+    fill();
+  };
+  load();
+
+  // Neue Daten vom anderen Gerät übernehmen, solange hier nichts offen ist.
+  onSynced(paper, async () => {
+    const rec = normalize(await store.get(COLL, dayId));
+    const json = JSON.stringify(rec);
+    const editing = paper.contains(document.activeElement) && document.activeElement.matches('input, textarea');
+    if (json !== savedJSON && JSON.stringify(normalize(data)) === savedJSON && !editing) {
+      data = rec;
+      savedJSON = json;
+      fill();
+    }
+  });
+
+  return paper;
+}
+
+// ---------- Monatsseite ----------
+function monthPage(ym) {
+  const paper = h('section', { class: 'paper', id: 'tracker' });
+  const [y, m] = ym.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const daysIn = new Date(y, m, 0).getDate();
+  const monthName = first.toLocaleDateString('de-DE', { month: 'long' });
+  const t = today();
+  const dayLink = t.startsWith(ym) ? t : `${ym}-01`;
+
+  paper.append(
+    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym), themeButton(paper)),
+    h('div', { class: 'pnav' },
+      h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, -1)}`, 'aria-label': 'Vorheriger Monat', id: 'prev-month' }, '‹'),
+      h('h2', { class: 'hand ptitle month-title' }, h('span', { class: 'accent' }, monthName.toUpperCase()), ' ', h('span', {}, String(y).slice(2))),
+      h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, 1)}`, 'aria-label': 'Nächster Monat', id: 'next-month' }, '›'))
+  );
+  const body = h('div', { class: 'pbody' }, h('p', { class: 'pmuted' }, 'Lade …'));
+  paper.append(body, h('p', { class: 'pmuted small rotate-hint' }, 'Tipp: Handy quer halten oder die Tabelle seitlich wischen.'));
+
+  const load = async () => {
+    const recs = (await store.list(COLL)).filter((r) => r.id.startsWith(ym + '-'));
+    const byDay = Object.fromEntries(recs.map((r) => [r.id, normalize(r.data)]));
+    const rows = [];
+    for (let d = 1; d <= daysIn; d++) {
+      const id = `${ym}-${pad(d)}`;
+      const data = byDay[id];
+      const date = new Date(y, m - 1, d);
+      const wd = date.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2);
+      const p = data ? points(data) : 0;
+      const open = () => (location.hash = `#tracker/tag/${id}`);
+      rows.push(
+        h('tr', {
+            class: [id === t ? 'today' : '', id > t ? 'future' : '', date.getDay() === 0 ? 'sunday' : ''].join(' ').trim(),
+            tabindex: '0', 'data-day': id, onclick: open,
+            onkeydown: (e) => (e.key === 'Enter' ? open() : null),
+          },
+          h('td', { class: 'dnum' }, h('span', {}, String(d)), h('span', { class: 'wd' }, wd)),
+          h('td', { class: 'dtext' }, data?.text?.trim().split('\n')[0] || ''),
+          HABITS.map((hb) => h('td', { class: 'hcell' }, box(data?.habits?.[hb.id] || ''))),
+          h('td', { class: 'tcell' }, data?.wake || ''),
+          h('td', { class: 'tcell' }, data?.sleep || ''),
+          h('td', { class: 'ecell', title: data?.energy != null ? `Energie ${fmt1(data.energy)}` : '' }, data?.energy != null ? meter(data.energy, 'small') : ''),
+          h('td', { class: 'barcell' }, pointsBar(p)),
+          h('td', { class: 'pnum hand' }, data && hasContent(data) ? fmtPts(p) : ''))
+      );
+    }
+    const table = h('table', { class: 'month', id: 'month-table' },
+      h('thead', {},
+        h('tr', {},
+          h('th', {}, ''),
+          h('th', { class: 'dtext' }, ''),
+          HABITS.map((hb) => h('th', { class: 'vhead', title: hb.label }, h('span', {}, hb.label))),
+          h('th', { class: 'arrowhead', title: 'Aufgestanden' }, '↑'),
+          h('th', { class: 'arrowhead', title: 'Schlafen gegangen' }, '↓'),
+          h('th', { class: 'vhead', title: 'Energie' }, h('span', {}, 'Energie')),
+          h('th', { class: 'hand phead', colspan: '2' }, 'Punkte'))),
+      h('tbody', {}, rows));
+
+    // Zusammenfassung
+    const filled = Object.values(byDay).filter(hasContent);
+    const moods = Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.mood ?? null);
+    const energies = Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.energy ?? null);
+    const avg = (arr) => {
+      const v = arr.filter((x) => x != null);
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    };
+    const avgMood = avg(moods);
+    const avgEnergy = avg(energies);
+    const avgPts = filled.length ? filled.reduce((a, d) => a + points(d), 0) / filled.length : null;
+
+    body.replaceChildren(
+      h('div', { class: 'table-wrap' }, table),
+      h('div', { class: 'month-bottom' },
+        h('div', { class: 'pblock curve-block' }, h('h3', { class: 'hand' }, 'Stimmung & Energie'), moodCurve(moods, energies),
+          h('div', { class: 'legend small' }, h('span', { class: 'lg-mood' }, 'Stimmung'), h('span', { class: 'lg-energy' }, 'Energie'))),
+        h('div', { class: 'pblock summary', id: 'summary' },
+          h('h3', { class: 'hand' }, 'Zusammenfassung'),
+          h('div', { class: 'sum-row' },
+            h('span', { class: 'sum-label' }, 'Ø Stimmung'),
+            h('span', { class: 'hand sum-val', id: 'avg-mood' }, avgMood == null ? '–' : fmt1(avgMood)),
+            meter(avgMood)),
+          h('div', { class: 'sum-row' },
+            h('span', { class: 'sum-label' }, 'Ø Energie'),
+            h('span', { class: 'hand sum-val', id: 'avg-energy' }, avgEnergy == null ? '–' : fmt1(avgEnergy)),
+            meter(avgEnergy)),
+          h('div', { class: 'sum-row' },
+            h('span', { class: 'sum-label' }, 'Ø Punkte'),
+            h('span', { class: 'hand sum-val', id: 'avg-points' }, avgPts == null ? '–' : fmt1(avgPts)),
+            avgPts == null ? h('span', {}) : pointsBar(avgPts)),
+          h('p', { class: 'pmuted small' }, `${filled.length} von ${daysIn} Tagen eingetragen.`)))
+    );
+  };
+  load();
+  onSynced(paper, load);
+  return paper;
+}
+
+/** Leiste für Werte 1–5 (Stimmung, Energie). */
+function meter(v, cls = '') {
+  const wrap = h('span', { class: `mood-meter ${cls}`, title: v == null ? '' : `${fmt1(v)} von 5` });
+  const fill = h('span', { class: 'mood-fill' });
+  fill.style.width = v == null ? '0' : `${((v - 1) / 4) * 100}%`;
+  wrap.append(fill);
+  return wrap;
+}
+
+/** Kurve als SVG: x = Tag, y = 1–5. Stimmung durchgezogen, Energie gestrichelt.
+ *  Lücken (kein Eintrag) unterbrechen die Linie. */
+function moodCurve(moods, energies) {
+  const n = moods.length;
+  const W = 30 + n * 20, H = 130, top = 10, bottom = 105, left = 24;
+  const x = (i) => left + i * 20 + 10;
+  const yv = (v) => bottom - ((v - 1) / 4) * (bottom - top);
+  const el = (tag, attrs, text) => {
+    const e = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'curve', id: 'mood-curve', role: 'img', 'aria-label': 'Stimmungskurve' });
+  for (let v = 1; v <= 5; v++) {
+    svg.append(el('line', { x1: left, x2: W - 4, y1: yv(v), y2: yv(v), class: 'gl' }));
+    svg.append(el('text', { x: 6, y: yv(v) + 4, class: 'ax' }, String(v)));
+  }
+  for (let i = 0; i < n; i++) if ((i + 1) % 5 === 0 || i === 0) svg.append(el('text', { x: x(i), y: H - 6, class: 'ax', 'text-anchor': 'middle' }, String(i + 1)));
+  const series = (vals, lineCls, ptCls) => {
+    let seg = [];
+    const flush = () => {
+      if (seg.length > 1) svg.append(el('polyline', { points: seg.join(' '), class: lineCls }));
+      seg = [];
+    };
+    vals.forEach((v, i) => {
+      if (v == null) return flush();
+      seg.push(`${x(i)},${yv(v)}`);
+    });
+    flush();
+    vals.forEach((v, i) => {
+      if (v != null) svg.append(el('circle', { cx: x(i), cy: yv(v), r: 3.2, class: ptCls }));
+    });
+  };
+  series(energies, 'ln-e', 'pt-e');
+  series(moods, 'ln', 'pt');
+  return svg;
+}

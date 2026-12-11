@@ -10,7 +10,12 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/crypto.js` – Verschlüsselung (AES-GCM 256, Hauptschlüssel mit Passwort und Notfallschlüssel verschlossen, PBKDF2-SHA256)
 - `js/db.js`, `js/store.js` – Speicher in IndexedDB (Datenbank `daytracker`, localStorage nur mit Präfix `dt_`)
 - `js/sync.js`, `js/drive.js` – Abgleich über Google Drive (versteckter App-Ordner), neueste Änderung pro Eintrag gewinnt
-- `js/config.js` – Google-Client-ID (öffentlich, kein Geheimnis)
+- `js/tracker.js` – Tracker: Tagesseite und Monatsseite (Bereich `tag`, ein Eintrag pro Datum)
+- `js/config.js` – Google-Client-ID (öffentlich, kein Geheimnis), Gewohnheiten und Höchstpunktzahl
+- `fonts/` – Handschrift „Caveat“ (SIL Open Font License, siehe `fonts/OFL-Caveat.txt`)
+
+## Gewohnheiten ändern
+In `js/config.js` die Liste `HABITS` bearbeiten (Anleitung steht dort). Höchstpunktzahl = Anzahl − 2.
 
 ## Datenschutz
 Alle Inhalte werden vor dem Speichern verschlüsselt. In diesem öffentlichen Repo liegen keine persönlichen Daten, Passwörter oder Schlüssel.

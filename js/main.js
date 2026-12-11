@@ -69,7 +69,7 @@ function syncPill() {
 
 function render() {
   if (!keyring.key) return;
-  const current = location.hash.slice(1) || 'heute';
+  const [current = 'heute', ...args] = location.hash.slice(1).split('/');
   const name = views[current] ? current : 'heute';
   const nav = h('nav', { class: 'tabs' },
     TABS.map(([id, label]) =>
@@ -79,7 +79,7 @@ function render() {
   mount(
     h('div', {},
       h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, syncPill()),
-      h('main', {}, views[name]({ onLock: lock }))
+      h('main', { class: name === 'tracker' ? 'wide' : '' }, views[name]({ onLock: lock, args }))
     )
   );
 }
