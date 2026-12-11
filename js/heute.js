@@ -8,7 +8,7 @@ import { h } from './ui.js';
 import * as sync from './sync.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
-import { box, dayPage, fmt1 } from './tracker.js';
+import { box, dayPage, fmt1, sleepMinutes, fmtDuration } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue } from './todos.js';
 import {
   isDemo, setDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
@@ -74,7 +74,6 @@ function todayPage(day) {
   let showPicker = false;
   let showBlocks = false;
   let openBlock = null;
-  let showMoment = false;
 
   async function load() {
     await null;
@@ -88,39 +87,52 @@ function todayPage(day) {
   function draw() {
     if (!root.isConnected) return;
     const left = h('div', { class: 'col' }, scheduleCard());
-    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard());
+    const top = morningTop();
+    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), momentCard(), top ? null : sleepCard(false));
     body.replaceChildren(...[
-      isToday ? morningCard() : null,
+      top ? sleepCard(true) : null,
       plan.closedAt ? h('div', { class: 'banner closed', id: 'closed-banner' },
         h('span', {}, '✓ Tag abgeschlossen. '),
         h('a', { href: `#heute/${addDays(day, 1)}` }, 'Plan für morgen ansehen')) : null,
       h('div', { class: 'today-grid' }, left, right)].filter(Boolean));
   }
 
-  // --- Morgenkarte: Aufstehzeit heute, Schlafenszeit gestern ---
-  function morningCard() {
-    if (tag.wake && prevSleep) return null;
-    if (localStorage.getItem(MORNING_SKIP_KEY) === day && !isDemo()) return null;
+  // --- Schlaf: Aufstehzeit heute, Schlafenszeit gestern, Dauer, Qualität ---
+  // Morgens (solange etwas fehlt) als „Guten Morgen“ oben, sonst als kleine Karte rechts. Immer erreichbar.
+  const morningTop = () => isToday && (!tag.wake || !prevSleep) && (isDemo() || localStorage.getItem(MORNING_SKIP_KEY) !== day);
+  function sleepCard(top) {
     const wake = h('input', { type: 'time', id: 'mc-wake', value: tag.wake });
     const sleep = h('input', { type: 'time', id: 'mc-sleep', value: prevSleep });
-    return h('form', { class: 'card morning', id: 'morning-card', onsubmit: async (e) => {
-        e.preventDefault();
-        if (wake.value) await updateDay(day, (d) => (d.wake = wake.value));
-        if (sleep.value) await updateDay(addDays(day, -1), (d) => (d.sleep = sleep.value));
-        tag.wake = wake.value || tag.wake;
-        prevSleep = sleep.value || prevSleep;
-        if (!tag.wake || !prevSleep) localStorage.setItem(MORNING_SKIP_KEY, day);
-        draw();
-      } },
-      h('div', { class: 'mc-head' }, h('h3', { class: 'hand' }, 'Guten Morgen'),
-        h('button', { type: 'button', class: 'btn small x', id: 'mc-skip', 'aria-label': 'Ausblenden', onclick: () => {
+    wake.onchange = async () => {
+      await updateDay(day, (d) => (d.wake = wake.value));
+      tag.wake = wake.value;
+      draw();
+    };
+    sleep.onchange = async () => {
+      await updateDay(addDays(day, -1), (d) => (d.sleep = sleep.value));
+      prevSleep = sleep.value;
+      draw();
+    };
+    const dur = sleepMinutes(prevSleep, tag.wake);
+    const qual = h('span', { class: 'sq-pick', id: 'mc-quality', role: 'group', 'aria-label': 'Schlafqualität' },
+      [['schlecht', 'schlecht'], ['mittel', 'mittel'], ['gut', 'gut']].map(([v, l]) =>
+        h('button', { type: 'button', class: 'chip sq ' + v + (tag.sleepQ === v ? ' on' : ''), 'data-v': v, 'aria-pressed': String(tag.sleepQ === v), onclick: async () => {
+          const next = tag.sleepQ === v ? '' : v;
+          await updateDay(day, (d) => (d.sleepQ = next));
+          tag.sleepQ = next;
+          draw();
+        } }, l)));
+    return h('div', { class: 'card sleep-card' + (top ? ' morning' : ' c-sleep'), id: top ? 'morning-card' : 'sleep-card' },
+      h('div', { class: 'mc-head' }, h('h3', { class: 'hand' }, top ? 'Guten Morgen' : 'Schlaf'),
+        top ? h('button', { type: 'button', class: 'btn small x', id: 'mc-skip', 'aria-label': 'Nach unten', title: 'Später (Karte bleibt rechts erreichbar)', onclick: () => {
           localStorage.setItem(MORNING_SKIP_KEY, day);
           draw();
-        } }, '×')),
-      h('div', { class: 'mc-row' },
-        h('label', { for: 'mc-wake' }, '↑ Aufstehzeit heute'), wake,
+        } }, '×') : null),
+      h('div', { class: 'mc-grid' },
         h('label', { for: 'mc-sleep' }, '↓ Schlafenszeit gestern'), sleep,
-        h('button', { type: 'submit', class: 'btn primary small', id: 'mc-save' }, 'Speichern')));
+        h('label', { for: 'mc-wake' }, '↑ Aufstehzeit'), wake,
+        h('span', { class: 'mc-l' }, '☾ Schlafdauer'), h('span', { class: 'hand mc-dur', id: 'mc-duration' }, dur == null ? '–' : fmtDuration(dur)),
+        h('span', { class: 'mc-l' }, '☾ Qualität'), qual));
   }
 
   // --- Zeitplan ---
@@ -216,15 +228,21 @@ function todayPage(day) {
           draw();
         } }, box(st, day + hb.id), h('span', { class: 'hlabel' }, hb.label));
     }));
+    return h('div', { class: 'card c-habits' }, h('h3', { class: 'hand' }, 'Gewohnheiten'), grid);
+  }
+
+  // --- Momentstimmung: eigene kleine Karte unter den Gewohnheiten ---
+  function momentCard() {
     const moments = tag.moments.length
-      ? h('ul', { class: 'mlist' }, [...tag.moments].sort((a, b) => (a.t || '').localeCompare(b.t || '')).map((m) =>
-        h('li', {}, h('span', { class: 'muted' }, m.t), h('span', { class: 'hand mv' }, fmt1(m.v)), h('span', {}, m.why || ''))))
+      ? h('ul', { class: 'mlist', id: 'moment-list' }, [...tag.moments].sort((a, b) => (a.t || '').localeCompare(b.t || '')).map((m) =>
+        h('li', {}, h('span', { class: 'muted' }, m.t), h('span', { class: 'hand mv' }, fmt1(m.v)), h('span', { class: 'mw' }, m.why || ''),
+          h('button', { type: 'button', class: 'btn small x', 'aria-label': 'Momentstimmung löschen', onclick: async () => {
+            await updateDay(day, (d) => (d.moments = d.moments.filter((x) => x.id !== m.id)));
+            tag = await getDay(day);
+            draw();
+          } }, '×'))))
       : null;
-    return h('div', { class: 'card c-habits' },
-      h('div', { class: 'card-head' }, h('h3', { class: 'hand' }, 'Gewohnheiten'),
-        h('button', { type: 'button', class: 'btn small', id: 'moment-toggle', onclick: () => ((showMoment = !showMoment), draw()) }, showMoment ? 'Abbrechen' : '☺ Momentstimmung')),
-      showMoment ? momentForm() : null,
-      grid, moments);
+    return h('div', { class: 'card c-moment', id: 'moment-card' }, h('h3', { class: 'hand' }, 'Momentstimmung'), momentForm(), moments);
   }
 
   function momentForm() {
@@ -237,7 +255,6 @@ function todayPage(day) {
         const m = { id: Math.random().toString(36).slice(2, 10), t: fmtClock(new Date()), v: Math.round(Number(range.value) * 10) / 10, why: why.value.trim() };
         await updateDay(day, (d) => d.moments.push(m));
         tag = await getDay(day);
-        showMoment = false;
         draw();
         toast('Momentstimmung eingetragen');
       } },
