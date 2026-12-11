@@ -1,0 +1,6 @@
+# Zeilenenden einheitlich (LF), damit Windows-Rechner keine Scheinänderungen sehen
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jar binary
+*.woff2 binary
