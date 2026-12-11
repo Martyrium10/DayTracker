@@ -4,7 +4,7 @@
 // Client-ID aus dem Google-Cloud-Projekt „daytracker“ (leer = Abgleich aus).
 export const GOOGLE_CLIENT_ID = '430278202598-4tpl8gjm70tdl785oeo43kbsei92jn76.apps.googleusercontent.com';
 
-export const APP_VERSION = '0.2.6';
+export const APP_VERSION = '0.3.0';
 
 // Gewohnheiten im Tracker (Reihenfolge = Spalten). Die ID ist der Speicher-Schlüssel:
 // Namen dürfen sich ändern, die ID einer bestehenden Gewohnheit nicht.
@@ -25,3 +25,11 @@ export const HABITS = [
 // Höchstpunktzahl pro Tag (voll = 1, halb = 0,5). Man muss nicht alles machen:
 // Mehr Punkte als das Maximum werden nicht gezählt.
 export const MAX_POINTS = HABITS.length - 2;
+
+// Startlisten der To-dos. In der App lassen sich Listen anlegen, umbenennen, sortieren
+// und löschen; diese Einträge gelten nur, bis man sie dort ändert.
+export const TODO_LISTS = [
+  { id: 'privat', name: 'Privat' },
+  { id: 'haushalt', name: 'Haushalt' },
+  { id: 'einkauf', name: 'Einkauf' },
+];
