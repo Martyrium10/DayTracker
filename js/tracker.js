@@ -263,7 +263,7 @@ function dayPage(dayId) {
     draw();
     return h('div', { class: `pblock scale scale-${key}` },
       h('h3', { class: 'hand' }, title),
-      h('div', { class: 'mood-row' }, h('span', { class: 'pmuted' }, '1'), range, h('span', { class: 'pmuted' }, '5'), num, clear));
+      h('div', { class: 'mood-row' }, h('span', { class: 'pmuted' }, '1'), h('span', { class: 'range-wrap' }, range), h('span', { class: 'pmuted' }, '5'), num, clear));
   };
 
   const textBlock = () => {
