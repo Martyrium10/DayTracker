@@ -17,6 +17,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/kalender.js`, `js/gcal.js` – Google-Kalender, nur lesen (Wochenansicht); Termine werden nie gespeichert oder abgeglichen
 - `js/notizen.js` – Notizen: Text mit Stichpunkten (`• `) und Abhakpunkten (`☐ `/`☑ `), Tags, Anheften, Archiv, Suche (Bereich `notiz`, ein Eintrag pro Notiz)
 - `js/theme.js` – Hell/Dunkel für die ganze App (Tracker: Kästchenpapier / schwarzes Notizbuch)
+- `js/notify.js` – Handy-App: Benachrichtigungen für To-do-Erinnerungen und Abendroutine (lokal geplant, `@capacitor/local-notifications`)
 - `js/native.js` – Brücke zur Android-App (Capacitor); im Browser ohne Wirkung
 - `js/config.js` – Google-Client-ID (öffentlich, kein Geheimnis), Gewohnheiten, Höchstpunktzahl und Startlisten der To-dos
 - `fonts/` – Handschrift „Caveat“ (SIL Open Font License, siehe `fonts/OFL-Caveat.txt`)
@@ -33,7 +34,7 @@ VS Code: Rechtsklick auf `index.html` → „Open with Live Server“.
 ## Android-App (Pixel)
 Die gleiche Web-App, eingepackt mit [Capacitor](https://capacitorjs.com) (Ordner `android/`).
 Braucht Node.js (ab 24) und Android Studio.
-- Einmalig: im Repo-Ordner `npm install`
+- Nach jedem Holen eines neuen Stands: im Repo-Ordner `npm ci` (installiert genau die Versionen aus `package-lock.json`, ändert nichts)
 - Nach jeder Änderung: `npm run app` (kopiert die Web-App nach `www/`, überträgt sie nach `android/` und öffnet Android Studio) → dort ▶ „Run“ mit angeschlossenem Pixel
 - `npm run sync` = nur übertragen, ohne Android Studio zu öffnen
 - Google-Login in der App: nativer Baustein `@capgo/capacitor-social-login` (Google sperrt die Anmeldung in WebViews). Im Google-Cloud-Projekt muss ein Android-Client mit Paketname `io.github.martyrium10.daytracker` und dem SHA-1 des Signierschlüssels existieren; im Code steht nur die Web-Client-ID.

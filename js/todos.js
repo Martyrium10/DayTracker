@@ -269,7 +269,9 @@ let toastTimer = null;
 export function todosView(args = []) {
   const tab = TABS.some(([id]) => id === args[0]) ? args[0] : 'aktiv';
   const listSel = args[1] || 'alle';
-  let openId = args[2] || null;
+  // „!<id>“ (z. B. aus einer Benachrichtigung): Aufgabe nur zeigen und kurz aufblinken lassen.
+  let flashId = args[2]?.startsWith('!') ? args[2].slice(1) : null;
+  let openId = flashId ? null : args[2] || null;
   let sort = localStorage.getItem(SORT_KEY) || 'hand';
   let tasks = [];
   let lists = [];
@@ -388,6 +390,18 @@ export function todosView(args = []) {
     parts.push(shown.length ? ul : h('p', { class: 'muted empty' }, { aktiv: 'Keine offenen Aufgaben.', irgendwann: 'Noch nichts für irgendwann.', erledigt: 'Noch nichts erledigt.' }[tab]));
     body.replaceChildren(...parts);
     if (focusId) document.getElementById(focusId)?.focus();
+    if (flashId && tasks.length) flash();
+  }
+
+  function flash() {
+    const id = flashId;
+    flashId = null;
+    history.replaceState(null, '', href()); // neu laden blinkt nicht noch einmal
+    const li = body.querySelector(`li.todo[data-id="${CSS.escape(id)}"]`);
+    if (!li) return;
+    li.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    li.classList.add('flash');
+    setTimeout(() => li.classList.remove('flash'), 4000);
   }
 
   function sortBar() {
@@ -643,7 +657,7 @@ export function todosView(args = []) {
           field('Wiederholung', rep, ...repExtra),
           field('Geplant für', seg([['', '–'], [logicalToday(), 'Heute'], [addDays(logicalToday(), 1), 'Morgen']],
             [logicalToday(), addDays(logicalToday(), 1)].includes(t.planned) ? t.planned : '', (v) => set(() => (t.planned = v)), 'ed-planned'))),
-        t.remind ? h('p', { class: 'muted small' }, 'Erinnerung am PC als Hinweis oben in der App; aufs Handy kommt sie mit der Pixel-App.') : null
+        t.remind ? h('p', { class: 'muted small' }, 'Erinnerung als Hinweis oben in der App; in der Handy-App zusätzlich als Benachrichtigung.') : null
       );
     }
 
