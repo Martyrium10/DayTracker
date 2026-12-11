@@ -1,2 +1,5 @@
 node_modules/
 www/
+# Von Android Studio pro Rechner angelegt
+android/.idea/
+android/gradle/gradle-daemon-jvm.properties
