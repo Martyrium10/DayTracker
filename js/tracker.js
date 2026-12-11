@@ -1,6 +1,7 @@
 // Tracker: Tagesseite (Gewohnheiten, Zeiten, Stimmung, Text, Momentstimmungen)
 // und Monatsseite (Tabelle, Punktebalken, Stimmungskurve, Zusammenfassung).
 // Stimmung und Energie: je 1,0–5,0 pro Tag.
+// Tagestitel (Feld `text`, kurz) und optionale Beschreibung (`desc`).
 // Ein verschlüsselter Eintrag pro Tag im Bereich „tag“, ID = Datum (JJJJ-MM-TT).
 
 import { h } from './ui.js';
@@ -42,16 +43,25 @@ const nowTime = () => {
 const STATES = ['', 'voll', 'halb']; // Reihenfolge beim Antippen: leer → voll → halb → leer
 
 export function emptyDay() {
-  return { habits: {}, wake: '', sleep: '', mood: null, energy: null, text: '', moments: [] };
+  return { habits: {}, wake: '', sleep: '', mood: null, energy: null, text: '', desc: '', moments: [] };
 }
-const normalize = (d) => ({ ...emptyDay(), ...(d || {}), habits: { ...(d?.habits || {}) }, moments: [...(d?.moments || [])] });
+const normalize = (d) => {
+  const n = { ...emptyDay(), ...(d || {}), habits: { ...(d?.habits || {}) }, moments: [...(d?.moments || [])] };
+  // Ältere Einträge: mehrzeiliger Tagestext → erste Zeile Titel, Rest Beschreibung.
+  if (n.text.includes('\n') && !n.desc) {
+    const [first, ...rest] = n.text.split('\n');
+    n.text = first.trim();
+    n.desc = rest.join('\n').trim();
+  }
+  return n;
+};
 
 export function points(day) {
   const sum = HABITS.reduce((s, hb) => s + ({ voll: 1, halb: 0.5 }[day?.habits?.[hb.id]] || 0), 0);
   return Math.min(MAX, sum);
 }
 const hasContent = (d) =>
-  !!d && (Object.values(d.habits || {}).some(Boolean) || d.wake || d.sleep || d.mood != null || d.energy != null || d.text?.trim() || d.moments?.length);
+  !!d && (Object.values(d.habits || {}).some(Boolean) || d.wake || d.sleep || d.mood != null || d.energy != null || d.text?.trim() || d.desc?.trim() || d.moments?.length);
 
 export const fmt1 = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fmtPts = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
@@ -198,7 +208,7 @@ function dayPage(dayId) {
     const clear = h('button', { type: 'button', class: 'pbtn small', id: `${key}-clear` }, 'leeren');
     const draw = () => {
       const set = data[key] != null;
-      range.value = set ? data[key] : 3;
+      range.value = set ? data[key] : 1; // ohne Eintrag: blass auf dem niedrigsten Wert
       range.classList.toggle('unset', !set);
       num.value = set ? fmt1(data[key]) : '';
       num.placeholder = '–';
@@ -213,20 +223,26 @@ function dayPage(dayId) {
     num.onchange = () => setMood(num.value === '' ? NaN : parseFloat(num.value.replace(',', '.')));
     clear.onclick = () => setMood(NaN);
     draw();
-    return h('div', { class: `pblock scale-${key}` },
+    return h('div', { class: `pblock scale scale-${key}` },
       h('h3', { class: 'hand' }, title),
       h('div', { class: 'mood-row' }, h('span', { class: 'pmuted' }, '1'), range, h('span', { class: 'pmuted' }, '5'), num, clear));
   };
 
   const textBlock = () => {
-    const ta = h('textarea', { id: 'day-text', placeholder: 'Wie war der Tag?', value: data.text });
-    ta.oninput = () => {
-      data.text = ta.value;
-      clearTimeout(textTimer);
-      textTimer = setTimeout(save, 600);
+    const bind = (el, key) => {
+      el.oninput = () => {
+        data[key] = el.value;
+        clearTimeout(textTimer);
+        textTimer = setTimeout(save, 600);
+      };
+      el.onblur = save;
+      return el;
     };
-    ta.onblur = save;
-    return h('div', { class: 'pblock' }, h('h3', { class: 'hand' }, 'Tagestext'), ta);
+    const title = bind(h('input', { type: 'text', id: 'day-title', class: 'day-title', placeholder: 'Der Tag in wenigen Worten', value: data.text, maxlength: '120' }), 'text');
+    const desc = bind(h('textarea', { id: 'day-desc', placeholder: 'Beschreibung (optional)', value: data.desc }), 'desc');
+    return h('div', { class: 'pblock' },
+      h('h3', { class: 'hand' }, 'Tagestitel'), title,
+      h('label', { for: 'day-desc', class: 'plabel' }, 'Beschreibung'), desc);
   };
 
   const momentsBlock = () => {
@@ -285,8 +301,8 @@ function dayPage(dayId) {
         h('div', { class: 'habits', id: 'habits' }, HABITS.map(habitBtn)),
         h('div', { class: 'pts-row' }, ptsBarWrap, ptsText)),
       h('div', { class: 'pblock times' },
-        timeField('wake', 'wake-time', '↑ Aufgestanden'),
-        timeField('sleep', 'sleep-time', '↓ Schlafen gegangen', 'Abends bzw. in der Nacht nach diesem Tag')),
+        timeField('wake', 'wake-time', '↑ Aufstehzeit'),
+        timeField('sleep', 'sleep-time', '↓ Schlafenszeit')),
       scaleBlock('mood', 'Tagesstimmung'),
       scaleBlock('energy', 'Energie'),
       textBlock(),
@@ -360,7 +376,8 @@ function monthPage(ym) {
           HABITS.map((hb) => h('td', { class: 'hcell' }, box(data?.habits?.[hb.id] || ''))),
           h('td', { class: 'tcell' }, data?.wake || ''),
           h('td', { class: 'tcell' }, data?.sleep || ''),
-          h('td', { class: 'ecell', title: data?.energy != null ? `Energie ${fmt1(data.energy)}` : '' }, data?.energy != null ? meter(data.energy, 'small') : ''),
+          h('td', { class: 'ecell', title: data?.mood != null ? `Stimmung ${fmt1(data.mood)}` : '' }, data?.mood != null ? meter(data.mood, 'small mood') : ''),
+          h('td', { class: 'ecell', title: data?.energy != null ? `Energie ${fmt1(data.energy)}` : '' }, data?.energy != null ? meter(data.energy, 'small energy') : ''),
           h('td', { class: 'barcell' }, pointsBar(p)),
           h('td', { class: 'pnum hand' }, data && hasContent(data) ? fmtPts(p) : ''))
       );
@@ -371,9 +388,10 @@ function monthPage(ym) {
           h('th', {}, ''),
           h('th', { class: 'dtext' }, ''),
           HABITS.map((hb) => h('th', { class: 'vhead', title: hb.label }, h('span', {}, hb.label))),
-          h('th', { class: 'arrowhead', title: 'Aufgestanden' }, '↑'),
-          h('th', { class: 'arrowhead', title: 'Schlafen gegangen' }, '↓'),
-          h('th', { class: 'vhead', title: 'Energie' }, h('span', {}, 'Energie')),
+          h('th', { class: 'arrowhead', title: 'Aufstehzeit' }, '↑'),
+          h('th', { class: 'arrowhead', title: 'Schlafenszeit' }, '↓'),
+          h('th', { class: 'vhead mood-c', title: 'Tagesstimmung' }, h('span', {}, 'Stimmung')),
+          h('th', { class: 'vhead energy-c', title: 'Energie' }, h('span', {}, 'Energie')),
           h('th', { class: 'hand phead', colspan: '2' }, 'Punkte'))),
       h('tbody', {}, rows));
 
@@ -398,12 +416,12 @@ function monthPage(ym) {
           h('h3', { class: 'hand' }, 'Zusammenfassung'),
           h('div', { class: 'sum-row' },
             h('span', { class: 'sum-label' }, 'Ø Stimmung'),
-            h('span', { class: 'hand sum-val', id: 'avg-mood' }, avgMood == null ? '–' : fmt1(avgMood)),
-            meter(avgMood)),
+            h('span', { class: 'hand sum-val mood-c', id: 'avg-mood' }, avgMood == null ? '–' : fmt1(avgMood)),
+            meter(avgMood, 'mood')),
           h('div', { class: 'sum-row' },
             h('span', { class: 'sum-label' }, 'Ø Energie'),
-            h('span', { class: 'hand sum-val', id: 'avg-energy' }, avgEnergy == null ? '–' : fmt1(avgEnergy)),
-            meter(avgEnergy)),
+            h('span', { class: 'hand sum-val energy-c', id: 'avg-energy' }, avgEnergy == null ? '–' : fmt1(avgEnergy)),
+            meter(avgEnergy, 'energy')),
           h('div', { class: 'sum-row' },
             h('span', { class: 'sum-label' }, 'Ø Punkte'),
             h('span', { class: 'hand sum-val', id: 'avg-points' }, avgPts == null ? '–' : fmt1(avgPts)),
@@ -416,11 +434,11 @@ function monthPage(ym) {
   return paper;
 }
 
-/** Leiste für Werte 1–5 (Stimmung, Energie). */
+/** Leiste für Werte 1–5 (Stimmung rot, Energie grün wie eine Batterie). */
 function meter(v, cls = '') {
   const wrap = h('span', { class: `mood-meter ${cls}`, title: v == null ? '' : `${fmt1(v)} von 5` });
   const fill = h('span', { class: 'mood-fill' });
-  fill.style.width = v == null ? '0' : `${((v - 1) / 4) * 100}%`;
+  fill.style.width = v == null ? '0' : `${(v / 5) * 100}%`; // 1 = sehr niedrig, nicht leer
   wrap.append(fill);
   return wrap;
 }
