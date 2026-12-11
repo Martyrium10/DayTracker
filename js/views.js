@@ -71,7 +71,7 @@ function syncCard() {
       const now = h('button', { class: 'btn primary' }, 'Jetzt abgleichen');
       now.onclick = () =>
         busy(now, msg, async () => {
-          if (!drive.hasToken()) await drive.signIn();
+          if (!drive.hasToken() && !(await drive.trySilent())) await drive.signIn();
           await sync.syncNow();
         });
       const off = h('button', { class: 'btn danger' }, 'Trennen');

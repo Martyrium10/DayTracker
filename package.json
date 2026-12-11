@@ -1,6 +1,6 @@
 {
   "name": "daytracker",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "DayTracker als Android-App (Capacitor). Die Web-App selbst braucht keinen Build-Schritt.",
   "type": "module",
@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",
-    "@capacitor/core": "^9.1.1"
+    "@capacitor/core": "^9.1.1",
+    "@capgo/capacitor-social-login": "^9.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.1"

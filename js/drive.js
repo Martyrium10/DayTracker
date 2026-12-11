@@ -2,7 +2,7 @@
 // für DayTracker sichtbar; andere Drive-Dateien bleiben unberührt.
 
 import { GOOGLE_CLIENT_ID } from './config.js';
-import { isApp, APP_LATER } from './native.js';
+import { isApp, plugin } from './native.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const API = 'https://www.googleapis.com/drive/v3';
@@ -50,7 +50,7 @@ export function clearToken() {
 /** Öffnet das Google-Fenster. Muss aus einem Klick heraus aufgerufen werden. */
 export async function signIn({ consent = false } = {}) {
   if (!configured()) throw new Error('Abgleich ist noch nicht eingerichtet (Google-Client-ID fehlt).');
-  if (isApp()) throw new Error(APP_LATER);
+  if (isApp()) return appSignIn();
   await loadGis();
   return new Promise((resolve, reject) => {
     tokenClient = google.accounts.oauth2.initTokenClient({
@@ -58,13 +58,74 @@ export async function signIn({ consent = false } = {}) {
       scope: SCOPE,
       callback: (resp) => {
         if (resp.error) return reject(new Error(resp.error_description || resp.error));
-        localStorage.setItem(TOKEN_KEY, JSON.stringify({ token: resp.access_token, exp: Date.now() + resp.expires_in * 1000 }));
+        saveToken(resp.access_token, resp.expires_in);
         resolve();
       },
       error_callback: (err) => reject(new Error(err.message || 'Anmeldung abgebrochen.')),
     });
     tokenClient.requestAccessToken({ prompt: consent ? 'consent' : '' });
   });
+}
+
+function saveToken(token, seconds) {
+  localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, exp: Date.now() + seconds * 1000 }));
+}
+
+// ---- Handy-App: nativer Google-Login (Capgo Social Login) ----
+// Google sperrt die Anmeldung in eingebetteten WebViews. In der App meldet sich deshalb
+// Android selbst an (Konto vom Handy). webClientId = der Web-Client; der Android-Client im
+// Google-Cloud-Projekt (Paketname + SHA-1) muss nur existieren. Token gilt ca. 1 Stunde.
+const APP_TOKEN_SECONDS = 50 * 60;
+let appReady = null;
+
+function socialLogin() {
+  const p = plugin('SocialLogin');
+  if (!p) throw new Error('Google-Anmeldung fehlt in dieser App-Version.');
+  if (!appReady) {
+    appReady = p.initialize({ google: { webClientId: GOOGLE_CLIENT_ID } }).catch((e) => {
+      appReady = null;
+      throw e;
+    });
+  }
+  return appReady.then(() => p);
+}
+
+async function appSignIn() {
+  const p = await socialLogin();
+  let res;
+  try {
+    res = await p.login({ provider: 'google', options: { scopes: [SCOPE] } });
+  } catch (e) {
+    throw new Error(`Google-Anmeldung fehlgeschlagen: ${e?.message || e}`);
+  }
+  const token = res?.result?.accessToken?.token;
+  if (!token) throw new Error('Google hat keinen Zugriff auf den Drive-App-Ordner erteilt.');
+  saveToken(token, APP_TOKEN_SECONDS);
+}
+
+/** Nur in der App: abgelaufenes Token ohne Fenster erneuern. true = geklappt. */
+export async function trySilent() {
+  if (!isApp() || !configured()) return false;
+  try {
+    const p = await socialLogin();
+    await p.refresh({ provider: 'google', options: { scopes: [SCOPE] } });
+    const r = await p.getAuthorizationCode({ provider: 'google' });
+    if (!r?.accessToken) return false;
+    saveToken(r.accessToken, APP_TOKEN_SECONDS);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** In der App zusätzlich beim Handy abmelden (beim Trennen). */
+export async function appSignOut() {
+  if (!isApp()) return;
+  try {
+    await (await socialLogin()).logout({ provider: 'google' });
+  } catch {
+    /* egal */
+  }
 }
 
 export class AuthError extends Error {}

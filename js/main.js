@@ -61,7 +61,7 @@ function syncPill() {
     const st = sync.syncState();
     if (st.status === 'auth') {
       try {
-        await drive.signIn();
+        if (!(await drive.trySilent())) await drive.signIn();
         await sync.syncNow();
       } catch {
         /* Status zeigt den Fehler */

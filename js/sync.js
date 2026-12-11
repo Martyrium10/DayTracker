@@ -85,6 +85,7 @@ export async function disconnect() {
   m.known = {};
   await saveSyncMeta(m);
   drive.clearToken();
+  drive.appSignOut();
   setState({ status: 'off', message: 'Nicht mit Google verbunden' });
 }
 
@@ -150,7 +151,7 @@ export async function syncNow({ quiet = false } = {}) {
   if (state.busy) return;
   const m = await getSyncMeta();
   if (!drive.configured() || !m.connected || !keyring.key) return;
-  if (!drive.hasToken()) {
+  if (!drive.hasToken() && !(await drive.trySilent())) {
     setState({ status: 'auth', message: 'Für den Abgleich bei Google anmelden' });
     return;
   }
