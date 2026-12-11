@@ -4,7 +4,7 @@
 // Client-ID aus dem Google-Cloud-Projekt „daytracker“ (leer = Abgleich aus).
 export const GOOGLE_CLIENT_ID = '430278202598-4tpl8gjm70tdl785oeo43kbsei92jn76.apps.googleusercontent.com';
 
-export const APP_VERSION = '0.2.3';
+export const APP_VERSION = '0.2.4';
 
 // Gewohnheiten im Tracker (Reihenfolge = Spalten). Die ID ist der Speicher-Schlüssel:
 // Namen dürfen sich ändern, die ID einer bestehenden Gewohnheit nicht.
@@ -19,7 +19,7 @@ export const HABITS = [
   { id: 'kreativ', label: 'Kreativ' },
   { id: 'freunde', label: 'Freunde' },
   { id: 'gesundheit', label: 'Gesundheit' },
-  { id: 'schlafen', label: 'Schlafenszeit' },
+  { id: 'schlafen', label: 'Schlafen gehen' },
 ];
 
 // Höchstpunktzahl pro Tag (voll = 1, halb = 0,5). Man muss nicht alles machen:

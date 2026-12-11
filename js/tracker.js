@@ -78,6 +78,16 @@ export const fmt1 = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 1,
 const fmtPts = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const clampMood = (v) => Math.round(Math.min(5, Math.max(1, v)) * 10) / 10;
 
+/** Schlafdauer eines Tages: Schlafenszeit des Vortags bis Aufstehzeit dieses Tages (über Mitternacht). */
+export function sleepMinutes(prevSleep, wake) {
+  if (!prevSleep || !wake) return null;
+  const min = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  let diff = min(wake) - min(prevSleep);
+  if (diff <= 0) diff += 24 * 60;
+  return diff;
+}
+export const fmtDuration = (m) => (m == null ? '' : `${Math.floor(m / 60)}:${pad(m % 60)} h`);
+
 // ---------- Darstellung ----------
 const getTheme = () => (localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark');
 
@@ -146,6 +156,8 @@ export function trackerView(args = []) {
 }
 
 // ---------- Tagesseite ----------
+let lastSave = Promise.resolve(); // letzte Speicherung (auch vom vorher offenen Tag)
+
 function dayPage(dayId) {
   const paper = h('section', { class: 'paper', id: 'tracker' });
   const isToday = dayId === today();
@@ -174,6 +186,7 @@ function dayPage(dayId) {
     if (json === savedJSON) return saving;
     savedJSON = json;
     saving = saving.then(() => store.put(COLL, snapshot, dayId)).catch((e) => console.error(e));
+    lastSave = saving;
     return saving;
   };
   // Beim Verlassen der Seite nichts verlieren.
@@ -210,10 +223,14 @@ function dayPage(dayId) {
     return btn;
   };
 
+  let prevSleep = ''; // Schlafenszeit vom Vortag (für die Schlafdauer)
+  const durText = h('span', { class: 'hand dur', id: 'sleep-duration' });
+  const updateDuration = () => (durText.textContent = fmtDuration(sleepMinutes(prevSleep, data.wake)) || '–');
   const timeField = (key, id, label, hint) => {
     const input = h('input', { type: 'time', id, value: data[key] || '' });
     input.onchange = () => {
       data[key] = input.value;
+      updateDuration();
       save();
     };
     return h('div', { class: 'ptime' },
@@ -323,18 +340,24 @@ function dayPage(dayId) {
         h('div', { class: 'pts-row' }, ptsBarWrap, ptsText)),
       h('div', { class: 'pblock times' },
         timeField('wake', 'wake-time', '↑ Aufstehzeit'),
-        timeField('sleep', 'sleep-time', '↓ Schlafenszeit')),
+        timeField('sleep', 'sleep-time', '↓ Schlafenszeit'),
+        h('div', { class: 'ptime' },
+          h('label', { title: 'Schlafenszeit vom Vortag bis Aufstehzeit heute' }, h('span', { class: 'arrow' }, '☾'), 'Schlafdauer'),
+          durText)),
       scaleBlock('mood', 'Tagesstimmung'),
       scaleBlock('energy', 'Energie'),
       textBlock(),
       momentsBlock()
     );
     updatePoints();
+    updateDuration();
   };
 
   const load = async () => {
+    await lastSave; // erst fertig speichern, was der vorige Tag noch offen hatte
     const rec = await store.get(COLL, dayId);
     data = normalize(rec);
+    prevSleep = (await store.get(COLL, addDays(dayId, -1)))?.sleep || '';
     savedJSON = JSON.stringify(data);
     fill();
   };
@@ -380,7 +403,8 @@ function monthPage(ym) {
     let byDay, ratings;
     if (demo) ({ byDay, ratings } = demoMonth(ym, daysIn));
     else {
-      const recs = (await store.list(COLL)).filter((r) => r.id.startsWith(ym + '-'));
+      const before = addDays(`${ym}-01`, -1); // letzter Tag des Vormonats, für die Schlafdauer am 1.
+      const recs = (await store.list(COLL)).filter((r) => r.id.startsWith(ym + '-') || r.id === before);
       byDay = Object.fromEntries(recs.map((r) => [r.id, normalize(r.data)]));
       ratings = Object.fromEntries((await store.list(RATING_COLL)).map((r) => [r.id, r.data?.v || '']));
     }
@@ -403,6 +427,7 @@ function monthPage(ym) {
           HABITS.map((hb) => h('td', { class: 'hcell' }, box(data?.habits?.[hb.id] || '', id + hb.id, true))),
           h('td', { class: 'tcell' }, data?.wake || ''),
           h('td', { class: 'tcell' }, data?.sleep || ''),
+          h('td', { class: 'tcell dcell' }, fmtDuration(sleepMinutes(byDay[addDays(id, -1)]?.sleep, data?.wake)).replace(' h', '')),
           h('td', { class: 'ecell', title: data?.mood != null ? `Stimmung ${fmt1(data.mood)}` : '' }, data?.mood != null ? meter(data.mood, 'small mood') : ''),
           h('td', { class: 'ecell', title: data?.energy != null ? `Energie ${fmt1(data.energy)}` : '' }, data?.energy != null ? meter(data.energy, 'small energy') : ''),
           h('td', { class: 'barcell' }, pointsBar(p, '', id)),
@@ -418,6 +443,7 @@ function monthPage(ym) {
           HABITS.map((hb) => h('th', { class: 'vhead', title: hb.label }, h('span', {}, hb.label))),
           h('th', { class: 'arrowhead', title: 'Aufstehzeit' }, '↑'),
           h('th', { class: 'arrowhead', title: 'Schlafenszeit' }, '↓'),
+          h('th', { class: 'arrowhead', title: 'Schlafdauer (Stunden:Minuten)' }, '☾'),
           h('th', { class: 'vhead mood-c', title: 'Tagesstimmung' }, h('span', {}, 'Stimmung')),
           h('th', { class: 'vhead energy-c', title: 'Energie' }, h('span', {}, 'Energie')),
           h('th', { class: 'hand phead', colspan: '2' }, 'Punkte'),
@@ -425,7 +451,7 @@ function monthPage(ym) {
       h('tbody', {}, rows));
 
     // Zusammenfassung
-    const filled = Object.values(byDay).filter(hasContent);
+    const filled = Object.entries(byDay).filter(([k, d]) => k.startsWith(ym + '-') && hasContent(d)).map(([, d]) => d);
     const moods = Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.mood ?? null);
     const energies = Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.energy ?? null);
     const avg = (arr) => {
