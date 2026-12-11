@@ -120,7 +120,7 @@ function layout(items) {
  * Senkrechte Zeitleiste 7–24 Uhr. Termine blau, eigene Blöcke lila, ganztägige oben, rote Linie „jetzt“.
  * onBlock(block) beim Antippen eines Blocks.
  */
-export function timeline(day, events, blocks, { onBlock, compact = false } = {}) {
+export function timeline(day, events, blocks, { onBlock, compact = false, selected = null } = {}) {
   const dayStart = parseDay(day);
   const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
   const lo = TL_START * 60, hi = TL_END * 60;
@@ -154,7 +154,7 @@ export function timeline(day, events, blocks, { onBlock, compact = false } = {})
       grid.append(h('div', { class: 'tl-item ev' + short, style, title: `${it.label} ${it.ev.title}${it.ev.location ? ' · ' + it.ev.location : ''}` },
         h('span', { class: 'tl-t' }, it.label), h('span', { class: 'tl-n' }, it.ev.title)));
     } else {
-      grid.append(h('button', { type: 'button', class: 'tl-item blk' + short + (it.b.habit ? ' habit' : ''), style, 'data-block': it.b.id, onclick: () => onBlock?.(it.b) },
+      grid.append(h('button', { type: 'button', class: 'tl-item blk' + short + (it.b.habit ? ' habit' : '') + (it.b.id === selected ? ' sel' : ''), style, 'data-block': it.b.id, onclick: () => onBlock?.(it.b) },
         h('span', { class: 'tl-t' }, it.label), h('span', { class: 'tl-n' }, it.b.title || '(Block)')));
     }
   }
@@ -329,60 +329,66 @@ function contentCombo({ title = '', habit = '' } = {}, onPick, { id, placeholder
   return wrap;
 }
 
-/** Liste der eigenen Blöcke mit Bearbeiten/Löschen und Formular zum Hinzufügen. */
-export function blocksEditor(plan, save, { openId = null, onChange } = {}) {
-  const wrap = h('div', { class: 'blocks', id: 'blocks' });
-  const strip = (b) => {
-    const { last, pendingDur, ...rest } = b; // nur Hilfswerte der Eingabe
-    return rest;
-  };
-  const changed = () => {
-    plan.blocks.sort((a, b) => (a.from || '').localeCompare(b.from || ''));
-    save();
-    onChange?.();
-  };
+/**
+ * Zeitblöcke planen: eine feste Eingabezeile oben (Start – Ende · Dauer, Inhalt) und darunter die Zeitleiste.
+ * „Speichern“ legt den Block an, die Zeile ist danach wieder leer. Antippen eines Blocks in der Zeitleiste
+ * hebt ihn hervor und holt seine Werte in die Zeile (Speichern, Abbrechen, Löschen).
+ * state = { open, editId } gehört dem Aufrufer, damit er beim Neuzeichnen erhalten bleibt.
+ */
+export function blockPlanner(day, events, plan, save, state, { compact = false, collapsible = false, onChange } = {}) {
+  const root = h('div', { class: 'planner' });
+  if (!collapsible) state.open = true;
   const draw = () => {
-    const rows = plan.blocks.map((b) => {
-      const edit = { ...b, last: 'dauer' };
-      const apply = () => {
-        Object.assign(b, strip(edit));
-        if (!edit.habit) delete b.habit;
-        changed();
-      };
-      return h('div', { class: 'brow' + (b.id === openId ? ' focus' : ''), 'data-block': b.id },
-        timeRow(edit, apply),
-        contentCombo(b, ({ title, habit }) => {
-          edit.title = title;
-          edit.habit = habit || undefined;
-          apply();
-        }, { placeholder: 'Inhalt' }),
-        h('button', { type: 'button', class: 'btn small x', 'aria-label': 'Block löschen', onclick: () => {
-          plan.blocks = plan.blocks.filter((x) => x !== b);
-          draw();
-          changed();
-        } }, '×'));
-    });
-
-    // Neuer Block
-    const nb = { from: '', to: '', last: 'dauer', title: '', habit: '' };
-    const err = h('span', { class: 'msg error small' });
-    const combo = contentCombo({}, ({ title, habit }) => Object.assign(nb, { title, habit }), { id: 'block-title', placeholder: 'Neuer Block: Text oder ▾ Gewohnheit' });
-    const time = timeRow(nb, () => {}, 'block');
-    rows.push(h('form', { class: 'brow add', onsubmit: (e) => {
-      e.preventDefault();
-      nb.title = combo.input.value.trim() || nb.title;
-      if (nb.habit && nb.title !== HABITS.find((x) => x.id === nb.habit)?.label) nb.habit = '';
-      if (!nb.from || !nb.title) return (err.textContent = 'Startzeit und Inhalt angeben.');
-      const b = { id: uid(), title: nb.title, from: nb.from, to: nb.to || plusMin(nb.from, 60) };
-      if (nb.habit) b.habit = nb.habit;
-      plan.blocks.push(b);
+    const parts = [];
+    if (state.open) parts.push(form());
+    parts.push(timeline(day, events, plan.blocks, { compact, selected: state.editId, onBlock: (b) => {
+      state.editId = b.id;
+      state.open = true;
       draw();
-      changed();
-    } }, time, combo, h('button', { type: 'submit', class: 'btn small', id: 'block-add', 'aria-label': 'Block hinzufügen' }, '＋'), err));
-    wrap.replaceChildren(...rows);
+      onChange?.('edit');
+      root.querySelector('#block-title')?.focus();
+    } }));
+    root.replaceChildren(...parts);
   };
+  const done = () => {
+    state.editId = null;
+    draw();
+    onChange?.('save');
+  };
+  function form() {
+    const cur = state.editId ? plan.blocks.find((x) => x.id === state.editId) : null;
+    if (state.editId && !cur) state.editId = null;
+    const nb = cur ? { ...cur, last: 'dauer' } : { from: '', to: '', last: 'dauer', title: '', habit: '' };
+    const err = h('span', { class: 'msg error small' });
+    const combo = contentCombo(nb, ({ title, habit }) => Object.assign(nb, { title, habit }), { id: 'block-title', placeholder: 'Inhalt: Text oder ▾ Gewohnheit' });
+    const buttons = [h('button', { type: 'submit', class: 'btn primary small', id: 'block-add' }, 'Speichern')];
+    if (cur) {
+      buttons.push(
+        h('button', { type: 'button', class: 'btn small', id: 'block-cancel', onclick: () => ((state.editId = null), draw(), onChange?.('cancel')) }, 'Abbrechen'),
+        h('button', { type: 'button', class: 'btn small danger', id: 'block-delete', onclick: () => {
+          plan.blocks = plan.blocks.filter((x) => x.id !== cur.id);
+          save();
+          done();
+        } }, 'Löschen'));
+    }
+    return h('form', { class: 'bform' + (cur ? ' editing' : ''), id: 'block-form', onsubmit: (e) => {
+        e.preventDefault();
+        nb.title = combo.input.value.trim();
+        if (nb.habit && nb.title !== HABITS.find((x) => x.id === nb.habit)?.label) nb.habit = '';
+        if (!nb.from || !nb.title) return (err.textContent = 'Startzeit und Inhalt angeben.');
+        const b = { id: cur?.id || uid(), title: nb.title, from: nb.from, to: nb.to || plusMin(nb.from, 60) };
+        if (nb.habit) b.habit = nb.habit;
+        if (cur) plan.blocks[plan.blocks.indexOf(cur)] = b;
+        else plan.blocks.push(b);
+        plan.blocks.sort((x, y) => (x.from || '').localeCompare(y.from || ''));
+        save();
+        done();
+      } },
+      cur ? h('div', { class: 'bform-title small' }, 'Block bearbeiten') : null,
+      timeRow(nb, () => {}, 'block'), combo, h('div', { class: 'bform-btns' }, buttons), err);
+  }
   draw();
-  return wrap;
+  return root;
 }
 
 // ---------- To-do-Auswahl ----------

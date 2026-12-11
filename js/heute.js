@@ -12,7 +12,7 @@ import { box, dayPage, fmt1, sleepMinutes, fmtDuration } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue } from './todos.js';
 import {
   isDemo, setDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
-  timeline, goalsEditor, blocksEditor, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
+  timeline, goalsEditor, blockPlanner, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
 } from './plan.js';
 
 const STATES = ['', 'voll', 'halb'];
@@ -72,8 +72,7 @@ function todayPage(day) {
 
   let plan, tag, tasks, events, calStatus, prevSleep, closedYesterday;
   let showPicker = false;
-  let showBlocks = false;
-  let openBlock = null;
+  const blk = { open: false, editId: null }; // Eingabezeile der Zeitblöcke
 
   async function load() {
     await null;
@@ -137,12 +136,12 @@ function todayPage(day) {
 
   // --- Zeitplan ---
   function scheduleCard() {
-    const tl = timeline(day, events, plan.blocks, { onBlock: (b) => {
-      showBlocks = true;
-      openBlock = b.id;
+    const planner = blockPlanner(day, events, plan, save, blk, { collapsible: true, onChange: () => toggleBtn.replaceChildren(blk.open ? 'Fertig' : '＋ Block') });
+    const toggleBtn = h('button', { type: 'button', class: 'btn small', id: 'blocks-toggle', onclick: () => {
+      blk.open = !blk.open;
+      blk.editId = null;
       draw();
-      document.querySelector(`.brow[data-block="${b.id}"] input[type=text]`)?.focus();
-    } });
+    } }, blk.open ? 'Fertig' : '＋ Block');
     const calLine = calStatus === 'off' && gcal.configured() && !isDemo()
       ? h('p', { class: 'muted small cal-hint' }, 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen' }, 'Kalender verbinden'))
       : calStatus === 'auth'
@@ -157,14 +156,8 @@ function todayPage(day) {
           } }, 'Termine laden'))
         : calStatus === 'error' ? h('p', { class: 'muted small cal-hint' }, 'Termine konnten nicht geladen werden.') : null;
     return h('div', { class: 'card c-sched' },
-      h('div', { class: 'card-head' }, h('h3', { class: 'hand' }, 'Zeitplan'),
-        h('button', { type: 'button', class: 'btn small', id: 'blocks-toggle', onclick: () => {
-          showBlocks = !showBlocks;
-          openBlock = null;
-          draw();
-        } }, showBlocks ? 'Fertig' : '＋ Block')),
-      showBlocks ? blocksEditor(plan, save, { openId: openBlock, onChange: draw }) : null,
-      calLine, tl,
+      h('div', { class: 'card-head' }, h('h3', { class: 'hand' }, 'Zeitplan'), toggleBtn),
+      calLine, planner,
       h('div', { class: 'legend-row muted small' }, h('span', { class: 'lg ev' }), 'Termine', h('span', { class: 'lg blk' }), 'eigene Blöcke'));
   }
 
@@ -309,6 +302,7 @@ function eveningView(step) {
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
   root.append(body);
   let plan, tasks, events, calStatus;
+  const blkNext = { open: true, editId: null };
   const save = () => savePlan(next, plan);
   (async () => {
     await null;
@@ -323,9 +317,6 @@ function eveningView(step) {
       ? h('ul', { class: 'evlist', id: 'next-events' }, dayEv.map((ev) =>
         h('li', {}, h('span', { class: 'ev-time' }, ev.allDay ? 'ganztägig' : `${fmtClock(ev.start)}–${fmtClock(ev.end)}`), h('span', {}, ev.title))))
       : h('p', { class: 'muted small', id: 'next-events' }, calStatus === 'off' ? 'Kalender nicht verbunden (Einstellungen).' : calStatus === 'ok' ? 'Keine Termine.' : 'Termine konnten nicht geladen werden.');
-    const tlWrap = h('div', {});
-    const drawTl = () => tlWrap.replaceChildren(timeline(next, events, plan.blocks, { compact: true }));
-    drawTl();
     body.replaceChildren(
       h('div', { class: 'today-grid' },
         h('div', { class: 'col' },
@@ -333,7 +324,7 @@ function eveningView(step) {
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'To-dos für morgen'), todoPicker(next, tasks)),
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Ziele für morgen'), h('p', { class: 'muted small' }, '1 bis 3 Dinge, die morgen wichtig sind.'), goalsEditor(plan, save, 'ngoal'))),
         h('div', { class: 'col' },
-          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Zeitblöcke'), blocksEditor(plan, save, { onChange: drawTl }), tlWrap))),
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Zeitblöcke'), blockPlanner(next, events, plan, save, blkNext, { compact: true })))),
       h('div', { class: 'row end' },
         h('a', { class: 'btn', href: '#heute/abend/1' }, '← Zurück'),
         h('button', { type: 'button', class: 'btn primary', id: 'evening-done', onclick: async () => {
