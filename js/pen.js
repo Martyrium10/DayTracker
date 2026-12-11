@@ -1,6 +1,7 @@
 // Stift-Look: Schraffur wie mit dem Gelstift ausgemalt (nach Foto aus dem Notizbuch).
 // Ein durchgehender Strich als dichtes Zickzack: diagonal (links unten ↔ rechts oben),
-// Richtungswechsel an der Kästchenwand mit jedes Mal etwas anderem Abstand und Winkel;
+// Richtungswechsel an der Kästchenwand mit jedes Mal etwas anderem Abstand und Winkel,
+// mal spitz, mal als enger gestauchter Bogen;
 // oben links dichter. Jede Fläche bekommt eigene Striche, aber immer
 // dieselben für dieselbe Stelle (fester Zufall aus einem Startwert), damit nichts flackert.
 
@@ -56,19 +57,40 @@ export function hatch({ seed, aspect = 1, half = false, width = 2, density = 1 }
   const end = half ? H - 0.8 : W + H - 0.5;
   let c = r(0.4, 1.4);
   let side = 0;
-  let [px, py] = turn(c, side);
-  let d = `M${px.toFixed(2)} ${py.toFixed(2)}`;
+  const pts = [turn(c, side)];
   while (c < end) {
     // oben links dichter, danach etwas lockerer; jeder Schritt anders
     const base = (c < H * 0.45 ? 1.5 : 2.3) / density;
     c = Math.min(end, c + base * r(0.7, 1.35));
     side = 1 - side;
-    const [x, y] = turn(c, side);
+    pts.push(turn(c, side));
+  }
+  // Wendepunkte: mal spitz, mal als enger, gestauchter Bogen (schmales U)
+  const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const f2 = (p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
+  const round = pts.map((p, i) => i > 0 && i < pts.length - 1 && rnd() < 0.5);
+  const into = [], out = [];
+  pts.forEach((p, i) => {
+    if (!round[i]) return (into[i] = out[i] = p);
+    const k = r(0.9, 2.4); // wie weit vor der Spitze der Bogen beginnt
+    const dIn = Math.hypot(pts[i - 1][0] - p[0], pts[i - 1][1] - p[1]) || 1;
+    const dOut = Math.hypot(pts[i + 1][0] - p[0], pts[i + 1][1] - p[1]) || 1;
+    into[i] = lerp(p, pts[i - 1], Math.min(0.4, k / dIn));
+    out[i] = lerp(p, pts[i + 1], Math.min(0.4, (k * r(0.8, 1.2)) / dOut));
+  });
+  let d = `M${f2(pts[0])}`;
+  for (let i = 1; i < pts.length; i++) {
+    const s0 = out[i - 1], e = into[i];
     // leicht gebogener Strich (Hand zieht nie ganz gerade)
     const bend = r(-0.5, 0.5);
-    const mx = (px + x) / 2 + bend, my = (py + y) / 2 + bend;
-    d += ` Q${mx.toFixed(2)} ${my.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)}`;
-    [px, py] = [x, y];
+    d += ` Q${f2([(s0[0] + e[0]) / 2 + bend, (s0[1] + e[1]) / 2 + bend])} ${f2(e)}`;
+    if (round[i]) {
+      // Bogen: Scheitel etwas über die Spitze hinaus, Weite jedes Mal anders
+      const p = pts[i];
+      const mid = lerp(into[i], out[i], 0.5);
+      const apex = lerp(mid, p, r(1.2, 1.7));
+      d += ` Q${f2(apex)} ${f2(out[i])}`;
+    }
   }
   svg.append(el('path', { d, 'stroke-width': width.toFixed(2), opacity: r(0.85, 0.95).toFixed(2) }));
 
