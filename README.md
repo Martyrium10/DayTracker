@@ -15,6 +15,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/heute.js` – Heute-Seite (Ziele, Zeitplan, To-dos für heute, Gewohnheiten, Momentstimmung, Morgenabfrage) und Abendroutine (`#heute/abend/1|2`); der Tag wechselt um 4 Uhr
 - `js/plan.js` – gemeinsame Bausteine: Bereich `plan` (pro Datum Ziele, Zeitblöcke, Abschluss), Zeitleiste, To-do-Auswahl, Beispieldaten
 - `js/kalender.js`, `js/gcal.js` – Google-Kalender, nur lesen (Wochenansicht); Termine werden nie gespeichert oder abgeglichen
+- `js/notizen.js` – Notizen: Text mit Stichpunkten (`• `) und Abhakpunkten (`☐ `/`☑ `), Tags, Anheften, Archiv, Suche (Bereich `notiz`, ein Eintrag pro Notiz)
 - `js/theme.js` – Hell/Dunkel für die ganze App (Tracker: Kästchenpapier / schwarzes Notizbuch)
 - `js/config.js` – Google-Client-ID (öffentlich, kein Geheimnis), Gewohnheiten, Höchstpunktzahl und Startlisten der To-dos
 - `fonts/` – Handschrift „Caveat“ (SIL Open Font License, siehe `fonts/OFL-Caveat.txt`)

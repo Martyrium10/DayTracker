@@ -86,7 +86,7 @@ function render() {
       h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, themeToggle(), syncPill()),
       reminderBar(),
       eveningBar(),
-      h('main', { class: ['tracker', 'heute', 'kalender'].includes(name) ? 'wide' : '' }, views[name]({ onLock: lock, args }))
+      h('main', { class: ['tracker', 'heute', 'kalender', 'notizen'].includes(name) ? 'wide' : '' }, views[name]({ onLock: lock, args }))
     )
   );
 }

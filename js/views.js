@@ -1,4 +1,4 @@
-// Seiten der App. Notizen kommen in Etappe ⑤.
+// Seiten der App.
 
 import { h, msgLine, busy, checkNewPassword, formatTime } from './ui.js';
 import { meta } from './db.js';
@@ -7,21 +7,19 @@ import { trackerView } from './tracker.js';
 import { todosView } from './todos.js';
 import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
 import { kalenderView } from './kalender.js';
+import { notizenView } from './notizen.js';
 import * as gcal from './gcal.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
 import { APP_VERSION } from './config.js';
 
-const placeholder = (title, text) =>
-  h('section', {}, h('h2', {}, title), h('div', { class: 'card placeholder' }, text));
-
 export const views = {
   heute: ({ args }) => heuteView(args),
   kalender: ({ args }) => kalenderView(args),
   tracker: ({ args }) => trackerView(args),
   todos: ({ args }) => todosView(args),
-  notizen: () => placeholder('Notizen', 'Notizen mit Tags, Anheften und Suche kommen in Etappe ⑤.'),
+  notizen: ({ args }) => notizenView(args),
   einstellungen: (ctx) => settings(ctx),
 };
 
