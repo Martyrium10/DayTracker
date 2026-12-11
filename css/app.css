@@ -149,8 +149,20 @@ main.wide { max-width: 1100px; }
   display: inline-block; width: 20px; height: 20px; border: 2px solid var(--p-ink); border-radius: 3px; flex: none;
   background: transparent;
 }
-.box.voll { background: var(--p-ink); }
-.box.halb { background: linear-gradient(135deg, var(--p-ink) 50%, transparent 50%); }
+.paper { --hatch: 1.7px; --gap: 1px; }
+/* Wie mit dem Stift ausgemalt: schräge Striche mit kleinen Lücken, leicht unregelmäßig */
+.box.voll, .box.halb {
+  background-color: transparent;
+  background-image:
+    repeating-linear-gradient(-55deg, var(--p-ink) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) + var(--gap))),
+    repeating-linear-gradient(-52deg, transparent 0 2.3px, color-mix(in srgb, var(--p-ink) 55%, transparent) 2.3px 2.6px, transparent 2.6px 5.5px);
+}
+/* halb: nur das obere linke Dreieck ausgemalt (wie im Notizbuch) */
+.box.halb {
+  background-image:
+    linear-gradient(135deg, transparent 50%, var(--p-bg) 50%),
+    repeating-linear-gradient(-55deg, var(--p-ink) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) + var(--gap)));
+}
 
 /* Tagesseite */
 .habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
@@ -165,8 +177,16 @@ main.wide { max-width: 1100px; }
 .pbar { display: inline-flex; border: 1.5px solid var(--p-ink); height: 14px; flex: none; }
 .pbar .seg-cell { width: 14px; border-right: 1px solid var(--p-ink); background: transparent; }
 .pbar .seg-cell:last-child { border-right: 0; }
-.pbar .seg-cell.full { background: var(--p-accent); }
-.pbar .seg-cell.half { background: linear-gradient(90deg, var(--p-accent) 50%, transparent 50%); }
+.pbar .seg-cell.full, .pbar .seg-cell.half {
+  background-image: repeating-linear-gradient(-55deg, var(--p-accent) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) + var(--gap)));
+}
+.pbar .seg-cell.half {
+  background-image:
+    linear-gradient(90deg, transparent 50%, var(--p-bg) 50%),
+    repeating-linear-gradient(-55deg, var(--p-accent) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) + var(--gap)));
+}
+.pbar.sum { width: 100%; max-width: 140px; height: 14px; }
+.pbar.sum .seg-cell { flex: 1; width: auto; }
 .pbar.big { height: 22px; }
 .pbar.big .seg-cell { width: 26px; }
 .times { display: flex; gap: 24px; flex-wrap: wrap; }
@@ -235,9 +255,9 @@ table.month .ecell { text-align: center; }
 .sum-row { display: grid; grid-template-columns: 6.5em 3em 1fr; align-items: center; gap: 8px; margin: 8px 0; }
 .sum-val { font-size: 1.7rem; color: var(--p-accent); }
 .mood-meter { display: inline-block; position: relative; height: 14px; border: 1.5px solid var(--p-ink); border-radius: 2px; width: 100%; max-width: 140px; }
-.mood-fill { display: block; height: 100%; background: var(--p-accent); }
-.mood-meter.mood .mood-fill { background: var(--p-mood); }
-.mood-meter.energy .mood-fill { background: var(--p-energy); }
+.mood-fill { --c: var(--p-accent); display: block; height: 100%; background-image: repeating-linear-gradient(-55deg, var(--c) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) + var(--gap))); }
+.mood-meter.mood .mood-fill { --c: var(--p-mood); }
+.mood-meter.energy .mood-fill { --c: var(--p-energy); }
 /* Batterie-Knopf an der Energieleiste */
 .mood-meter.energy::after {
   content: ''; position: absolute; right: -4px; top: 25%; height: 50%; width: 2.5px; background: var(--p-ink); border-radius: 0 1px 1px 0;
@@ -259,3 +279,20 @@ table.month th.energy-c span { color: var(--p-energy); }
   .rotate-hint { display: block; }
   .habits { grid-template-columns: 1fr 1fr; }
 }
+
+/* Wochen- und Monatsbewertung */
+table.month td.wcell { text-align: center; vertical-align: middle; padding: 2px 6px; border-left: 1px solid var(--p-grid); cursor: default; }
+.rating { display: inline-flex; gap: 4px; align-items: center; }
+.rating.col { flex-direction: column; }
+.smiley { background: none; border: 0; padding: 1px; cursor: pointer; line-height: 0; border-radius: 50%; color: var(--p-ink); opacity: 0.45; }
+.smiley svg { width: 20px; height: 20px; }
+.smiley .f { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.smiley .e { fill: currentColor; }
+.smiley .m { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.smiley:hover { opacity: 0.8; }
+.smiley.on { opacity: 1; color: var(--p-accent); }
+.smiley.on .f { fill: color-mix(in srgb, var(--p-accent) 22%, transparent); stroke-width: 2; }
+.smiley:focus-visible { outline: 2px solid var(--p-accent); }
+.month-rating { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; }
+.month-rating .smiley svg { width: 30px; height: 30px; }
+.month-rating .sum-label { width: 6.5em; }
