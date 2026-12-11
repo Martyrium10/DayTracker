@@ -1,6 +1,7 @@
 // Stift-Look: Schraffur wie mit dem Gelstift ausgemalt (nach Foto aus dem Notizbuch).
-// Diagonale Striche von links unten nach rechts oben, dick, leicht krumm, mit Papier
-// dazwischen; oben links dichter. Jede Fläche bekommt eigene Striche, aber immer
+// Ein durchgehender Strich als dichtes Zickzack: diagonal (links unten ↔ rechts oben),
+// Richtungswechsel an der Kästchenwand mit jedes Mal etwas anderem Abstand und Winkel;
+// oben links dichter. Jede Fläche bekommt eigene Striche, aber immer
 // dieselben für dieselbe Stelle (fester Zufall aus einem Startwert), damit nichts flackert.
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -29,42 +30,55 @@ const el = (tag, attrs) => {
  * @param {number} [o.aspect=1]  Breite / Höhe der Fläche
  * @param {boolean} [o.half=false] nur Dreieck oben links + Diagonale
  * @param {number} [o.width=2]  Strichbreite in Pixeln
+ * @param {number} [o.density=1] höher = dichter
  */
-export function hatch({ seed, aspect = 1, half = false, width = 2 }) {
+export function hatch({ seed, aspect = 1, half = false, width = 2, density = 1 }) {
   const rnd = seeded(seed);
   const r = (a, b) => a + rnd() * (b - a);
   const H = 20;
   const W = H * aspect;
   const svg = el('svg', { class: 'hatch', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
 
-  // Strich entlang x + y = c (von links unten nach rechts oben), an den Rand geschnitten.
-  const stroke = (c, opts = {}) => {
-    const x1 = Math.max(0, c - H), y1 = c - x1; // unten/links
-    const x2 = Math.min(W, c), y2 = c - x2; // oben/rechts
-    if (x2 - x1 < 1.5) return;
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    // Anfang und Ende: mal etwas zu kurz, mal etwas drüber
-    const s0 = r(-0.06, 0.1), s1 = r(-0.06, 0.1);
-    const ax = x1 + (x2 - x1) * s0, ay = y1 + (y2 - y1) * s0;
-    const bx = x2 - (x2 - x1) * s1, by = y2 - (y2 - y1) * s1;
-    // leichte Krümmung quer zum Strich
-    const bend = r(-0.9, 0.9) * Math.min(1, len / 20);
-    const mx = (ax + bx) / 2 + bend * 0.7, my = (ay + by) / 2 + bend * 0.7;
-    svg.append(el('path', {
-      d: `M${ax.toFixed(2)} ${ay.toFixed(2)} Q${mx.toFixed(2)} ${my.toFixed(2)} ${bx.toFixed(2)} ${by.toFixed(2)}`,
-      'stroke-width': (width * r(0.85, 1.15) * (opts.w || 1)).toFixed(2),
-      opacity: (opts.o ?? r(0.78, 0.95)).toFixed(2),
-    }));
+  // Punkt auf der Linie x + y = c: an der Wand links/unten (side 0) oder oben/rechts (side 1).
+  const wall = (c, side) =>
+    side === 0 ? (c <= H ? [0, c] : [c - H, H]) : c <= W ? [c, 0] : [W, c - W];
+  // Wendepunkt: mal etwas vor der Wand, selten ein wenig drüber
+  const turn = (c, side) => {
+    const [x, y] = wall(c, side);
+    const [ox, oy] = wall(c, 1 - side);
+    const len = Math.hypot(ox - x, oy - y) || 1;
+    const inset = rnd() < 0.15 ? r(-0.6, 0) : r(0.2, 1.6);
+    const u = Math.min(0.4, inset / len);
+    return [x + (ox - x) * u + r(-0.25, 0.25), y + (oy - y) * u + r(-0.25, 0.25)];
   };
 
-  const limit = half ? H - 1.5 : W + H;
-  // Grundschraffur: bei einem Kästchen etwa 6–7 Striche, Papier bleibt dazwischen frei
-  const gap = H / 4.6;
-  for (let c = r(1.5, 3); c < limit; c += gap * r(0.85, 1.15)) stroke(c);
-  // oben links dichter: ein paar zusätzliche, überlappende Striche
-  const extra = 1 + Math.floor(rnd() * 2);
-  for (let i = 0; i < extra; i++) stroke(r(1, H * 0.55), { o: r(0.55, 0.85) });
+  // Ein durchgehender Strich: Zickzack von oben links nach unten rechts.
+  const end = half ? H - 0.8 : W + H - 0.5;
+  let c = r(0.4, 1.4);
+  let side = 0;
+  let [px, py] = turn(c, side);
+  let d = `M${px.toFixed(2)} ${py.toFixed(2)}`;
+  while (c < end) {
+    // oben links dichter, danach etwas lockerer; jeder Schritt anders
+    const base = (c < H * 0.45 ? 1.5 : 2.3) / density;
+    c = Math.min(end, c + base * r(0.7, 1.35));
+    side = 1 - side;
+    const [x, y] = turn(c, side);
+    // leicht gebogener Strich (Hand zieht nie ganz gerade)
+    const bend = r(-0.5, 0.5);
+    const mx = (px + x) / 2 + bend, my = (py + y) / 2 + bend;
+    d += ` Q${mx.toFixed(2)} ${my.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)}`;
+    [px, py] = [x, y];
+  }
+  svg.append(el('path', { d, 'stroke-width': width.toFixed(2), opacity: r(0.85, 0.95).toFixed(2) }));
+
   // halb: kräftige Diagonale von links unten nach rechts oben
-  if (half) stroke(H, { w: 1.1, o: 0.95 });
+  if (half) {
+    const a = r(-0.4, 0.4), b = r(-0.4, 0.4);
+    svg.append(el('path', {
+      d: `M${(0.3 + a).toFixed(2)} ${(H - 0.3).toFixed(2)} Q${(H / 2 + b).toFixed(2)} ${(H / 2 + b).toFixed(2)} ${(H - 0.3).toFixed(2)} ${(0.3 + a).toFixed(2)}`,
+      'stroke-width': (width * 1.15).toFixed(2),
+    }));
+  }
   return svg;
 }
