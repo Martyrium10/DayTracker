@@ -99,39 +99,55 @@ function todayPage(day) {
   // --- Morgenkarte: Aufstehzeit heute, Schlafenszeit gestern, Dauer, Qualität ---
   // Nur solange Aufstehzeit oder Schlafenszeit fehlt (und nicht weggeklickt); sonst im Tracker eintragen.
   const morningTop = () => isToday && (!tag.wake || !prevSleep) && (isDemo() || localStorage.getItem(MORNING_SKIP_KEY) !== day);
+  // Eingaben bleiben stehen, bis „Speichern“ gedrückt wird (Entwurf in sleepDraft).
+  let sleepDraft = null;
   function sleepCard(top) {
-    const wake = h('input', { type: 'time', id: 'mc-wake', value: tag.wake });
-    const sleep = h('input', { type: 'time', id: 'mc-sleep', value: prevSleep });
-    wake.onchange = async () => {
-      await updateDay(day, (d) => (d.wake = wake.value));
-      tag.wake = wake.value;
-      draw();
+    const d = sleepDraft || (sleepDraft = { wake: tag.wake, sleep: prevSleep, q: tag.sleepQ });
+    const wake = h('input', { type: 'time', id: 'mc-wake', value: d.wake });
+    const sleep = h('input', { type: 'time', id: 'mc-sleep', value: d.sleep });
+    const durEl = h('span', { class: 'hand mc-dur', id: 'mc-duration' });
+    const showDur = () => {
+      const m = sleepMinutes(d.sleep, d.wake);
+      durEl.textContent = m == null ? '–' : fmtDuration(m);
     };
-    sleep.onchange = async () => {
-      await updateDay(addDays(day, -1), (d) => (d.sleep = sleep.value));
-      prevSleep = sleep.value;
-      draw();
-    };
-    const dur = sleepMinutes(prevSleep, tag.wake);
-    const qual = h('span', { class: 'sq-pick', id: 'mc-quality', role: 'group', 'aria-label': 'Schlafqualität' },
-      [['schlecht', 'schlecht'], ['mittel', 'mittel'], ['gut', 'gut']].map(([v, l]) =>
-        h('button', { type: 'button', class: 'chip sq ' + v + (tag.sleepQ === v ? ' on' : ''), 'data-v': v, 'aria-pressed': String(tag.sleepQ === v), onclick: async () => {
-          const next = tag.sleepQ === v ? '' : v;
-          await updateDay(day, (d) => (d.sleepQ = next));
-          tag.sleepQ = next;
-          draw();
-        } }, l)));
-    return h('div', { class: 'card sleep-card' + (top ? ' morning' : ' c-sleep'), id: top ? 'morning-card' : 'sleep-card' },
+    showDur();
+    wake.oninput = wake.onchange = () => ((d.wake = wake.value), showDur());
+    sleep.oninput = sleep.onchange = () => ((d.sleep = sleep.value), showDur());
+    const qual = h('span', { class: 'sq-pick', id: 'mc-quality', role: 'group', 'aria-label': 'Schlafqualität' });
+    const drawQ = () => qual.replaceChildren(...[['schlecht', 'schlecht'], ['mittel', 'mittel'], ['gut', 'gut']].map(([v, l]) =>
+      h('button', { type: 'button', class: 'chip sq ' + v + (d.q === v ? ' on' : ''), 'data-v': v, 'aria-pressed': String(d.q === v), onclick: () => {
+        d.q = d.q === v ? '' : v;
+        drawQ();
+      } }, l)));
+    drawQ();
+    const saveBtn = h('button', { type: 'submit', class: 'btn primary small', id: 'mc-save' }, 'Speichern');
+    return h('form', { class: 'card sleep-card' + (top ? ' morning' : ' c-sleep'), id: top ? 'morning-card' : 'sleep-card', onsubmit: async (e) => {
+        e.preventDefault();
+        await updateDay(day, (x) => {
+          x.wake = d.wake;
+          x.sleepQ = d.q;
+        });
+        await updateDay(addDays(day, -1), (x) => (x.sleep = d.sleep));
+        tag.wake = d.wake;
+        tag.sleepQ = d.q;
+        prevSleep = d.sleep;
+        sleepDraft = null;
+        // Fehlt noch etwas, bleibt die Karte bis zum Wegklicken; sonst verschwindet sie.
+        draw();
+        if (!morningTop()) toast('Schlaf gespeichert');
+      } },
       h('div', { class: 'mc-head' }, h('h3', { class: 'hand' }, top ? 'Guten Morgen' : 'Schlaf'),
-        top ? h('button', { type: 'button', class: 'btn small x', id: 'mc-skip', 'aria-label': 'Nach unten', title: 'Später (Karte bleibt rechts erreichbar)', onclick: () => {
+        top ? h('button', { type: 'button', class: 'btn small x', id: 'mc-skip', 'aria-label': 'Ausblenden', title: 'Ausblenden (im Tracker eintragbar)', onclick: () => {
           localStorage.setItem(MORNING_SKIP_KEY, day);
+          sleepDraft = null;
           draw();
         } }, '×') : null),
       h('div', { class: 'mc-grid' },
         h('label', { for: 'mc-sleep' }, '↓ Schlafenszeit gestern'), sleep,
         h('label', { for: 'mc-wake' }, '↑ Aufstehzeit'), wake,
-        h('span', { class: 'mc-l' }, '☾ Schlafdauer'), h('span', { class: 'hand mc-dur', id: 'mc-duration' }, dur == null ? '–' : fmtDuration(dur)),
-        h('span', { class: 'mc-l' }, '☾ Qualität'), qual));
+        h('span', { class: 'mc-l' }, '☾ Schlafdauer'), durEl,
+        h('span', { class: 'mc-l' }, '☾ Qualität'), qual),
+      h('div', { class: 'row end mc-btns' }, saveBtn));
   }
 
   // --- Zeitplan ---

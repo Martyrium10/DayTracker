@@ -724,3 +724,4 @@ button.tl-item.short { align-items: baseline; }
 .todo.dragging { background: color-mix(in srgb, var(--accent) 14%, var(--panel)) !important; opacity: 1 !important; outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); position: relative; z-index: 2; }
 .bform.editing { grid-template-columns: 1fr; }
 .bform.editing .bform-btns { justify-content: flex-end; }
+.mc-btns { margin: 10px 0 0; }
