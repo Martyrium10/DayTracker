@@ -7,7 +7,7 @@
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-function seeded(seed) {
+export function seeded(seed) {
   let a = 2166136261;
   for (const ch of String(seed)) a = Math.imul(a ^ ch.charCodeAt(0), 16777619);
   return () => {

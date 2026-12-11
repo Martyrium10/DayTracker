@@ -283,3 +283,7 @@ table.month td.wcell { text-align: center; vertical-align: middle; padding: 2px 
 .month-rating { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; }
 .month-rating .smiley svg { width: 30px; height: 30px; }
 .month-rating .sum-label { width: 6.5em; }
+/* Beispieldaten */
+.ptools-r { display: inline-flex; gap: 8px; }
+.pbtn.on { background: var(--p-accent); border-color: var(--p-accent); color: var(--p-bg); }
+.demo-banner { margin-top: 12px; padding: 6px 10px; border: 1.5px dashed var(--p-accent); border-radius: 8px; color: var(--p-accent); font-size: 0.85rem; }
