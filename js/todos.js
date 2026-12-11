@@ -120,9 +120,16 @@ export async function loadLists() {
   return out.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 }
 
+// Beispieldaten: alles nur im Speicher der Seite, nie gespeichert oder abgeglichen.
+let demo = null; // { tasks, lists } solange eingeschaltet (bis Ausschalten oder Neuladen)
+const db = {
+  put: (coll, data, id) => (demo ? Promise.resolve(id || 'demo-' + Math.random().toString(36).slice(2)) : store.put(coll, data, id)),
+  remove: (coll, id) => (demo ? Promise.resolve() : store.remove(coll, id)),
+};
+
 const saveTask = (t, touch = true) => {
   if (touch) t.touchedAt = Date.now();
-  return store.put(COLL, dataOf(t), t.id);
+  return db.put(COLL, dataOf(t), t.id);
 };
 
 /** Aktive Aufgabe ist lange unberührt (ohne Wiederholung, nicht in Zukunft fällig). */
@@ -189,7 +196,7 @@ async function refreshBar() {
         class: 'btn small', type: 'button',
         onclick: async () => {
           t.remindSeen = true;
-          await saveTask(t, false);
+          await store.put(COLL, dataOf(t), t.id); // echte Aufgabe, auch während Beispieldaten
         },
       }, 'OK'))),
     due.length > 3 ? h('div', { class: 'muted small' }, `+ ${due.length - 3} weitere`) : null);
@@ -220,7 +227,23 @@ export function todosView(args = []) {
   const root = h('section', { class: 'todos', id: 'todos' });
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
   const toast = h('div', { class: 'toast', id: 'toast', hidden: true, role: 'status' });
-  root.append(h('h2', {}, 'To-dos'), body, toast);
+  const demoBtn = h('button', {
+    class: 'btn small' + (demo ? ' on' : ''), type: 'button', id: 'demo-toggle',
+    title: 'Beispielaufgaben anzeigen (wird nicht gespeichert)',
+    onclick: () => {
+      flush();
+      demo = demo ? null : demoData();
+      openId = null;
+      editLists = false;
+      const target = href('aktiv', 'alle');
+      if (location.hash === target) window.dispatchEvent(new HashChangeEvent('hashchange'));
+      else location.hash = target;
+    },
+  }, demo ? 'Beispieldaten aus' : 'Beispieldaten');
+  root.append(
+    h('div', { class: 'thead' }, h('h2', {}, 'To-dos'), demoBtn),
+    demo ? h('div', { class: 'banner demo', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Aufgaben bleiben unberührt.') : null,
+    body, toast);
 
   const href = (t = tab, l = listSel) => `#todos/${t}/${l}`;
   const listName = (id) => lists.find((l) => l.id === id)?.name || '–';
@@ -245,9 +268,14 @@ export function todosView(args = []) {
   window.addEventListener('pagehide', flush, { once: true });
 
   async function load() {
-    [tasks, lists, review] = await Promise.all([loadTasks(), loadLists(), store.get(META_COLL, 'review')]);
+    if (demo) {
+      await null; // erst zeichnen, wenn die Seite eingehängt ist
+      ({ tasks, lists } = demo);
+      review = null;
+    } else [tasks, lists, review] = await Promise.all([loadTasks(), loadLists(), store.get(META_COLL, 'review')]);
     draw();
   }
+
 
   function showToast(text, undo) {
     clearTimeout(toastTimer);
@@ -348,7 +376,7 @@ export function todosView(args = []) {
         const t = { id: '', ...newTask({ title, list: defaultList(), horizon: tab }) };
         const minOrder = Math.min(0, ...tasks.map((x) => x.order));
         t.order = Math.min(t.order, minOrder - 1);
-        t.id = await store.put(COLL, dataOf(t));
+        t.id = await db.put(COLL, dataOf(t));
         tasks.push(t);
         inp.value = '';
         draw();
@@ -364,7 +392,7 @@ export function todosView(args = []) {
     if (Date.now() - since < REVIEW_DAYS * DAY) return null;
     const done = h('button', { class: 'btn small', type: 'button', id: 'review-done', onclick: async () => {
       review = { at: Date.now() };
-      await store.put(META_COLL, review, 'review');
+      await db.put(META_COLL, review, 'review');
       draw();
     } }, 'Durchgesehen');
     return h('div', { class: 'banner', id: 'review-banner' },
@@ -374,7 +402,7 @@ export function todosView(args = []) {
 
   function listEditor() {
     const box = h('div', { class: 'card listedit', id: 'list-editor' });
-    const save = (l) => store.put(LIST_COLL, { name: l.name, order: l.order }, l.id);
+    const save = (l) => db.put(LIST_COLL, { name: l.name, order: l.order }, l.id);
     lists.forEach((l, i) => {
       const name = h('input', { type: 'text', value: l.name, 'aria-label': 'Name der Liste' });
       name.onchange = async () => {
@@ -401,8 +429,8 @@ export function todosView(args = []) {
           del.textContent = n ? `Wirklich? ${n} Aufgabe${n > 1 ? 'n' : ''} weg` : 'Wirklich?';
           return;
         }
-        await store.remove(LIST_COLL, l.id);
-        for (const t of tasks.filter((x) => x.list === l.id)) await store.remove(COLL, t.id);
+        await db.remove(LIST_COLL, l.id);
+        for (const t of tasks.filter((x) => x.list === l.id)) await db.remove(COLL, t.id);
         tasks = tasks.filter((x) => x.list !== l.id);
         lists = lists.filter((x) => x.id !== l.id);
         if (listSel === l.id) location.hash = href(tab, 'alle');
@@ -421,7 +449,7 @@ export function todosView(args = []) {
         const name = add.value.trim();
         if (!name) return;
         const l = { name, order: Math.max(-1, ...lists.map((x) => x.order)) + 1 };
-        l.id = await store.put(LIST_COLL, l);
+        l.id = await db.put(LIST_COLL, l);
         lists.push(l);
         draw();
       },
@@ -617,12 +645,12 @@ export function todosView(args = []) {
       clearTimeout(timers.get(t.id));
       timers.delete(t.id);
       const before = clone(t);
-      await store.remove(COLL, t.id);
+      await db.remove(COLL, t.id);
       tasks = tasks.filter((x) => x.id !== t.id);
       openId = null;
       draw();
       showToast('Gelöscht', async () => {
-        await store.put(COLL, dataOf(before), before.id);
+        await db.put(COLL, dataOf(before), before.id);
         tasks.push(before);
         draw();
       });
@@ -641,8 +669,40 @@ export function todosView(args = []) {
   // Neu laden, wenn der Abgleich Daten gebracht hat (nicht während getippt wird).
   const unsub = sync.onSyncState((st) => {
     if (!root.isConnected) return unsub();
-    if (st.status === 'ok' && !root.contains(document.activeElement) && !timers.size) load();
+    if (st.status === 'ok' && !demo && !root.contains(document.activeElement) && !timers.size) load();
   });
   load();
   return root;
+}
+
+// ---------- Beispieldaten ----------
+function demoData() {
+  const t0 = today();
+  const now = Date.now();
+  const d = (n) => addDays(t0, n);
+  let k = 0;
+  const T = (title, list, over = {}) => ({ ...newTask({ title, list, order: k * 1000 }), id: 'demo-' + k++, ...over });
+  const steps = (...xs) => xs.map(([text, done]) => ({ text, done: !!done }));
+  const lists = TODO_LISTS.map((l, i) => ({ id: l.id, name: l.name, order: i }));
+  const tasks = [
+    T('Steuererklärung abgeben', 'privat', { prio: 'hoch', due: d(-2), steps: steps(['Belege sammeln', 1], ['Elster ausfüllen'], ['Abschicken']), note: 'Frist verlängert bis Ende des Monats.' }),
+    T('Geburtstagsgeschenk kaufen', 'privat', { prio: 'hoch', due: d(1), remind: d(1) + 'T09:00' }),
+    T('Zahnarzttermin vereinbaren', 'privat', { due: t0, dueTime: '10:00' }),
+    T('Joggen', 'privat', { due: t0, repeat: { type: 'wochentage', days: [0, 2, 4] }, doneLog: [d(-5), d(-3), d(-1)] }),
+    T('Bewerbung überarbeiten', 'privat', { prio: 'niedrig', due: d(5) }),
+    T('Altes Fotoalbum digitalisieren', 'privat', { createdAt: now - 50 * DAY, touchedAt: now - 40 * DAY }),
+    T('Pflanzen gießen', 'haushalt', { due: t0, repeat: { type: 'taeglich' }, doneLog: [d(-2), d(-1)] }),
+    T('Bad putzen', 'haushalt', { due: d(2), repeat: { type: 'nach', n: 7 }, steps: steps(['Spiegel'], ['Waschbecken'], ['Boden']) }),
+    T('Glühbirne im Flur tauschen', 'haushalt', { due: d(-1) }),
+    T('Miete überweisen', 'haushalt', { prio: 'hoch', due: d(4), repeat: { type: 'monatlich' } }),
+    T('Wocheneinkauf', 'einkauf', { due: d(1), steps: steps(['Milch', 1], ['Brot'], ['Äpfel'], ['Kaffee']) }),
+    T('Winterjacke kaufen', 'einkauf', { prio: 'niedrig', due: d(10) }),
+    T('Japanisch lernen', 'privat', { horizon: 'irgendwann', createdAt: now - 45 * DAY }),
+    T('Keller ausmisten', 'haushalt', { horizon: 'irgendwann' }),
+    T('Neues Fahrrad', 'einkauf', { horizon: 'irgendwann', note: 'Gravelbike, max. 1.000 €' }),
+    T('Reifen wechseln', 'privat', { done: true, doneAt: now - DAY }),
+    T('Rechnung bezahlen', 'haushalt', { done: true, doneAt: now - 2 * 3600e3 }),
+    T('Bücher zurückgeben', 'privat', { done: true, doneAt: now - 3 * DAY }),
+  ];
+  return { tasks, lists };
 }

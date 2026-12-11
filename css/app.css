@@ -470,3 +470,7 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
   .toast { bottom: 84px; }
   .tseg a { padding: 6px 10px; }
 }
+.thead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.thead h2 { margin: 0; }
+button.btn.on { border-color: var(--accent); color: var(--accent); }
+.banner.demo { border-style: dashed; color: var(--accent); font-size: 0.85rem; }
