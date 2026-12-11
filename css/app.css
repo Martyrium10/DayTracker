@@ -329,8 +329,8 @@ table.month .qualcell { text-align: center; }
 .smiley.mini { display: inline-block; padding: 0; cursor: inherit; opacity: 1; }
 .smiley.mini svg { width: 14px; height: 14px; vertical-align: middle; }
 /* Verlauf: Schalter und Schlafband */
-.paper { --sq-gut: #5b7cfa; --sq-mittel: #2bb5b0; --sq-schlecht: #d9a23b; } /* „Nacht und Sand“: Tiefblau, Türkis, Ocker */
-.paper.paper-light { --sq-gut: #1f3fae; --sq-mittel: #13968f; --sq-schlecht: #c0841a; }
+.paper { --sq-gut: #5b7cfa; --sq-mittel: #62dcea; --sq-schlecht: #d9a23b; } /* „Nacht und Sand“: Tiefblau, Türkis, Ocker */
+.paper.paper-light { --sq-gut: #1f3fae; --sq-mittel: #25b3cc; --sq-schlecht: #c0841a; }
 .curve .axis { stroke: var(--p-muted); stroke-width: 1; }
 .curve .sq-band { opacity: 0.85; }
 .curve .sq-band.gut { fill: var(--sq-gut); }
