@@ -534,7 +534,7 @@ function habitQuota(ym, byDay) {
   });
   return h('tfoot', {},
     h('tr', {},
-      h('td', { class: 'qlabel', colspan: '2' }, days.length ? `% der ${days.length} eingetragenen Tage` : ''),
+      h('td', { class: 'qlabel', colspan: '2', title: days.length ? `Anteil an ${days.length} eingetragenen Tagen` : '' }),
       cells,
       h('td', { colspan: '9' })));
 }
