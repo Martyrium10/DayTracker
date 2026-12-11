@@ -186,8 +186,8 @@ svg.hatch path { fill: none; stroke: currentColor; stroke-linecap: round; stroke
 .paper textarea { width: 100%; min-height: 120px; line-height: 1.5; }
 .paper input.num { width: 5.5em; }
 .paper input:focus, .paper textarea:focus { outline: 2px solid var(--p-accent); outline-offset: 0; }
-.mood-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.mood-row .range-wrap { flex: 1; min-width: 160px; position: relative; display: flex; align-items: center; }
+.mood-row { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.mood-row .range-wrap { flex: 1 1 auto; min-width: 70px; position: relative; display: flex; align-items: center; }
 .mood-row input[type='range'] { width: 100%; margin: 0; accent-color: var(--p-accent); position: relative; z-index: 1; }
 .mood-row input[type='range'].unset { opacity: 0.3; filter: grayscale(1); }
 .scale-mood h3, .scale-mood .num { color: var(--p-mood); }
@@ -298,7 +298,7 @@ table.month .qcell { text-align: center; }
 .qfill { display: block; position: relative; width: 100%; color: var(--p-pen); }
 .qnum { display: block; font-size: 0.7rem; margin-top: 2px; font-variant-numeric: tabular-nums; }
 /* Dezente Markierungen bei 25 / 50 / 75 % (Zusammenfassung und Regler) */
-.paper { --tick: color-mix(in srgb, var(--p-ink) 30%, transparent); }
+.paper { --tick: color-mix(in srgb, var(--p-ink) 50%, transparent); }
 .mood-meter:not(.small)::before {
   content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background-image:
@@ -310,7 +310,7 @@ table.month .qcell { text-align: center; }
 }
 /* Regler: Striche über die Höhe des Reglers, innerhalb der Schiene (Daumenbreite abgezogen) */
 .mood-row .range-wrap::before {
-  content: ''; position: absolute; left: 8px; right: 8px; top: 2px; bottom: 2px; pointer-events: none;
+  content: ''; position: absolute; left: 8px; right: 8px; top: -3px; bottom: -3px; pointer-events: none;
   background-image:
     linear-gradient(to right, transparent calc(25% - 0.5px), var(--tick) calc(25% - 0.5px) calc(25% + 0.5px), transparent calc(25% + 0.5px),
       transparent calc(50% - 0.5px), var(--tick) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px),
@@ -318,3 +318,6 @@ table.month .qcell { text-align: center; }
   -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 4px);
   mask-image: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 4px);
 }
+.mood-row .num { flex: none; width: 4.5em !important; }
+.mood-row .pbtn.small { flex: none; }
+@media (max-width: 400px) { .mood-row { gap: 6px; } .mood-row .num { width: 3.6em !important; } }
