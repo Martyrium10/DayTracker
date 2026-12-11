@@ -419,7 +419,8 @@ function monthPage(ym) {
     h('div', { class: 'pnav' },
       h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, -1)}`, 'aria-label': 'Vorheriger Monat', id: 'prev-month' }, '‹'),
       h('h2', { class: 'hand ptitle month-title' }, h('span', { class: 'accent' }, monthName.toUpperCase()), ' ', h('span', {}, String(y).slice(2))),
-      h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, 1)}`, 'aria-label': 'Nächster Monat', id: 'next-month' }, '›'))
+      h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, 1)}`, 'aria-label': 'Nächster Monat', id: 'next-month' }, '›'),
+      ym === today().slice(0, 7) ? null : h('a', { class: 'pbtn', href: '#tracker/monat/' + today().slice(0, 7), id: 'this-month' }, 'Dieser Monat'))
   );
   const body = h('div', { class: 'pbody' }, h('p', { class: 'pmuted' }, 'Lade …'));
   paper.append(body, h('p', { class: 'pmuted small rotate-hint' }, 'Tipp: Handy quer halten oder die Tabelle seitlich wischen.'));
