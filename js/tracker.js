@@ -129,7 +129,7 @@ function onSynced(el, fn) {
 // ---------- Einstieg ----------
 export function trackerView(args = []) {
   const [mode, param] = args;
-  if (mode === 'monat') {
+  if (mode !== 'tag') { // Reiter öffnet mit dem aktuellen Monat
     const ym = validMonth(param) ? param : today().slice(0, 7);
     return monthPage(ym);
   }

@@ -88,7 +88,7 @@ function todayPage(day) {
     if (!root.isConnected) return;
     const left = h('div', { class: 'col' }, scheduleCard());
     const top = morningTop();
-    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), momentCard(), top ? null : sleepCard(false));
+    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), momentCard());
     body.replaceChildren(...[
       top ? sleepCard(true) : null,
       plan.closedAt ? h('div', { class: 'banner closed', id: 'closed-banner' },
@@ -97,8 +97,8 @@ function todayPage(day) {
       h('div', { class: 'today-grid' }, left, right)].filter(Boolean));
   }
 
-  // --- Schlaf: Aufstehzeit heute, Schlafenszeit gestern, Dauer, Qualität ---
-  // Morgens (solange etwas fehlt) als „Guten Morgen“ oben, sonst als kleine Karte rechts. Immer erreichbar.
+  // --- Morgenkarte: Aufstehzeit heute, Schlafenszeit gestern, Dauer, Qualität ---
+  // Nur solange Aufstehzeit oder Schlafenszeit fehlt (und nicht weggeklickt); sonst im Tracker eintragen.
   const morningTop = () => isToday && (!tag.wake || !prevSleep) && (isDemo() || localStorage.getItem(MORNING_SKIP_KEY) !== day);
   function sleepCard(top) {
     const wake = h('input', { type: 'time', id: 'mc-wake', value: tag.wake });
@@ -286,8 +286,20 @@ function eveningView(step) {
     ...[demoBanner(), steps].filter(Boolean));
 
   if (step === 1) {
+    // Momentstimmungen des Tages zur Orientierung (nur lesen, nur wenn es welche gab)
+    const moments = h('div', { hidden: true });
+    getDay(day).then((d) => {
+      if (!d.moments.length) return;
+      moments.hidden = false;
+      moments.className = 'card c-moment moments-ro';
+      moments.id = 'day-moments';
+      moments.append(h('h3', { class: 'hand' }, 'Momentstimmungen heute'),
+        h('ul', { class: 'mlist' }, [...d.moments].sort((x, y) => (x.t || '').localeCompare(y.t || '')).map((m) =>
+          h('li', {}, h('span', { class: 'muted' }, m.t), h('span', { class: 'hand mv' }, fmt1(m.v)), h('span', { class: 'mw' }, m.why || '')))));
+    });
     root.append(
       dayPage(day, { embed: true, demo: demoTags() }),
+      moments,
       h('div', { class: 'row end' },
         h('a', { class: 'btn', href: '#heute' }, 'Abbrechen'),
         h('a', { class: 'btn primary-link', href: '#heute/abend/2', id: 'to-step-2' }, 'Weiter: Morgen planen →')));

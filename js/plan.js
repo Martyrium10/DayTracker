@@ -221,27 +221,121 @@ export function goalsEditor(plan, save, idPrefix = 'goal') {
 }
 
 // ---------- Zeitblöcke ----------
-const DURATIONS = [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 h'], [90, '1,5 h'], [120, '2 h'], [180, '3 h']];
-const MODE_KEY = 'dt_blockMode'; // „dauer“ oder „ende“: zuletzt gewählte Eingabe für das Blockende
+const DURATIONS = [15, 30, 45, 60, 90, 120, 180];
 const hm = (m) => (m >= 1440 ? '00:00' : `${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
-const plusMin = (t, n) => hm(Math.min(1440, minOf(t) + n));
+const plusMin = (t, n) => hm(Math.min(1440, Math.max(0, minOf(t) + n)));
+const fmtDur = (m) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`);
+const durOf = (b) => (b.from && b.to ? endMin(b.to) - minOf(b.from) : 0);
 
-/** Auswahl „Gewohnheit“: setzt Titel und merkt sich die Gewohnheit (Feld habit). */
-function habitSelect(value, onPick, id) {
-  const sel = h('select', { class: 'bhabit', id, 'aria-label': 'Gewohnheit als Block' },
-    h('option', { value: '' }, 'Gewohnheit …'),
-    HABITS.map((hb) => h('option', { value: hb.id, selected: hb.id === value }, hb.label)));
-  sel.onchange = () => onPick(HABITS.find((hb) => hb.id === sel.value) || null);
-  return sel;
+/**
+ * Start – Ende · Dauer in einer Zeile. Ende und Dauer rechnen sich gegenseitig aus;
+ * wird der Start verschoben, bleibt der zuletzt geänderte der beiden Werte fest.
+ * b: { from, to, last: 'ende' | 'dauer' } wird direkt geändert; onChange nach jeder Änderung.
+ */
+function timeRow(b, onChange, idp = '') {
+  const from = h('input', { type: 'time', value: b.from || '', 'aria-label': 'Start', id: idp && idp + '-from' });
+  const to = h('input', { type: 'time', value: b.to || '', 'aria-label': 'Ende', id: idp && idp + '-to' });
+  const dur = h('select', { 'aria-label': 'Dauer', class: 'bdur', id: idp && idp + '-dur' });
+  const fillDur = () => {
+    const d = durOf(b);
+    const opts = [...new Set([...DURATIONS, ...(d > 0 ? [d] : [])])].sort((x, y) => x - y);
+    dur.replaceChildren(h('option', { value: '', selected: d <= 0 }, 'Dauer'), ...opts.map((m) => h('option', { value: m, selected: m === d }, fmtDur(m))));
+  };
+  fillDur();
+  from.onchange = () => {
+    const d = durOf(b) || b.pendingDur || 60;
+    const end = b.to;
+    b.from = from.value;
+    if (!b.from) return onChange();
+    if (b.last === 'ende' && end && endMin(end) > minOf(b.from)) b.to = end; // Ende bleibt, Dauer passt sich an
+    else b.to = plusMin(b.from, d); // Dauer bleibt, Ende wandert mit
+    to.value = b.to;
+    fillDur();
+    onChange();
+  };
+  to.onchange = () => {
+    b.to = to.value;
+    b.last = 'ende';
+    fillDur();
+    onChange();
+  };
+  dur.onchange = () => {
+    if (!dur.value) return;
+    b.last = 'dauer';
+    if (!b.from) b.pendingDur = Number(dur.value);
+    else {
+      b.to = plusMin(b.from, Number(dur.value));
+      to.value = b.to;
+    }
+    fillDur();
+    onChange();
+  };
+  return h('div', { class: 'btime' }, from, h('span', { class: 'muted' }, '–'), to, h('span', { class: 'muted' }, '·'), dur);
 }
 
 /**
- * Liste der eigenen Blöcke mit Bearbeiten/Löschen und Formular zum Hinzufügen.
- * Titel frei oder per Auswahl eine Gewohnheit; Ende als Uhrzeit oder als Dauer.
+ * Inhalt als ein Feld: freier Text, rechts ▾ mit den Gewohnheiten.
+ * onPick({ title, habit }) bei jeder Änderung (habit = ID, wenn eine Gewohnheit gewählt ist).
  */
+function contentCombo({ title = '', habit = '' } = {}, onPick, { id, placeholder = 'Inhalt' } = {}) {
+  const inp = h('input', { type: 'text', value: title, maxlength: '80', placeholder, id, 'aria-label': 'Inhalt', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false' });
+  const list = h('ul', { class: 'combo-list', role: 'listbox', hidden: true });
+  const wrap = h('div', { class: 'combo' + (habit ? ' is-habit' : '') });
+  let cur = habit;
+  const close = () => {
+    list.hidden = true;
+    inp.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', outside, true);
+  };
+  const outside = (e) => !wrap.contains(e.target) && close();
+  const pick = (hb) => {
+    cur = hb.id;
+    inp.value = hb.label;
+    wrap.classList.add('is-habit');
+    close();
+    onPick({ title: hb.label, habit: hb.id });
+  };
+  const open = () => {
+    list.replaceChildren(...HABITS.map((hb) => h('li', { role: 'option', 'data-habit': hb.id, class: hb.id === cur ? 'on' : '', tabindex: '-1',
+      onclick: () => pick(hb), onkeydown: (e) => {
+        if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), pick(hb));
+        if (e.key === 'ArrowDown') (e.preventDefault(), e.target.nextElementSibling?.focus());
+        if (e.key === 'ArrowUp') (e.preventDefault(), (e.target.previousElementSibling || inp).focus());
+        if (e.key === 'Escape') (close(), inp.focus());
+      } }, hb.label)));
+    list.hidden = false;
+    inp.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', outside, true);
+  };
+  inp.oninput = () => {
+    if (cur && inp.value !== HABITS.find((x) => x.id === cur)?.label) {
+      cur = '';
+      wrap.classList.remove('is-habit');
+    }
+  };
+  inp.onchange = () => onPick({ title: inp.value.trim(), habit: cur });
+  inp.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      open();
+      list.firstElementChild?.focus();
+    }
+    if (e.key === 'Escape') close();
+  };
+  const arrow = h('button', { type: 'button', class: 'combo-btn', 'aria-label': 'Gewohnheit wählen', tabindex: '-1', id: id && id + '-arrow',
+    onclick: () => (list.hidden ? open() : close()) }, '▾');
+  wrap.append(inp, arrow, list);
+  wrap.input = inp;
+  return wrap;
+}
+
+/** Liste der eigenen Blöcke mit Bearbeiten/Löschen und Formular zum Hinzufügen. */
 export function blocksEditor(plan, save, { openId = null, onChange } = {}) {
   const wrap = h('div', { class: 'blocks', id: 'blocks' });
-  let mode = localStorage.getItem(MODE_KEY) === 'ende' ? 'ende' : 'dauer';
+  const strip = (b) => {
+    const { last, pendingDur, ...rest } = b; // nur Hilfswerte der Eingabe
+    return rest;
+  };
   const changed = () => {
     plan.blocks.sort((a, b) => (a.from || '').localeCompare(b.from || ''));
     save();
@@ -249,84 +343,47 @@ export function blocksEditor(plan, save, { openId = null, onChange } = {}) {
   };
   const draw = () => {
     const rows = plan.blocks.map((b) => {
-      const title = h('input', { type: 'text', value: b.title, 'aria-label': 'Block', maxlength: '80' });
-      const from = h('input', { type: 'time', value: b.from, 'aria-label': 'von' });
-      const to = h('input', { type: 'time', value: b.to, 'aria-label': 'bis' });
-      title.onchange = () => {
-        b.title = title.value.trim();
-        if (b.habit && b.title !== HABITS.find((x) => x.id === b.habit)?.label) delete b.habit;
+      const edit = { ...b, last: 'dauer' };
+      const apply = () => {
+        Object.assign(b, strip(edit));
+        if (!edit.habit) delete b.habit;
         changed();
       };
-      from.onchange = () => {
-        // Dauer bleibt gleich, wenn der Start verschoben wird
-        const dur = b.from && b.to ? endMin(b.to) - minOf(b.from) : 60;
-        b.from = from.value;
-        if (b.from && dur > 0) b.to = plusMin(b.from, dur);
-        draw();
-        changed();
-      };
-      to.onchange = () => ((b.to = to.value), changed());
-      const hsel = habitSelect(b.habit || '', (hb) => {
-        if (hb) [b.habit, b.title] = [hb.id, hb.label];
-        else delete b.habit;
-        draw();
-        changed();
-      });
-      const dur = b.from && b.to ? endMin(b.to) - minOf(b.from) : 0;
-      return h('div', { class: 'brow' + (b.id === openId ? ' focus' : '') + (b.habit ? ' habit-blk' : ''), 'data-block': b.id },
-        h('div', { class: 'brow-line' }, from, h('span', { class: 'muted' }, '–'), to,
-          dur > 0 ? h('span', { class: 'bdur muted small' }, fmtDur(dur)) : null,
-          h('button', { type: 'button', class: 'btn small x', 'aria-label': 'Block löschen', onclick: () => {
-            plan.blocks = plan.blocks.filter((x) => x !== b);
-            draw();
-            changed();
-          } }, '×')),
-        h('div', { class: 'brow-line' }, hsel, title));
+      return h('div', { class: 'brow' + (b.id === openId ? ' focus' : ''), 'data-block': b.id },
+        timeRow(edit, apply),
+        contentCombo(b, ({ title, habit }) => {
+          edit.title = title;
+          edit.habit = habit || undefined;
+          apply();
+        }, { placeholder: 'Inhalt' }),
+        h('button', { type: 'button', class: 'btn small x', 'aria-label': 'Block löschen', onclick: () => {
+          plan.blocks = plan.blocks.filter((x) => x !== b);
+          draw();
+          changed();
+        } }, '×'));
     });
 
     // Neuer Block
-    let habit = null;
-    const title = h('input', { type: 'text', id: 'block-title', placeholder: 'Neuer Block, z. B. Termin vorbereiten', maxlength: '80' });
-    const hsel = habitSelect('', (hb) => {
-      habit = hb;
-      if (hb) title.value = hb.label;
-    }, 'block-habit');
-    title.oninput = () => {
-      if (habit && title.value !== habit.label) {
-        habit = null;
-        hsel.value = '';
-      }
-    };
-    const from = h('input', { type: 'time', id: 'block-from', 'aria-label': 'von' });
-    const to = h('input', { type: 'time', id: 'block-to', 'aria-label': 'bis' });
-    const dur = h('select', { id: 'block-dur', 'aria-label': 'Dauer' }, DURATIONS.map(([m, l]) => h('option', { value: m, selected: m === 60 }, l)));
-    const modeSeg = h('div', { class: 'tseg small bmode', id: 'block-mode' },
-      [['dauer', 'Dauer'], ['ende', 'bis']].map(([v, l]) => h('button', { type: 'button', class: v === mode ? 'on' : '', 'data-mode': v, onclick: () => {
-        mode = v;
-        localStorage.setItem(MODE_KEY, v);
-        draw();
-        document.getElementById(v === 'dauer' ? 'block-dur' : 'block-to')?.focus();
-      } }, l)));
+    const nb = { from: '', to: '', last: 'dauer', title: '', habit: '' };
     const err = h('span', { class: 'msg error small' });
+    const combo = contentCombo({}, ({ title, habit }) => Object.assign(nb, { title, habit }), { id: 'block-title', placeholder: 'Neuer Block: Text oder ▾ Gewohnheit' });
+    const time = timeRow(nb, () => {}, 'block');
     rows.push(h('form', { class: 'brow add', onsubmit: (e) => {
       e.preventDefault();
-      if (!from.value || !title.value.trim()) return (err.textContent = 'Startzeit und Titel oder Gewohnheit angeben.');
-      const end = mode === 'dauer' ? plusMin(from.value, Number(dur.value)) : to.value || plusMin(from.value, 60);
-      const b = { id: uid(), title: title.value.trim(), from: from.value, to: end };
-      if (habit) b.habit = habit.id;
+      nb.title = combo.input.value.trim() || nb.title;
+      if (nb.habit && nb.title !== HABITS.find((x) => x.id === nb.habit)?.label) nb.habit = '';
+      if (!nb.from || !nb.title) return (err.textContent = 'Startzeit und Inhalt angeben.');
+      const b = { id: uid(), title: nb.title, from: nb.from, to: nb.to || plusMin(nb.from, 60) };
+      if (nb.habit) b.habit = nb.habit;
       plan.blocks.push(b);
       draw();
       changed();
-    } },
-    h('div', { class: 'brow-line' }, from, modeSeg, mode === 'dauer' ? dur : to),
-    h('div', { class: 'brow-line' }, hsel, title, h('button', { type: 'submit', class: 'btn small', id: 'block-add' }, '＋')),
-    err));
+    } }, time, combo, h('button', { type: 'submit', class: 'btn small', id: 'block-add', 'aria-label': 'Block hinzufügen' }, '＋'), err));
     wrap.replaceChildren(...rows);
   };
   draw();
   return wrap;
 }
-const fmtDur = (m) => (m < 60 ? `${m} min` : `${(m / 60).toLocaleString('de-DE', { maximumFractionDigits: 2 })} h`);
 
 // ---------- To-do-Auswahl ----------
 /**
@@ -394,8 +451,8 @@ function makeDemo() {
   zahn.done = true;
   zahn.doneAt = Date.now() - 3600e3;
   const tag = {
-    [addDays(t0, -1)]: { sleep: '23:20', habits: { aufstehen: 'voll', sport: 'voll' }, mood: 3.4, energy: 3 },
-    [t0]: { habits: { aufstehen: 'voll', rausgehen: 'halb', kochen: 'voll', lesen: 'voll' }, wake: '06:55', mood: 3.8, energy: 3.2, text: 'Produktiver Tag', moments: [] },
+    [addDays(t0, -1)]: { habits: { aufstehen: 'voll', sport: 'voll' }, mood: 3.4, energy: 3 },
+    [t0]: { habits: { aufstehen: 'voll', rausgehen: 'halb', kochen: 'voll', lesen: 'voll' }, mood: 3.8, energy: 3.2, text: 'Produktiver Tag', moments: [{ id: 'm1', t: '09:40', v: 4.2, why: 'Bewerbung läuft gut' }, { id: 'm2', t: '13:15', v: 2.8, why: 'Müde nach dem Essen' }] },
   };
   const planData = {
     [t0]: {

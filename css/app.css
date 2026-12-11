@@ -656,22 +656,33 @@ a.btn.small { padding: 4px 10px; }
   #heute .today-grid .col { display: contents; }
   #heute .c-goals { order: 1; } #heute .c-todos { order: 2; } #heute .c-sched { order: 3; } #heute .c-habits { order: 4; }
 }
-/* Blöcke: Gewohnheit wählen, Ende als Dauer oder Uhrzeit */
-.brow select, .brow-line select {
-  font: inherit; font-size: 0.9rem; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px;
+/* Blöcke: Start – Ende · Dauer, Inhalt als Feld mit ▾ für Gewohnheiten */
+.brow { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; }
+.brow .btime { grid-column: 1 / -1; }
+.brow.focus .combo { border-color: var(--accent); }
+.brow.add { border: 1px dashed var(--line); border-radius: 8px; padding: 8px; }
+.brow[data-block] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.brow .msg { grid-column: 1 / -1; margin: 0; min-height: 0; }
+.btime { display: flex; align-items: center; gap: 4px; }
+.btime input[type='time'] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; }
+.btime select { font: inherit; font-size: 0.9rem; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 4px; }
+.combo { position: relative; display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-width: 0; }
+.combo:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+.combo input[type='text'] { border: 0 !important; background: transparent; padding: 6px 4px 6px 10px; flex: 1; min-width: 0; outline: none; }
+.combo-btn { border: 0; border-left: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; padding: 0 10px; font-size: 0.95rem; border-radius: 0 8px 8px 0; }
+.combo-btn:hover { color: var(--accent); }
+.combo.is-habit input { color: var(--pen); }
+.combo.is-habit .combo-btn { color: var(--pen); }
+.combo-list {
+  position: absolute; z-index: 4; top: calc(100% + 4px); left: 0; right: 0; max-height: 260px; overflow: auto;
+  list-style: none; margin: 0; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-.brow .bhabit { max-width: 140px; }
-.brow.habit-blk .bhabit { border-color: var(--pen); color: var(--pen); }
-.bdur { min-width: 3.6em; }
-.brow.add { flex-direction: column; align-items: stretch; gap: 6px; border: 1px dashed var(--line); border-radius: 8px; padding: 8px; }
-.brow-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.brow-line input[type='text'] { flex: 1; min-width: 140px; padding: 6px 10px; border-style: dashed; }
-.brow-line input[type='time'] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; }
-.bmode { padding: 2px; }
+.combo-list[hidden] { display: none; }
+.combo-list li { padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.combo-list li:hover, .combo-list li:focus { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
+.combo-list li.on { color: var(--pen); font-weight: 600; }
+.brow.add .combo { border-style: dashed; }
 .tl-item.blk.habit { border-style: solid; }
-.brow[data-block] { flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
-.brow[data-block] .brow-line input[type='text'] { border-style: solid; }
-.brow[data-block] .btn.x { margin-left: auto; }
 button.tl-item { justify-content: flex-start; align-items: stretch; margin: 0; }
 button.tl-item.short { align-items: baseline; }
 .tl-item .tl-n { min-width: 0; }
@@ -696,3 +707,6 @@ button.tl-item.short { align-items: baseline; }
 @media (max-width: 820px) { #heute .today-grid { align-items: stretch; } }
 .tl-item.short .tl-n { order: -1; font-weight: 600; }
 .tl-item.short .tl-t { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.moments-ro { margin-top: 0; }
+.moments-ro h3.hand { font-size: 1.3rem; }
+.moments-ro .mlist { border-top: 0; padding-top: 0; margin-top: 0; }
