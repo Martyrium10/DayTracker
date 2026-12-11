@@ -186,8 +186,9 @@ svg.hatch path { fill: none; stroke: currentColor; stroke-linecap: round; stroke
 .paper textarea { width: 100%; min-height: 120px; line-height: 1.5; }
 .paper input.num { width: 5.5em; }
 .paper input:focus, .paper textarea:focus { outline: 2px solid var(--p-accent); outline-offset: 0; }
-.mood-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.mood-row input[type='range'] { flex: 1; min-width: 160px; accent-color: var(--p-accent); }
+.mood-row { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.mood-row .range-wrap { flex: 1 1 auto; min-width: 70px; position: relative; display: flex; align-items: center; }
+.mood-row input[type='range'] { width: 100%; margin: 0; accent-color: var(--p-accent); position: relative; z-index: 1; }
 .mood-row input[type='range'].unset { opacity: 0.3; filter: grayscale(1); }
 .scale-mood h3, .scale-mood .num { color: var(--p-mood); }
 .scale-mood input[type='range'] { accent-color: var(--p-mood); }
@@ -287,3 +288,77 @@ table.month td.wcell { text-align: center; vertical-align: middle; padding: 2px 
 .ptools-r { display: inline-flex; gap: 8px; }
 .pbtn.on { background: var(--p-accent); border-color: var(--p-accent); color: var(--p-bg); }
 .demo-banner { margin-top: 12px; padding: 6px 10px; border: 1.5px dashed var(--p-accent); border-radius: 8px; color: var(--p-accent); font-size: 0.85rem; }
+.ptime .dur { display: inline-block; font-size: 1.6rem; padding-top: 2px; }
+table.month .dcell { color: var(--p-muted); }
+/* Gewohnheiten-Quote unter dem Monat */
+table.month tfoot td { border-bottom: 0; padding-top: 8px; vertical-align: top; }
+table.month .qlabel { text-align: right; color: var(--p-muted); font-size: 0.75rem; white-space: normal; padding-right: 10px; }
+table.month .qcell { text-align: center; }
+.qbar { display: flex; flex-direction: column; justify-content: flex-end; width: 10px; height: 44px; margin: 0 auto; border: 1.5px solid var(--p-ink); border-radius: 2px; }
+.qfill { display: block; position: relative; width: 100%; color: var(--p-pen); }
+.qnum { display: block; font-size: 0.7rem; margin-top: 2px; font-variant-numeric: tabular-nums; }
+/* Dezente Markierungen bei 25 / 50 / 75 % (Zusammenfassung und Regler) */
+.paper { --tick: color-mix(in srgb, var(--p-ink) 50%, transparent); }
+.mood-meter:not(.small)::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent calc(25% - 0.5px), var(--tick) calc(25% - 0.5px) calc(25% + 0.5px), transparent calc(25% + 0.5px),
+      transparent calc(50% - 0.5px), var(--tick) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px),
+      transparent calc(75% - 0.5px), var(--tick) calc(75% - 0.5px) calc(75% + 0.5px), transparent calc(75% + 0.5px));
+  -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 4px);
+  mask-image: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 4px);
+}
+/* Regler: Striche über die Höhe des Reglers, innerhalb der Schiene (Daumenbreite abgezogen) */
+.mood-row .range-wrap::before {
+  content: ''; position: absolute; left: 8px; right: 8px; top: -3px; bottom: -3px; pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent calc(25% - 0.5px), var(--tick) calc(25% - 0.5px) calc(25% + 0.5px), transparent calc(25% + 0.5px),
+      transparent calc(50% - 0.5px), var(--tick) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px),
+      transparent calc(75% - 0.5px), var(--tick) calc(75% - 0.5px) calc(75% + 0.5px), transparent calc(75% + 0.5px));
+  -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 4px);
+  mask-image: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 4px);
+}
+.mood-row .num { flex: none; width: 4.5em !important; }
+.mood-row .pbtn.small { flex: none; }
+@media (max-width: 400px) { .mood-row { gap: 6px; } .mood-row .num { width: 3.6em !important; } }
+/* Schlafqualität */
+.sleepq { display: flex; align-items: center; height: 38px; padding: 0; }
+.ptime .dur { display: flex; align-items: center; height: 38px; padding: 0; }
+.sleepq .smiley svg { width: 26px; height: 26px; }
+table.month .qualcell { text-align: center; }
+.smiley.mini { display: inline-block; padding: 0; cursor: inherit; opacity: 1; }
+.smiley.mini svg { width: 14px; height: 14px; vertical-align: middle; }
+/* Verlauf: Schalter und Schlafband */
+.paper { --sq-gut: #5b7cfa; --sq-mittel: #62dcea; --sq-schlecht: #d9a23b; } /* „Nacht und Sand“: Tiefblau, Türkis, Ocker */
+.paper.paper-light { --sq-gut: #1f3fae; --sq-mittel: #25b3cc; --sq-schlecht: #c0841a; }
+.curve .axis { stroke: var(--p-muted); stroke-width: 1; }
+.curve .sq-band { opacity: 0.85; }
+.curve .sq-band.gut { fill: var(--sq-gut); }
+.curve .sq-band.mittel { fill: var(--sq-mittel); }
+.curve .sq-band.schlecht { fill: var(--sq-schlecht); }
+.curve.hide-mood .g-mood, .curve.hide-energy .g-energy, .curve.hide-sleep .g-sleep { display: none; }
+.curve-toggles { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.ctoggle {
+  font: inherit; font-size: 0.8rem; color: var(--p-muted); background: transparent; cursor: pointer;
+  border: 1px solid var(--p-grid); border-radius: 999px; padding: 2px 10px; display: inline-flex; align-items: center; gap: 6px;
+}
+.ctoggle.on { color: var(--p-ink); border-color: var(--p-muted); }
+.ctoggle .swatch { width: 14px; height: 3px; border-radius: 2px; background: var(--p-muted); opacity: 0.4; }
+.ctoggle.on .swatch { opacity: 1; }
+.ctoggle.c-mood.on .swatch { background: var(--p-mood); }
+.ctoggle.c-energy.on .swatch { background: var(--p-energy); }
+.ctoggle.c-sleep .swatch { height: 8px; }
+.ctoggle.c-sleep.on .swatch { background: linear-gradient(90deg, var(--sq-schlecht) 33%, var(--sq-mittel) 33% 66%, var(--sq-gut) 66%); }
+.legend .sq { display: inline-block; width: 12px; height: 8px; margin: 0 4px 0 8px; vertical-align: middle; }
+.legend .sq.gut { background: var(--sq-gut); }
+.legend .sq.mittel { background: var(--sq-mittel); }
+.legend .sq.schlecht { background: var(--sq-schlecht); }
+.sleep-legend { color: var(--p-muted); margin-top: 4px; }
+.legend { flex-wrap: wrap; }
+/* Gesichter der Schlafqualität in den Nachtblau-Stufen */
+.sleepq .smiley.on[data-v='gut'], .qualcell .smiley.gut { color: var(--sq-gut); }
+.sleepq .smiley.on[data-v='mittel'], .qualcell .smiley.mittel { color: var(--sq-mittel); }
+.sleepq .smiley.on[data-v='schlecht'], .qualcell .smiley.schlecht { color: var(--sq-schlecht); }
+.sleepq .smiley.on .f { fill: color-mix(in srgb, currentColor 22%, transparent); }
+.legend.sleep-legend { display: block; }
+.rating.row { margin-top: 0; } /* nicht vom allgemeinen .row-Abstand */
