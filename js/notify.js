@@ -5,10 +5,12 @@
 import { store, onChange } from './store.js';
 import { isApp, plugin } from './native.js';
 import { eveningTime } from './heute.js';
+import { allPhotos } from './photos.js';
 
 const LN = () => plugin('LocalNotifications');
 const TODO_BASE = 100000; // IDs ab hier: To-dos (aus der Aufgaben-ID berechnet)
 const EVENING_BASE = 1000; // 1000–1006: Abendroutine der nächsten 7 Tage
+const PHOTO_BASE = 2000; // 2000–2006: Tagesfoto der nächsten 7 Tage
 const TEST_ID = 999;
 const MAX_TODOS = 60;
 const DAY_START_HOUR = 4;
@@ -24,8 +26,38 @@ export function todoNotifId(id) {
   return TODO_BASE + (h % 1000000);
 }
 
+// ---------- Tagesfoto-Erinnerung (pro Gerät) ----------
+export const PHOTO_REMIND_KEY = 'dt_photoRemind';
+const PHOTO_DEFAULT = { on: true, mode: 'zufall', at: '12:00', from: '10:00', to: '22:00' };
+export function photoRemind() {
+  try {
+    return { ...PHOTO_DEFAULT, ...JSON.parse(localStorage.getItem(PHOTO_REMIND_KEY) || '{}') };
+  } catch {
+    return { ...PHOTO_DEFAULT };
+  }
+}
+export function setPhotoRemind(patch) {
+  localStorage.setItem(PHOTO_REMIND_KEY, JSON.stringify({ ...photoRemind(), ...patch }));
+  reschedule();
+}
+const toMin = (t) => {
+  const [hh, mm] = t.split(':').map(Number);
+  return hh * 60 + mm;
+};
+/** Uhrzeit (Minuten) der Erinnerung an einem Tag. Zufällig, aber pro Tag fest (gleiches Datum = gleiche Zeit). */
+export function photoMinute(day, cfg) {
+  if (cfg.mode !== 'zufall') return toMin(cfg.at);
+  const a = toMin(cfg.from);
+  let b = toMin(cfg.to);
+  if (b <= a) b = a + 1;
+  let x = 2166136261;
+  for (const c of 'dt-foto-' + day) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0;
+  x = Math.imul(x ^ (x >>> 15), 2246822507) >>> 0;
+  return a + (x % (b - a));
+}
+
 /** Welche Benachrichtigungen gelten jetzt? (ohne Plugin, damit testbar) */
-export function plan({ tasks, eveningTime: time, closedDays, now = new Date() }) {
+export function plan({ tasks, eveningTime: time, closedDays, photo = null, photoDays = new Set(), now = new Date() }) {
   const out = [];
   const nowMs = now.getTime();
   const open = tasks
@@ -61,6 +93,24 @@ export function plan({ tasks, eveningTime: time, closedDays, now = new Date() })
       });
     }
   }
+  if (photo?.on) {
+    for (let i = 0; i < 7; i++) {
+      const day = isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i));
+      if (photoDays.has(day)) continue;
+      const min = photoMinute(day, photo);
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, Math.floor(min / 60), min % 60);
+      if (at.getTime() <= nowMs) continue;
+      out.push({
+        id: PHOTO_BASE + i,
+        title: 'Zeit für dein Tagesfoto',
+        body: 'Rück- und Frontkamera, ganz ohne Zeitdruck.',
+        channelId: 'tagesfoto',
+        schedule: { at, allowWhileIdle: true },
+        extra: { hash: '#fotos/neu' },
+        ...STYLE,
+      });
+    }
+  }
   return out;
 }
 
@@ -70,6 +120,7 @@ function channels() {
     channelsReady = Promise.all([
       LN().createChannel({ id: 'erinnerungen', name: 'To-do-Erinnerungen', importance: 4, visibility: 0 }),
       LN().createChannel({ id: 'abend', name: 'Abendroutine', importance: 4, visibility: 0 }),
+      LN().createChannel({ id: 'tagesfoto', name: 'Tagesfoto', importance: 4, visibility: 0 }),
     ]).catch(() => (channelsReady = null));
   }
   return channelsReady;
@@ -111,7 +162,8 @@ export async function reschedule() {
       const tasks = (await store.list('todo')).map((r) => ({ ...r.data, id: r.id }));
       const plans = await store.list('plan');
       const closedDays = new Set(plans.filter((r) => r.data?.closedAt).map((r) => r.id));
-      const next = plan({ tasks, eveningTime: eveningTime(), closedDays });
+      const photoDays = new Set((await allPhotos()).map((p) => p.day));
+      const next = plan({ tasks, eveningTime: eveningTime(), closedDays, photo: photoRemind(), photoDays });
       const pending = (await LN().getPending()).notifications || [];
       const old = pending.filter((n) => n.id !== TEST_ID);
       if (old.length) await LN().cancel({ notifications: old.map((n) => ({ id: n.id })) });
@@ -150,7 +202,7 @@ const soon = () => {
 export async function initNotify() {
   if (!isApp() || !LN()) return;
   onChange((coll) => {
-    if (coll === 'todo' || coll === 'plan') soon();
+    if (coll === 'todo' || coll === 'plan' || coll === 'foto') soon();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') soon();

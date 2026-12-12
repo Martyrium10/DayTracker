@@ -232,3 +232,7 @@ export async function uploadBytes(name, bytes) {
 export async function downloadBytes(id) {
   return retry(async () => (await call(`${API}/files/${id}?alt=media`)).arrayBuffer());
 }
+
+export async function deleteFile(id) {
+  await call(`${API}/files/${id}`, { method: 'DELETE' });
+}

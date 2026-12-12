@@ -7,8 +7,8 @@
 // Drive-Unterordner dt-fotos; einmal geladen, bleiben sie verschlüsselt im Gerätespeicher.
 
 import { store, keyring, onChange } from './store.js';
-import { blobs } from './db.js';
-import { encryptBytes, decryptBytes } from './crypto.js';
+import { blobs, meta } from './db.js';
+import { encryptBytes, decryptBytes, randomId } from './crypto.js';
 import * as drive from './drive.js';
 
 export const PHOTO_COLL = 'foto';
@@ -16,15 +16,20 @@ export const THUMB_W = 360;
 
 // ---------- Einträge (im Seitenspeicher, bis sich etwas ändert) ----------
 let cache = null;
+const changed = () => {
+  cache = null;
+  window.dispatchEvent(new Event('dt-photos'));
+};
 onChange((coll) => {
-  if (coll === PHOTO_COLL) cache = null;
+  if (coll === PHOTO_COLL) changed();
 });
 
-/** Alle Fotos, nach Aufnahmezeit sortiert: [{ id, ...data }]. */
+/** Alle Fotos, nach Aufnahmezeit sortiert: [{ id, ...data }]. Noch nicht hochgeladene mit pending: true. */
 export async function allPhotos() {
   if (!cache) {
-    cache = store.list(PHOTO_COLL).then((rows) =>
-      rows.map((r) => ({ id: r.id, ...r.data })).sort((a, b) => (a.takenAt || '').localeCompare(b.takenAt || '')));
+    cache = Promise.all([store.list(PHOTO_COLL), getPending()]).then(([rows, pend]) =>
+      [...rows.map((r) => ({ id: r.id, ...r.data })), ...pend.map((p) => ({ id: p.id, ...p.data, pending: true }))]
+        .sort((a, b) => (a.takenAt || '').localeCompare(b.takenAt || '')));
     cache.catch(() => (cache = null));
   }
   return cache;
@@ -153,4 +158,110 @@ function videoFrame(file) {
     setTimeout(() => done(false), 8000);
     v.src = url;
   });
+}
+
+// ---------- Neue Fotos (Kamera / Galerie) ----------
+// Erst verschlüsselt auf dem Gerät (Warteschlange „photoPending“, Dateien unter „local:…“),
+// dann nach Drive. Ohne Netz bleibt das Foto sichtbar und wird später hochgeladen.
+const PENDING_KEY = 'photoPending';
+const getPending = async () => (await meta.get(PENDING_KEY)) || [];
+const setPending = (list) => meta.set(PENDING_KEY, list);
+
+async function keepLocal(bytes) {
+  const key = 'local:' + randomId();
+  await blobs.set(key, (await encryptBytes(keyring.key, bytes)).buffer);
+  return key;
+}
+
+/**
+ * Neues Tagesfoto speichern. back/front: Blob (front optional).
+ * Gibt die ID zurück; das Hochladen läuft danach im Hintergrund.
+ */
+export async function savePhoto({ day, takenAt = new Date().toISOString(), src = 'kamera', back, front }) {
+  const data = { day, takenAt, src };
+  for (const [side, blob] of [['back', back], ['front', front]]) {
+    if (!blob) continue;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const tb = await makeThumb(blob);
+    const dims = await size(blob);
+    data[side] = { o: await keepLocal(bytes), t: tb ? await keepLocal(tb) : null, mime: blob.type || 'image/jpeg', ...dims };
+  }
+  if (!data.back && data.front) [data.back, data.front] = [data.front, undefined];
+  if (!data.front) delete data.front;
+  const id = (src === 'kamera' ? 'k-' : 'g-') + randomId();
+  await setPending([...(await getPending()), { id, data }]);
+  changed();
+  uploadPending();
+  return id;
+}
+
+async function size(blob) {
+  try {
+    const b = await createImageBitmap(blob);
+    const out = { w: b.width, h: b.height };
+    b.close?.();
+    return out;
+  } catch {
+    return { w: 0, h: 0 };
+  }
+}
+
+let uploading = null;
+let again = false;
+/** Wartende Fotos nach Drive bringen. true = Warteschlange leer. Läuft nie doppelt; ein Aufruf währenddessen startet danach noch einen Durchgang. */
+export function uploadPending() {
+  if (uploading) {
+    again = true;
+    return uploading;
+  }
+  uploading = doUpload().finally(() => {
+    uploading = null;
+    if (again) {
+      again = false;
+      uploadPending();
+    }
+  });
+  return uploading;
+}
+async function doUpload() {
+  if (!(await getPending()).length) return true;
+  if (!drive.hasToken() && !(await drive.trySilent())) return false;
+  // Immer neu lesen: Während des Hochladens können weitere Fotos dazukommen.
+  for (let item; (item = (await getPending())[0]); ) {
+    try {
+      const data = structuredClone(item.data);
+      for (const side of ['back', 'front']) {
+        const m = data[side];
+        if (!m) continue;
+        for (const k of ['o', 't']) {
+          if (!m[k]?.startsWith('local:')) continue;
+          const enc = await blobs.get(m[k]);
+          const id = await drive.uploadBytes(`${item.id}-${side}-${k}`, enc);
+          await blobs.set(id, enc);
+          if (urls.has(m[k])) urls.set(id, urls.get(m[k]));
+          m[k] = id;
+        }
+      }
+      if (!(await getPending()).some((p) => p.id === item.id)) { // inzwischen gelöscht
+        for (const side of ['back', 'front']) for (const k of ['o', 't']) if (data[side]?.[k]) drive.deleteFile(data[side][k]).catch(() => {});
+        continue;
+      }
+      await store.put(PHOTO_COLL, data, item.id);
+      await setPending((await getPending()).filter((p) => p.id !== item.id));
+      changed();
+    } catch (e) {
+      console.warn('Foto-Upload später erneut', e);
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Foto löschen (Eintrag + Dateien in Drive, soweit erreichbar). */
+export async function deletePhoto(p) {
+  const files = ['back', 'front', 'bts'].flatMap((s) => [p[s]?.o, p[s]?.t]).filter(Boolean);
+  if (p.pending) await setPending((await getPending()).filter((x) => x.id !== p.id));
+  else await store.remove(PHOTO_COLL, p.id);
+  changed();
+  for (const id of files) if (!id.startsWith('local:')) drive.deleteFile(id).catch(() => {});
 }

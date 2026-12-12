@@ -34,6 +34,7 @@ function settings({ onLock }) {
     calendarCard(),
     eveningCard(),
     isApp() ? notifyCard() : null,
+    isApp() ? photoRemindCard() : null,
     isApp() ? null : importCard(),
     passwordCard(),
     h('div', { class: 'card' },
@@ -204,6 +205,33 @@ function notifyCard() {
   };
   render();
   return card;
+}
+
+function photoRemindCard() {
+  const cfg = notify.photoRemind();
+  const on = h('input', { type: 'checkbox', id: 'pr-on', checked: cfg.on });
+  const mode = h('select', { id: 'pr-mode' },
+    h('option', { value: 'zufall', selected: cfg.mode === 'zufall' }, 'zufällig zwischen'),
+    h('option', { value: 'fest', selected: cfg.mode === 'fest' }, 'jeden Tag um'));
+  const at = h('input', { type: 'time', id: 'pr-at', value: cfg.at });
+  const from = h('input', { type: 'time', id: 'pr-from', value: cfg.from });
+  const to = h('input', { type: 'time', id: 'pr-to', value: cfg.to });
+  const range = h('span', { class: 'row tight pr-range' }, from, h('span', {}, 'und'), to);
+  const show = () => {
+    at.hidden = mode.value !== 'fest';
+    range.hidden = mode.value === 'fest';
+    [mode, at, from, to].forEach((x) => (x.disabled = !on.checked));
+  };
+  const save = () => {
+    show();
+    notify.setPhotoRemind({ on: on.checked, mode: mode.value, at: at.value || '12:00', from: from.value || '10:00', to: to.value || '22:00' });
+  };
+  [on, mode, at, from, to].forEach((x) => (x.onchange = save));
+  show();
+  return h('div', { class: 'card', id: 'photo-remind-card' },
+    h('h3', {}, 'Tagesfoto-Erinnerung'),
+    h('p', { class: 'small muted' }, 'Eine Benachrichtigung pro Tag, solange es noch kein Tagesfoto gibt. Bei „zufällig“ ist die Uhrzeit jeden Tag anders. Gilt pro Gerät.'),
+    h('div', { class: 'row' }, h('label', { class: 'check', for: 'pr-on' }, on, h('span', {}, 'Erinnern')), mode, at, range));
 }
 
 function passwordCard() {
