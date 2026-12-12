@@ -1,6 +1,6 @@
 {
   "name": "daytracker",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "DayTracker als Android-App (Capacitor). Die Web-App selbst braucht keinen Build-Schritt.",
   "type": "module",
