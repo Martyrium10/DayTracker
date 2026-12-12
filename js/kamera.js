@@ -143,8 +143,11 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     const c = document.createElement('canvas');
     c.width = sw;
     c.height = sh;
-    c.getContext('2d').drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, sw, sh);
     const cur = side();
+    const ctx = c.getContext('2d');
+    // Selfie so speichern, wie die Vorschau es zeigt (gespiegelt), sonst springt das Bild nach dem Auslösen um.
+    if (cur === 'front') ctx.setTransform(-1, 0, 0, 1, sw, 0);
+    ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, sw, sh);
     // Sofort anzeigen (Canvas als Bild), JPEG im Hintergrund erzeugen: Auslösen fühlt sich ohne Wartezeit an.
     const pv = document.createElement('canvas'); // kleine Vorschau, schnell zu kodieren
     pv.width = 720;
