@@ -99,7 +99,7 @@ export function newTask(over = {}) {
   return {
     title: '', note: '', list: '', horizon: 'aktiv', prio: 'normal',
     due: '', dueTime: '', remind: '', remindSeen: false, repeat: null,
-    steps: [], done: false, doneAt: null, doneLog: [],
+    steps: [], stepsHidden: false, done: false, doneAt: null, doneLog: [],
     order: -now, // neue Aufgaben oben
     createdAt: now, touchedAt: now,
     planned: '', // Auswahl „für heute/morgen“ (Etappe ④)
@@ -278,6 +278,7 @@ export function todosView(args = []) {
   let review = null;
   let editLists = false;
   const timers = new Map(); // verzögertes Speichern beim Tippen
+  let commitOpen = null; // übernimmt offene Eingaben (z. B. getippten, nicht bestätigten Teilschritt)
 
   const root = h('section', { class: 'todos', id: 'todos' });
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
@@ -312,12 +313,20 @@ export function todosView(args = []) {
     }, 400));
   };
   const flush = () => {
+    commitOpen?.();
     for (const [id, tm] of timers) {
       clearTimeout(tm);
       const t = tasks.find((x) => x.id === id);
       if (t) saveTask(t);
     }
     timers.clear();
+  };
+  // Bearbeiten schließen: alles speichern (auch nicht bestätigte Eingaben), Liste neu zeichnen.
+  const closeEditor = () => {
+    flush();
+    commitOpen = null;
+    openId = null;
+    draw();
   };
   window.addEventListener('hashchange', flush, { once: true });
   window.addEventListener('pagehide', flush, { once: true });
@@ -524,6 +533,21 @@ export function todosView(args = []) {
     return bits.length ? h('div', { class: 'tmeta' }, bits) : null;
   }
 
+  // Teilschritte klein und eingerückt unter dem Titel (pro Aufgabe abschaltbar)
+  function miniSteps(t) {
+    if (!t.steps.length || t.stepsHidden) return null;
+    return h('ul', { class: 'tsteps' }, t.steps.map((s, i) => h('li', { class: s.done ? 'done' : '' },
+      h('button', { class: 'tcheck micro' + (s.done ? ' on' : ''), type: 'button', 'aria-label': 'Teilschritt erledigt', 'aria-pressed': String(!!s.done),
+        onclick: async (e) => {
+          e.stopPropagation();
+          if (openId) return closeEditor();
+          s.done = !s.done;
+          await saveTask(t);
+          draw();
+        } }, checkSvg(t.id + i, s.done)),
+      h('span', {}, s.text))));
+  }
+
   function item(t, draggable) {
     const li = h('li', { class: `todo prio-${t.prio}${t.done ? ' done' : ''}${openId === t.id ? ' open' : ''}`, 'data-id': t.id });
     const check = h('button', {
@@ -531,8 +555,13 @@ export function todosView(args = []) {
       'aria-label': t.done ? 'Wieder öffnen' : 'Erledigt', 'aria-pressed': String(!!t.done),
       onclick: () => toggle(t, li),
     }, checkSvg(t.id, t.done));
-    const main = h('div', { class: 'tmain', onclick: () => ((openId = openId === t.id ? null : t.id), draw()) },
-      h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), metaLine(t));
+    // Ist eine andere Aufgabe offen, schließt der Klick nur diese (gespeichert), ohne die neue zu öffnen.
+    const main = h('div', { class: 'tmain', onclick: () => {
+      if (openId) return closeEditor();
+      openId = t.id;
+      draw();
+    } },
+      h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), metaLine(t), openId === t.id ? null : miniSteps(t));
     const row = h('div', { class: 'trow' }, draggable ? dragHandle(li, t) : null, check, main);
     li.append(row);
     if (tab === 'aktiv' && isStale(t)) {
@@ -674,7 +703,7 @@ export function todosView(args = []) {
         txt,
         h('button', { class: 'btn small', type: 'button', 'aria-label': 'Teilschritt löschen', onclick: () => set(() => t.steps.splice(i, 1)) }, '×'));
     }));
-    const newStep = h('input', { type: 'text', id: 'ed-new-step', placeholder: 'Teilschritt hinzufügen …' });
+    const newStep = h('input', { type: 'text', id: 'ed-new-step', placeholder: 'Teilschritt hinzufügen …', enterkeyhint: 'done' });
     const stepForm = h('form', { class: 'frow', onsubmit: async (e) => {
       e.preventDefault();
       if (!newStep.value.trim()) return;
@@ -687,6 +716,20 @@ export function todosView(args = []) {
     note.oninput = () => {
       t.note = note.value;
       saveLater(t);
+    };
+    // Beim Schließen (oder Wechsel) übernehmen, was noch in den Feldern steht – ohne Enter.
+    commitOpen = () => {
+      if (!note.isConnected) return;
+      let changed = false;
+      if (note.value !== t.note) ((t.note = note.value), (changed = true));
+      if (title.value !== t.title) ((t.title = title.value), (changed = true));
+      const txt = newStep.value.trim();
+      if (txt) {
+        t.steps.push({ text: txt, done: false });
+        newStep.value = '';
+        changed = true;
+      }
+      if (changed && !timers.has(t.id)) timers.set(t.id, 0);
     };
 
     const del = h('button', { class: 'btn small danger', type: 'button', id: 'ed-delete' }, 'Aufgabe löschen');
@@ -713,10 +756,13 @@ export function todosView(args = []) {
     const info = [`Erstellt ${new Date(t.createdAt).toLocaleDateString('de-DE')}`];
     if (t.doneLog.length) info.push(`${t.doneLog.length}× erledigt, zuletzt ${fmtDue(t.doneLog[t.doneLog.length - 1])}`);
     parts.push(
-      h('div', { class: 'field' }, h('label', {}, 'Teilschritte'), steps, stepForm),
+      h('div', { class: 'field' }, h('label', {}, 'Teilschritte'), steps, stepForm,
+        t.steps.length ? h('label', { class: 'check small', for: 'ed-steps-show' },
+          h('input', { type: 'checkbox', id: 'ed-steps-show', checked: !t.stepsHidden, onchange: (e) => set(() => (t.stepsHidden = !e.target.checked)) }),
+          'Teilschritte in der Liste zeigen') : null),
       h('div', { class: 'field' }, h('label', { for: 'ed-note' }, 'Notiz'), note),
       h('div', { class: 'row' }, del, h('span', { class: 'muted small grow' }, info.join(' · ')),
-        h('button', { class: 'btn small', type: 'button', onclick: () => ((openId = null), flush(), draw()) }, 'Schließen')));
+        h('button', { class: 'btn small', type: 'button', id: 'ed-close', onclick: closeEditor }, 'Schließen')));
     return h('div', { class: 'tedit', id: 'editor', onclick: (e) => e.stopPropagation() }, parts);
   }
 

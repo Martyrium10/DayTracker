@@ -497,7 +497,11 @@ function monthPage(ym) {
     body.replaceChildren(
       h('div', { class: 'table-wrap' }, table),
       h('div', { class: 'month-bottom' },
-        curveBlock(moods, energies, Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.sleepQ || '')),
+        curveBlock(moods, energies, Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.sleepQ || ''),
+          Array.from({ length: daysIn }, (_, i) => {
+            const id = `${ym}-${pad(i + 1)}`;
+            return sleepMinutes(byDay[addDays(id, -1)]?.sleep, byDay[id]?.wake);
+          })),
         h('div', { class: 'pblock summary', id: 'summary' },
           h('h3', { class: 'hand' }, 'Zusammenfassung'),
           h('div', { class: 'sum-row' },
@@ -683,7 +687,23 @@ function meter(v, cls = '') {
 
 /** Kurve als SVG: x = Tag, y = 1–5. Stimmung rot, Energie grün, beide durchgezogen.
  *  Lücken (kein Eintrag) unterbrechen die Linie. */
-function moodCurve(moods, energies, sleepQ = []) {
+// Schlafdauer → Höhe des Schlafbands (Achse 0–5). Nicht linear: kurz ↔ normal ↔ lang
+// sollen gut unterscheidbar sein; 5,5 h = flach, 8–9,5 h = mittel, 11 h = bis zur 1.
+const SLEEP_STEPS = [[0, 0.12], [5.5, 0.2], [7, 0.38], [8, 0.56], [9.5, 0.78], [11, 1], [24, 1]];
+export function sleepBand(min) {
+  if (min == null) return 0.5; // keine Dauer bekannt: mittlere Höhe wie bisher
+  const hrs = min / 60;
+  for (let i = 1; i < SLEEP_STEPS.length; i++) {
+    const [h1, v1] = SLEEP_STEPS[i];
+    if (hrs <= h1) {
+      const [h0, v0] = SLEEP_STEPS[i - 1];
+      return v0 + ((hrs - h0) / (h1 - h0)) * (v1 - v0);
+    }
+  }
+  return 1;
+}
+
+function moodCurve(moods, energies, sleepQ = [], sleepMin = []) {
   const n = moods.length;
   const W = 30 + n * 20, H = 128, top = 10, bottom = 108, left = 24;
   const x = (i) => left + i * 20 + 10;
@@ -699,11 +719,15 @@ function moodCurve(moods, energies, sleepQ = []) {
     svg.append(el('line', { x1: left, x2: W - 4, y1: yv(v), y2: yv(v), class: 'gl' }));
     svg.append(el('text', { x: 6, y: yv(v) + 4, class: 'ax' }, String(v)));
   }
-  // Schlafqualität: blasses Farbband direkt über der x-Achse (bis 0,5), ein Abschnitt pro Tag
+  // Schlaf: Farbband über der x-Achse, Farbe = Qualität, Höhe = Schlafdauer (ein Abschnitt pro Tag)
   const gSleep = el('g', { class: 'g-sleep' });
-  sleepQ.forEach((q, i) => {
-    if (q) gSleep.append(el('rect', { x: x(i) - 10, y: yv(0.5), width: 20, height: yv(0) - yv(0.5), class: `sq-band ${q}` }));
-  });
+  for (let i = 0; i < n; i++) {
+    const q = sleepQ[i], m = sleepMin[i];
+    if (!q && m == null) continue;
+    const v = sleepBand(m);
+    gSleep.append(el('rect', { x: x(i) - 9, y: yv(v), width: 18, rx: 1.5, height: yv(0) - yv(v),
+      class: `sq-band ${q || 'none'}${m == null ? ' nodur' : ''}`, 'data-day': String(i + 1) }));
+  }
   svg.append(gSleep);
   svg.append(el('line', { x1: left, x2: W - 4, y1: yv(0), y2: yv(0), class: 'axis' }));
   for (let i = 0; i < n; i++) if ((i + 1) % 5 === 0 || i === 0) svg.append(el('text', { x: x(i), y: H - 4, class: 'ax', 'text-anchor': 'middle' }, String(i + 1)));
@@ -737,14 +761,14 @@ const CURVE_PARTS = [
 ];
 
 /** Graph mit Schaltern: Stimmung, Energie, Schlafqualität einzeln ein- und ausblenden (Wahl pro Gerät). */
-function curveBlock(moods, energies, sleepQ) {
+function curveBlock(moods, energies, sleepQ, sleepMin) {
   let show;
   try {
     show = { mood: true, energy: true, sleep: true, ...JSON.parse(localStorage.getItem(CURVE_KEY) || '{}') };
   } catch {
     show = { mood: true, energy: true, sleep: true };
   }
-  const svg = moodCurve(moods, energies, sleepQ);
+  const svg = moodCurve(moods, energies, sleepQ, sleepMin);
   const apply = () => CURVE_PARTS.forEach(([k]) => svg.classList.toggle(`hide-${k}`, !show[k]));
   const toggles = h('div', { class: 'curve-toggles', role: 'group', 'aria-label': 'Im Graphen zeigen' },
     CURVE_PARTS.map(([k, label]) => {
