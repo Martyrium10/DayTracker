@@ -16,6 +16,7 @@ import * as sync from './sync.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
 import { isApp } from './native.js';
+import { themeChoice } from './theme.js';
 
 export const views = {
   heute: ({ args }) => heuteView(args),
@@ -30,6 +31,7 @@ export const views = {
 function settings({ onLock }) {
   return h('section', {},
     h('h2', {}, 'Einstellungen'),
+    h('div', { class: 'card', id: 'theme-card' }, h('h3', {}, 'Darstellung'), h('p', { class: 'small muted' }, 'Gilt pro Gerät.'), themeChoice()),
     syncCard(),
     calendarCard(),
     eveningCard(),

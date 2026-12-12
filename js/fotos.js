@@ -70,7 +70,7 @@ export function fotosView(args = []) {
     const days = Object.keys(byDay).sort();
     if (!days.length) {
       body.replaceChildren(
-        h('h2', {}, 'Fotos'),
+        h('h2', {}, 'DailyShot'),
         h('div', { class: 'card placeholder', id: 'fotos-empty' },
           h('p', {}, 'Noch keine Fotos.'),
           h('p', { class: 'small' }, 'Alte BeReals holst du unter ', h('a', { href: '#einstellungen' }, 'Einstellungen → BeReal importieren'), ' (am PC).')));
@@ -88,7 +88,7 @@ export function fotosView(args = []) {
 
     body.replaceChildren(
       h('div', { class: 'thead' },
-        h('h2', {}, 'Fotos', h('span', { class: 'day-sub', id: 'fotos-count' }, `${nf(list.length)} Aufnahmen an ${nf(days.length)} Tagen`)),
+        h('h2', {}, 'DailyShot', h('span', { class: 'day-sub', id: 'fotos-count' }, `${nf(list.length)} Aufnahmen an ${nf(days.length)} Tagen`)),
         h('div', { class: 'row tight ph-years' }, years.map((y) =>
           h('button', { class: 'btn small', type: 'button', onclick: () => root.querySelector(`[data-year="${y}"]`)?.scrollIntoView({ behavior: 'smooth' }) }, y)))),
       memory,
@@ -420,7 +420,7 @@ export function importCard() {
         out.push(h('p', { class: 'small' }, 'Angehalten.'), h('div', { class: 'row' },
           h('button', { class: 'btn primary', type: 'button', id: 'bereal-resume', onclick: () => startImport().catch((e) => msg.show(e.message, 'error')) }, 'Weiter')));
       } else if (imp.state === 'done') {
-        out.push(h('p', { class: 'small msg ok', id: 'bereal-done' }, `Fertig. ${nf(have)} Aufnahmen im `, h('a', { href: '#fotos' }, 'Foto-Kalender'), '.'),
+        out.push(h('p', { class: 'small msg ok', id: 'bereal-done' }, `Fertig. ${nf(have)} Aufnahmen im `, h('a', { href: '#fotos' }, 'DailyShot'), '.'),
           h('div', { class: 'row' }, pick('Anderen Ordner wählen')));
       } else if (imp.state === 'error') {
         out.push(h('p', { class: 'small msg error' }, imp.error), h('div', { class: 'row' },

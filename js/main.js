@@ -7,7 +7,7 @@ import { showGate } from './gate.js';
 import { views } from './views.js';
 import { reminderBar } from './todos.js';
 import { eveningBar } from './heute.js';
-import { applyTheme, themeToggle } from './theme.js';
+import { applyTheme } from './theme.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
 import { initNotify, listenTaps } from './notify.js';
@@ -16,7 +16,7 @@ const TABS = [
   ['heute', 'Heute'],
   ['kalender', 'Kalender'],
   ['tracker', 'Tracker'],
-  ['fotos', 'Fotos'],
+  ['fotos', 'DailyShot'],
   ['todos', 'To-dos'],
   ['notizen', 'Notizen'],
   ['einstellungen', 'Einstellungen'],
@@ -87,7 +87,7 @@ function render() {
     ));
   mount(
     h('div', {},
-      h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, themeToggle(), syncPill()),
+      h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, syncPill()),
       reminderBar(),
       eveningBar(),
       h('main', { class: ['tracker', 'heute', 'kalender', 'notizen', 'fotos'].includes(name) ? 'wide' : '' }, views[name]({ onLock: lock, args }))
