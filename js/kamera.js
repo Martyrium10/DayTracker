@@ -1,4 +1,4 @@
-// Tagesfoto aufnehmen: erst Rückkamera, dann Frontkamera, jede einzeln ausgelöst.
+// Tagesfoto aufnehmen: erst Rückkamera, dann Frontkamera (oder per „Selfie zuerst“ umgekehrt), jede einzeln ausgelöst.
 // Läuft über die Kamera des Browsers bzw. der App-WebView (getUserMedia), damit die Seite
 // selbst bestimmt, welche Kamera an ist. Gespeichert wird JPEG im Format 3:4 (hoch).
 
@@ -27,7 +27,11 @@ window.addEventListener('hashchange', () => camEl && closeCamera());
 /** Öffnet die Kamera. onSaved(id) nach dem Speichern. */
 export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
   closeCamera();
-  const st = { step: 'back', shots: { back: null, front: null }, busy: false };
+  // order: Reihenfolge der Seiten; „Selfie zuerst“ dreht sie um, solange noch nichts aufgenommen ist.
+  const st = { order: ['back', 'front'], i: 0, shots: { back: null, front: null }, busy: false };
+  const FACING = { back: 'environment', front: 'user' };
+  const NAME = { back: 'Rückkamera', front: 'Frontkamera' };
+  const side = () => st.order[st.i];
   const video = h('video', { class: 'cam-video', autoplay: true, playsinline: true, muted: true });
   video.muted = true;
   const still = h('img', { class: 'cam-still', alt: '', hidden: true });
@@ -44,23 +48,31 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
   document.body.classList.add('pv-open');
 
   const btn = (text, id, fn, cls = 'btn') => h('button', { class: cls, type: 'button', id, onclick: fn }, text);
-  const urlOf = (b) => (b ? URL.createObjectURL(b) : '');
+  const urls = new Map(); // Aufnahme → Vorschau-URL (einmal erzeugen, nicht bei jedem Zeichnen)
+  const urlOf = (shot) => {
+    if (!shot) return '';
+    if (!urls.has(shot)) urls.set(shot, shot.url);
+    return urls.get(shot);
+  };
 
   let ready = false;
+  let live = ''; // Seite, deren Kamera gerade läuft (oder startet)
   const setReady = (v) => {
     ready = v;
     const b = controls.querySelector('#cam-shutter');
     if (b) b.disabled = !v;
   };
-  async function start(facing) {
+  async function start(which) {
     stop();
     setReady(false);
+    live = which;
     const my = token;
     msg.textContent = '';
     try {
       const s = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: facing }, width: { ideal: 4032 }, height: { ideal: 3024 } },
+        // 2560×1920 reicht für 1440×1920 im Format 3:4 (BeReal: 1500×2000) und ist deutlich schneller als 12 MP
+        video: { facingMode: { ideal: FACING[which] }, width: { ideal: 2560 }, height: { ideal: 1920 } },
       });
       if (my !== token || !camEl) return s.getTracks().forEach((t) => t.stop()); // inzwischen geschlossen/gewechselt
       stream = s;
@@ -77,38 +89,49 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
   }
 
   function draw() {
-    const front = st.step === 'front';
-    const shot = st.shots[st.step];
-    label.textContent = front ? '2/2 Frontkamera' : '1/2 Rückkamera';
-    video.classList.toggle('mirror', front);
+    const cur = side();
+    const shot = st.shots[cur];
+    const last = st.i === st.order.length - 1;
+    const other = st.order[1 - st.i];
+    label.textContent = `${st.i + 1}/2 ${NAME[cur]}`;
+    video.classList.toggle('mirror', cur === 'front');
     video.hidden = !!shot;
     still.hidden = !shot;
     if (shot) still.src = urlOf(shot);
-    inset.hidden = !(front && st.shots.back);
-    if (!inset.hidden) inset.src = urlOf(st.shots.back);
+    inset.hidden = !(st.i === 1 && st.shots[other]);
+    if (!inset.hidden) inset.src = urlOf(st.shots[other]);
     const c = [];
     if (!shot) {
+      // links: Reihenfolge tauschen (nur vor dem ersten Foto), Mitte: Auslöser, rechts: ohne zweites Foto speichern
+      c.push(st.i === 0
+        ? btn(cur === 'back' ? '⇄ Selfie zuerst' : '⇄ Rückkamera zuerst', 'cam-swap', () => {
+          st.order.reverse();
+          draw();
+          start(side());
+        }, 'btn small')
+        : h('span'));
       c.push(h('button', { class: 'cam-shutter', type: 'button', id: 'cam-shutter', 'aria-label': 'Auslösen', disabled: !ready, onclick: shoot }));
-      if (front) c.push(btn('Ohne Frontfoto speichern', 'cam-skip', () => save(), 'btn small'));
-    } else if (!front) {
-      c.push(btn('Nochmal', 'cam-retake', () => retake()), btn('Weiter zur Frontkamera', 'cam-next', () => {
-        st.step = 'front';
+      c.push(last ? btn(`Ohne ${cur === 'front' ? 'Frontfoto' : 'Rückfoto'} speichern`, 'cam-skip', () => save(), 'btn small') : h('span'));
+    } else if (!last) {
+      c.push(btn('Nochmal', 'cam-retake', () => retake()), btn(`Weiter zur ${NAME[other]}`, 'cam-next', () => {
+        st.i = 1;
         draw();
-        start('user');
+        if (live !== other) start(other);
       }, 'btn primary'));
     } else {
       c.push(btn('Nochmal', 'cam-retake', () => retake()), btn('Speichern', 'cam-save', () => save(), 'btn primary'));
     }
+    controls.classList.toggle('shoot', !shot);
     controls.replaceChildren(...c);
   }
 
   function retake() {
-    st.shots[st.step] = null;
+    st.shots[side()] = null;
     draw();
-    start(st.step === 'front' ? 'user' : 'environment');
+    start(side());
   }
 
-  async function shoot() {
+  function shoot() {
     if (!ready || !video.videoWidth) return;
     const vw = video.videoWidth;
     const vh = video.videoHeight;
@@ -120,12 +143,20 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     const c = document.createElement('canvas');
     c.width = sw;
     c.height = sh;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, sw, sh);
-    stop();
+    c.getContext('2d').drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, sw, sh);
+    const cur = side();
+    // Sofort anzeigen (Canvas als Bild), JPEG im Hintergrund erzeugen: Auslösen fühlt sich ohne Wartezeit an.
+    const pv = document.createElement('canvas'); // kleine Vorschau, schnell zu kodieren
+    pv.width = 720;
+    pv.height = 960;
+    pv.getContext('2d').drawImage(c, 0, 0, pv.width, pv.height);
+    const shot = { url: pv.toDataURL('image/jpeg', 0.8), blob: new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92)) };
+    st.shots[cur] = shot;
     setReady(false);
-    st.shots[st.step] = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
     draw();
+    // Nach dem ersten Foto gleich die andere Kamera vorwärmen, damit „Weiter“ ohne Wartezeit geht.
+    if (st.i === 0) start(st.order[1]);
+    else stop();
   }
 
   async function save() {
@@ -134,7 +165,8 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     controls.querySelectorAll('button').forEach((b) => (b.disabled = true));
     msg.textContent = 'Speichere …';
     try {
-      const id = await savePhoto({ day, src: 'kamera', back: st.shots.back, front: st.shots.front });
+      const [back, front] = await Promise.all([st.shots.back?.blob || null, st.shots.front?.blob || null]);
+      const id = await savePhoto({ day, src: 'kamera', back, front });
       closeCamera();
       onSaved(id);
     } catch (e) {
@@ -145,7 +177,7 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
   }
 
   draw();
-  start('environment');
+  start(side());
 }
 
 /** Nachholen aus der Galerie / vom PC: Rückfoto (Pflicht), Frontfoto (optional), Tag. */
