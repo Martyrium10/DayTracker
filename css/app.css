@@ -53,7 +53,9 @@ nav.tabs a.active { color: var(--text); background: var(--panel); }
     position: fixed; bottom: 0; left: 0; right: 0; margin: 0; justify-content: space-around;
     background: var(--panel); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   }
-  nav.tabs a { padding: 6px 8px; font-size: 0.9rem; }
+  nav.tabs { gap: 0; padding-left: 2px; padding-right: 2px; }
+  /* 6 Reiter + Zahnrad müssen auch auf schmalen Handys ganz zu sehen sein */
+  nav.tabs a { flex: 1 1 auto; text-align: center; padding: 6px 2px; font-size: clamp(0.66rem, 3.1vw, 0.9rem); }
   nav.tabs .tab-label { display: none; }
   nav.tabs .gear { font-size: 1.1rem; }
   main { padding-bottom: 80px !important; }
@@ -848,7 +850,6 @@ button.ph-cell.has:hover .ph-pair { outline: 2px solid var(--accent); }
   .ph-cell, .ph-pair { border-radius: 5px; }
   .ph-num { left: 3px; bottom: 1px; font-size: 0.65rem; }
   .ph-count { right: 2px; bottom: 2px; font-size: 0.6rem; }
-  nav.tabs a { padding: 6px 5px; font-size: 0.82rem; }
 }
 .ph-progress { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 8px; }
 .ph-progress span { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
@@ -888,3 +889,33 @@ body.pv-open { overflow: hidden; }
   .pv-nav.next { right: 0; }
   .pv-body { position: relative; }
 }
+
+/* Tagesfoto aufnehmen (Etappe 3, Teil 2) */
+#photo-remind-card select, #photo-remind-card input[type='time'], .gal-form input[type='date'] {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color-scheme: inherit;
+}
+.pr-range { margin: 0; }
+.pr-range[hidden] { display: none; }
+.ph-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.ph-head h3 { margin: 0; }
+.ph-tools { margin: 0; }
+.gal-form { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.gal-form input[type='file'] { font-size: 0.85rem; color: var(--muted); max-width: 100%; }
+.cam {
+  position: fixed; inset: 0; z-index: 60; background: #000; color: #eee; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+.cam-label { flex: 1; font-weight: 600; }
+.cam-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.cam-video, .cam-still { max-width: 100%; max-height: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; background: #111; height: 100%; }
+.cam-video.mirror { transform: scaleX(-1); }
+.cam-video[hidden], .cam-still[hidden], .cam-inset[hidden] { display: none; }
+.cam-inset { position: absolute; top: 3%; left: 6%; width: 26%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 2px solid #000; }
+.cam-msg { text-align: center; margin: 6px 16px; color: #ccc; font-size: 0.9rem; min-height: 1.2em; }
+.cam-controls { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px 24px; min-height: 104px; }
+.cam-controls .btn { color: #eee; border-color: #555; background: none; }
+.cam-controls .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cam-shutter { width: 72px; height: 72px; border-radius: 50%; border: 5px solid #fff; background: rgba(255, 255, 255, 0.25); cursor: pointer; }
+.cam-shutter:active { background: #fff; }
+.pv-info button.btn.danger { color: var(--danger); border-color: #553; }
+.cam-shutter:disabled { opacity: 0.35; cursor: default; }

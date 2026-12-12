@@ -25,6 +25,21 @@ export function applyTheme() {
   systemBars(light);
 }
 
+/** Auswahl Hell/Dunkel für die Einstellungen. */
+export function themeChoice() {
+  const mk = (val, text) => {
+    const b = h('button', { class: 'btn small' + (getTheme() === val ? ' on' : ''), type: 'button', id: `theme-${val}` }, text);
+    b.onclick = () => {
+      localStorage.setItem(KEY, val);
+      applyTheme();
+      wrap.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    };
+    return b;
+  };
+  const wrap = h('div', { class: 'row tight' }, mk('dark', '☾ Dunkel'), mk('light', '☀ Hell'));
+  return wrap;
+}
+
 export function themeToggle() {
   const btn = h('button', { class: 'theme-btn', type: 'button', id: 'theme-toggle' });
   const label = () => {

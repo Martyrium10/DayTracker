@@ -39,6 +39,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Tagesfoto: Kamera in der App (getUserMedia in der WebView) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Erinnerungen pünktlich (App nicht im Play Store, daher erlaubt) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Kalender nur lesen: Schreibrecht des Kalender-Bausteins entfernen -->
