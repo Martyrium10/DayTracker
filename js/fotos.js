@@ -135,12 +135,12 @@ async function fillMemory(el, day) {
 }
 
 // ---------- Heute und Tracker ----------
-/** Karte für Heute: Tagesfoto aufnehmen / nachholen, Fotos des Tages und „vor X Jahren“. */
+/** Karte für Heute: nur Tagesfoto aufnehmen / nachholen. Angesehen wird im Reiter DailyShot. */
 export function photoCard(day) {
   const card = h('div', { class: 'card c-photo', id: 'photo-card' });
   const isToday = day === logicalToday();
   let form = null;
-  const fill = () => Promise.all([photosOf(day), onThisDay(day)]).then(([own, mem]) => {
+  const fill = () => photosOf(day).then((own) => {
     if (!card.isConnected && card.dataset.done) return window.removeEventListener('dt-photos', fill);
     card.dataset.done = '1';
     const tools = h('div', { class: 'row tight ph-tools' },
@@ -150,15 +150,12 @@ export function photoCard(day) {
         form = galleryForm(day);
         card.append(form);
       } }, isToday ? 'Aus Galerie' : 'Nachholen'));
-    const strip = own.length || mem.length ? h('div', { class: 'ph-strip' },
-      own.map((p, i) => h('button', { class: 'ph-mem', type: 'button', onclick: () => openViewer(day, { index: i }) }, thumbPair(p),
-        h('span', { class: 'ph-cap' }, clock(p.takenAt) + (p.pending ? ' ⇡' : '')))),
-      mem.map(({ years, day: d, photos }) => h('button', { class: 'ph-mem', type: 'button', 'data-day': d, onclick: () => openViewer(d) },
-        thumbPair(photos[0], { count: photos.length }), h('span', { class: 'ph-cap' }, yearsText(years))))) : null;
-    card.replaceChildren(...[
-      h('div', { class: 'ph-head' }, h('h3', { class: 'hand' }, 'Tagesfoto'), tools),
-      !own.length ? h('p', { class: 'small muted' }, isToday ? 'Heute noch kein Foto.' : 'Kein Foto an diesem Tag.') : null,
-      strip, form?.isConnected ? form : null].filter(Boolean));
+    const waiting = own.filter((p) => p.pending).length;
+    const status = own.length
+      ? h('p', { class: 'small', id: 'photo-status' }, `✓ ${own.length === 1 ? '1 Foto' : own.length + ' Fotos'} ${isToday ? 'heute' : 'an diesem Tag'}`,
+        waiting ? ` (${waiting} ⇡ wartet aufs Hochladen)` : '', ' · ', h('a', { href: `#fotos/${day.slice(0, 7)}` }, 'in DailyShot ansehen'))
+      : h('p', { class: 'small muted', id: 'photo-status' }, isToday ? 'Heute noch kein Foto.' : 'Kein Foto an diesem Tag.');
+    card.replaceChildren(...[h('div', { class: 'ph-head' }, h('h3', { class: 'hand' }, 'Tagesfoto'), tools), status, form?.isConnected ? form : null].filter(Boolean));
   }).catch(() => {});
   window.addEventListener('dt-photos', fill);
   fill();
