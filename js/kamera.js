@@ -1,7 +1,9 @@
 // Tagesfoto aufnehmen: erst Rückkamera, dann Frontkamera (oder per „Selfie zuerst“ umgekehrt), jede einzeln ausgelöst.
 // In der App: pro Foto öffnet sich die Kamera-App des Handys (beste Qualität, HDR+, Zoom, Weitwinkel;
 // Baustein @capacitor/camera). Das Foto kommt direkt zurück in DayTracker, nicht in die Galerie.
-// Das Selfie wird ungespiegelt gespeichert (die Pixel-Kamera speichert es gespiegelt wie in der Vorschau).
+// Ob Front- oder Rückkamera, liest DayTracker aus den Bilddaten (EXIF-Objektivname); das Foto landet dann
+// automatisch auf der richtigen Seite. Das Selfie wird ungespiegelt gespeichert (die Pixel-Kamera speichert
+// es gespiegelt wie in der Vorschau). Im Abschluss lässt sich Vorne/Hinten von Hand tauschen.
 // Im Browser (PC): Kamera über getUserMedia.
 // Gespeichert wird JPEG im Format 3:4 (hoch). Vor dem Speichern: optionale Beschreibung und
 // ungefährer Ort (Stadtteil, Stadt, Land).
@@ -10,6 +12,7 @@ import { h } from './ui.js';
 import { savePhoto } from './photos.js';
 import { logicalToday } from './plan.js';
 import { plugin } from './native.js';
+import { readExif, cameraSide } from './exif.js';
 import { currentPosition, placeName, placeOn, placeText } from './ort.js';
 
 const JPEG_Q = 0.92;
@@ -80,12 +83,17 @@ function appCam(SysCam) {
     range: () => ({ min: 1, max: 1 }),
     setZoom() {},
     focus() {},
-    async shoot(side) {
-      const res = await SysCam.takePhoto({ quality: 100, correctOrientation: true, saveToGallery: false, editable: 'no' });
+    async shoot() {
+      const res = await SysCam.takePhoto({ quality: 100, correctOrientation: true, saveToGallery: false, editable: 'no', includeMetadata: true });
       const raw = await (await fetch(res.webPath)).blob();
-      // Selfie zurückspiegeln: die Kamera-App speichert es so, wie die Vorschau es zeigt (gespiegelt).
-      const blob = await crop34(raw.type ? raw : new Blob([raw], { type: 'image/jpeg' }), side === 'front');
-      return { blob, url: URL.createObjectURL(blob) };
+      // Seite erkennen: erst die EXIF-Angaben des Bausteins, sonst selbst aus der Datei lesen.
+      let meta = res.metadata?.exif;
+      if (typeof meta === 'string') try { meta = JSON.parse(meta); } catch { meta = null; }
+      let side = cameraSide({ lensModel: meta?.LensModel || meta?.lensModel || '' });
+      if (!side) side = cameraSide(readExif(new Uint8Array(await raw.arrayBuffer())));
+      // Zuschneiden ohne Spiegeln; gespiegelt wird beim Speichern, je nachdem, auf welcher Seite das Foto landet.
+      const blob = await crop34(raw.type ? raw : new Blob([raw], { type: 'image/jpeg' }));
+      return { blob, url: URL.createObjectURL(blob), side, flipFront: true };
     },
   };
 }
@@ -348,11 +356,18 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     video.classList.toggle('mirror', cur === 'front');
     video.hidden = !!shown;
     hint.hidden = !!shown;
-    hint.textContent = cur === 'front' ? 'Auslöser öffnet die Kamera-App. Dort auf die Frontkamera umschalten.' : 'Auslöser öffnet die Kamera-App.';
+    hint.textContent = st.i === 0
+      ? 'Auslöser öffnet die Kamera-App. Ob Front- oder Rückkamera, erkennt DayTracker selbst.'
+      : `Auslöser öffnet die Kamera-App. Jetzt die ${NAME[cur]} nehmen.`;
     still.hidden = !shown;
     if (shown) still.src = shown.url;
+    // Kamera-App-Selfies sind bis zum Speichern noch gespiegelt: so zeigen, wie sie gespeichert werden.
+    still.classList.toggle('mirror', !!shown?.flipFront && shown === st.shots.front);
     inset.hidden = !(st.i === 1 && shot && st.shots[other]);
-    if (!inset.hidden) inset.src = st.shots[other].url;
+    if (!inset.hidden) {
+      inset.src = st.shots[other].url;
+      inset.classList.toggle('mirror', !!st.shots[other].flipFront && other === 'front');
+    }
     const c = [];
     if (st.review) {
       c.push(btn('Zurück', 'cam-back', () => {
@@ -360,7 +375,10 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
         if (shot) st.shots[cur] = null;
         draw();
         start(cur);
-      }), btn('Speichern', 'cam-save', () => save(), 'btn primary'));
+      }), myCam.app && st.shots.back && st.shots.front ? btn('⇄ Vorne/Hinten', 'cam-swapsides', () => {
+        [st.shots.back, st.shots.front] = [st.shots.front, st.shots.back];
+        draw();
+      }) : null, btn('Speichern', 'cam-save', () => save(), 'btn primary'));
     } else if (!shot) {
       // links: Reihenfolge tauschen (nur vor dem ersten Foto), Mitte: Auslöser, rechts: ohne zweites Foto weiter
       c.push(st.i === 0
@@ -404,8 +422,13 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     setReady(false);
     msg.textContent = myCam.app ? '' : 'Foto wird aufgenommen …';
     try {
-      st.shots[cur] = await myCam.shoot(cur);
+      const shot = await myCam.shoot(cur);
       msg.textContent = '';
+      if (shot.side && shot.side !== cur) {
+        if (st.i === 0) st.order.reverse(); // erstes Foto war die andere Kamera: Reihenfolge anpassen
+        else msg.textContent = `Das sieht nach derselben Kamera aus wie Foto 1. Falls falsch: im Abschluss „⇄ Vorne/Hinten“.`;
+      }
+      st.shots[side()] = shot;
     } catch (e) {
       const m = String(e?.message || e);
       msg.textContent = /cancel/i.test(m) ? '' : 'Aufnahme fehlgeschlagen: ' + m; // Abbruch in der Kamera-App: still
@@ -430,7 +453,8 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     msg.textContent = 'Speichere …';
     try {
       const keep = st.placeState !== 'entfernt' && st.placeState !== 'aus';
-      const id = await savePhoto({ day, src: 'kamera', back: st.shots.back?.blob || null, front: st.shots.front?.blob || null,
+      const front = st.shots.front?.flipFront ? await crop34(st.shots.front.blob, true) : st.shots.front?.blob || null;
+      const id = await savePhoto({ day, src: 'kamera', back: st.shots.back?.blob || null, front,
         caption: st.caption, place: keep && st.place ? st.place : null, pos: keep && !st.place ? st.pos : null });
       closeCamera();
       onSaved(id);
