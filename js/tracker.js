@@ -55,10 +55,10 @@ export function isoWeek(date) {
 const STATES = ['', 'voll', 'halb']; // Reihenfolge beim Antippen: leer → voll → halb → leer
 
 export function emptyDay() {
-  return { habits: {}, wake: '', sleep: '', mood: null, energy: null, sleepQ: '', text: '', desc: '', moments: [] };
+  return { habits: {}, wake: '', sleep: '', mood: null, energy: null, sleepQ: '', text: '', desc: '', moments: [], emoments: [] };
 }
 export const normalize = (d) => {
-  const n = { ...emptyDay(), ...(d || {}), habits: { ...(d?.habits || {}) }, moments: [...(d?.moments || [])] };
+  const n = { ...emptyDay(), ...(d || {}), habits: { ...(d?.habits || {}) }, moments: [...(d?.moments || [])], emoments: [...(d?.emoments || [])] };
   // Ältere Einträge: mehrzeiliger Tagestext → erste Zeile Titel, Rest Beschreibung.
   if (n.text.includes('\n') && !n.desc) {
     const [first, ...rest] = n.text.split('\n');
@@ -73,10 +73,15 @@ export function points(day) {
   return Math.min(MAX, sum);
 }
 const hasContent = (d) =>
-  !!d && (Object.values(d.habits || {}).some(Boolean) || d.wake || d.sleep || d.sleepQ || d.mood != null || d.energy != null || d.text?.trim() || d.desc?.trim() || d.moments?.length);
+  !!d && (Object.values(d.habits || {}).some(Boolean) || d.wake || d.sleep || d.sleepQ || d.mood != null || d.energy != null || d.text?.trim() || d.desc?.trim() || d.moments?.length || d.emoments?.length);
 
 export const fmt1 = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fmtPts = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+/** Momentwerte: Stimmung (Feld `moments`) und Energie (Feld `emoments`), je [{id, t, v, why}]. */
+export const MOMENT_KINDS = {
+  mood: { field: 'moments', id: 'moment', pre: 'mom', one: 'Momentstimmung', many: 'Momentstimmungen', what: 'Stimmung' },
+  energy: { field: 'emoments', id: 'emoment', pre: 'emom', one: 'Momentenergie', many: 'Momentenergie', what: 'Energie' },
+};
 const clampMood = (v) => Math.round(Math.min(5, Math.max(1, v)) * 10) / 10;
 
 /** Schlafdauer eines Tages: Schlafenszeit des Vortags bis Aufstehzeit dieses Tages (über Mitternacht). */
@@ -291,10 +296,11 @@ export function dayPage(dayId, opts = {}) {
       h('label', { for: 'day-desc', class: 'plabel' }, 'Beschreibung'), desc);
   };
 
-  const momentsBlock = () => {
-    const list = h('ul', { class: 'moments', id: 'moments' });
+  const momentsBlock = (kind) => {
+    const K = MOMENT_KINDS[kind];
+    const list = h('ul', { class: `moments k-${kind}`, id: kind === 'mood' ? 'moments' : 'emoments' });
     const draw = () => {
-      const items = [...data.moments].sort((a, b) => (a.t || '').localeCompare(b.t || ''));
+      const items = [...data[K.field]].sort((a, b) => (a.t || '').localeCompare(b.t || ''));
       list.replaceChildren(
         ...items.map((m) =>
           h('li', {},
@@ -302,19 +308,19 @@ export function dayPage(dayId, opts = {}) {
             h('span', { class: 'mv hand' }, fmt1(m.v)),
             h('span', { class: 'mw' }, m.why || ''),
             h('button', {
-              type: 'button', class: 'pbtn small', 'aria-label': 'Momentstimmung löschen',
+              type: 'button', class: 'pbtn small', 'aria-label': `${K.one} löschen`,
               onclick: () => {
-                data.moments = data.moments.filter((x) => x.id !== m.id);
+                data[K.field] = data[K.field].filter((x) => x.id !== m.id);
                 draw();
                 save();
               },
             }, '✕')))
       );
-      if (!items.length) list.append(h('li', { class: 'pmuted small' }, 'Noch keine Momentstimmung.'));
+      if (!items.length) list.append(h('li', { class: 'pmuted small' }, `Noch keine ${K.one}.`));
     };
-    const t = h('input', { type: 'time', id: 'moment-time', value: nowTime(), 'aria-label': 'Uhrzeit' });
-    const v = h('input', { type: 'text', inputmode: 'decimal', id: 'moment-val', placeholder: '3,5', class: 'num', 'aria-label': 'Wert 1 bis 5' });
-    const why = h('input', { type: 'text', id: 'moment-why', placeholder: 'Grund', 'aria-label': 'Grund' });
+    const t = h('input', { type: 'time', id: `${K.id}-time`, value: nowTime(), 'aria-label': 'Uhrzeit' });
+    const v = h('input', { type: 'text', inputmode: 'decimal', id: `${K.id}-val`, placeholder: '3,5', class: 'num', 'aria-label': 'Wert 1 bis 5' });
+    const why = h('input', { type: 'text', id: `${K.id}-why`, placeholder: 'Grund', 'aria-label': 'Grund' });
     const err = h('div', { class: 'msg error' });
     const form = h('form', {
         class: 'moment-form',
@@ -326,17 +332,17 @@ export function dayPage(dayId, opts = {}) {
             return;
           }
           err.textContent = '';
-          data.moments.push({ id: Math.random().toString(36).slice(2, 10), t: t.value, v: clampMood(val), why: why.value.trim() });
+          data[K.field].push({ id: Math.random().toString(36).slice(2, 10), t: t.value, v: clampMood(val), why: why.value.trim() });
           v.value = why.value = '';
           t.value = nowTime();
           draw();
           save();
         },
       },
-      t, v, why, h('button', { class: 'pbtn', type: 'submit', id: 'moment-add' }, '+ Eintragen'));
+      t, v, why, h('button', { class: 'pbtn', type: 'submit', id: `${K.id}-add` }, '+ Eintragen'));
     draw();
     return h('div', { class: 'pblock' },
-      h('h3', { class: 'hand' }, 'Momentstimmungen'),
+      h('h3', { class: 'hand' }, K.many),
       list, form, err);
   };
 
@@ -370,7 +376,8 @@ export function dayPage(dayId, opts = {}) {
       scaleBlock('mood', 'Tagesstimmung'),
       scaleBlock('energy', 'Energie'),
       textBlock(),
-      momentsBlock(),
+      momentsBlock('mood'),
+      momentsBlock('energy'),
       demoStore ? null : trackerPhotos(dayId)
     );
     updatePoints();
@@ -537,7 +544,7 @@ function habitQuota(ym, byDay) {
     const bar = h('span', { class: 'qbar', title: `${hb.label}: ${pct} % der eingetragenen Tage` });
     const fill = h('span', { class: 'qfill' });
     fill.style.height = `${pct}%`;
-    if (pct > 0) fill.append(hatch({ seed: `q${ym}${hb.id}`, aspect: 10 / (44 * (pct / 100)), width: 1.1 }));
+    if (pct > 0) fill.append(hatch({ seed: `q${ym}${hb.id}`, aspect: 10 / (44 * (pct / 100)), width: 1.1, density: 0.8, vertical: true }));
     bar.append(fill);
     return h('td', { class: 'qcell', 'data-habit': hb.id }, bar, h('span', { class: 'qnum' }, String(pct)));
   });
