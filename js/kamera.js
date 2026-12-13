@@ -2,8 +2,8 @@
 // In der App: pro Foto öffnet sich die Kamera-App des Handys (beste Qualität, HDR+, Zoom, Weitwinkel;
 // Baustein @capacitor/camera). Das Foto kommt direkt zurück in DayTracker, nicht in die Galerie.
 // Ob Front- oder Rückkamera, liest DayTracker aus den Bilddaten (EXIF-Objektivname); das Foto landet dann
-// automatisch auf der richtigen Seite. Fotos werden so übernommen, wie die Kamera-App sie speichert
-// (kein eigenes Spiegeln).
+// automatisch auf der richtigen Seite; im Abschluss tauscht Tippen auf das kleine Foto beide (wie BeReal).
+// Das Selfie speichert die Pixel-Kamera gespiegelt; DayTracker spiegelt das Frontfoto beim Speichern zurück.
 // Im Browser (PC): Kamera über getUserMedia.
 // Gespeichert wird JPEG im Format 3:4 (hoch). Vor dem Speichern: optionale Beschreibung und
 // ungefährer Ort (Stadtteil, Stadt, Land).
@@ -89,11 +89,16 @@ function appCam(SysCam) {
       // Seite erkennen: erst die EXIF-Angaben des Bausteins, sonst selbst aus der Datei lesen.
       let meta = res.metadata?.exif;
       if (typeof meta === 'string') try { meta = JSON.parse(meta); } catch { meta = null; }
-      let side = cameraSide({ lensModel: meta?.LensModel || meta?.lensModel || '' });
-      if (!side) side = cameraSide(readExif(new Uint8Array(await raw.arrayBuffer())));
-      // Nur auf 3:4 zuschneiden, nicht spiegeln: die Kamera-App speichert das Selfie schon richtig herum.
+      const own = readExif(new Uint8Array(await raw.arrayBuffer()));
+      const lens = meta?.LensModel || meta?.lensModel || own.lensModel || '';
+      const side = cameraSide({ lensModel: lens });
+      // Nur auf 3:4 zuschneiden. Das Selfie ist von der Kamera-App gespiegelt gespeichert; zurückgespiegelt wird
+      // beim Speichern, je nachdem, auf welcher Seite das Foto am Ende liegt (Tippen tauscht).
       const blob = await crop34(raw.type ? raw : new Blob([raw], { type: 'image/jpeg' }));
-      return { blob, url: URL.createObjectURL(blob), side };
+      const bmp = await createImageBitmap(raw);
+      const dbg = `Objektiv „${lens || '–'}“, Modell „${meta?.Model || own.model || '–'}“, Brennweite ${meta?.FocalLength || own.focal || '–'}, ${bmp.width}×${bmp.height}, EXIF-Felder ${meta ? Object.keys(meta).length : 0}`;
+      bmp.close?.();
+      return { blob, url: URL.createObjectURL(blob), side, flipFront: true, dbg };
     },
   };
 }
@@ -345,24 +350,42 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     extra.replaceChildren(ta, place);
   }
 
+  // Anzeige: im Abschluss groß das Rückfoto, klein (Ecke) das Frontfoto; Tippen auf das kleine tauscht (wie BeReal).
+  // Kamera-App-Selfies sind noch gespiegelt (so speichert die Pixel-Kamera sie) und werden beim Speichern
+  // zurückgespiegelt; damit die Vorschau dem Ergebnis entspricht, wird das Frontfoto hier per CSS gespiegelt.
+  const known = () => st.shots[st.order[0]]?.side != null; // Kamera des 1. Fotos erkannt?
+  const what = (slot) => (slot === 'front' ? 'Selfie' : 'Rückfoto');
   function draw() {
     const cur = side();
     const shot = st.shots[cur];
     const last = st.i === st.order.length - 1;
     const other = st.order[1 - st.i];
+    const app = !!myCam.app;
     st.review = st.review || (last && !!shot);
-    const shown = shot || (st.review ? st.shots[other] : null);
-    label.textContent = st.review ? 'Speichern' : `${st.i + 1}/2 ${NAME[cur]}`;
+    let big = null;
+    let small = null;
+    if (st.review) {
+      big = st.shots.back ? 'back' : st.shots.front ? 'front' : null;
+      small = st.shots.back && st.shots.front ? 'front' : null;
+    } else if (shot) big = cur;
+    label.textContent = st.review ? 'Speichern' : app ? `Foto ${st.i + 1}/2` : `${st.i + 1}/2 ${NAME[cur]}`;
     video.classList.toggle('mirror', cur === 'front');
-    video.hidden = !!shown;
-    hint.hidden = !!shown;
-    hint.textContent = st.i === 0
-      ? 'Auslöser öffnet die Kamera-App. Ob Front- oder Rückkamera, erkennt DayTracker selbst.'
-      : `Auslöser öffnet die Kamera-App. Jetzt die ${NAME[cur]} nehmen.`;
-    still.hidden = !shown;
-    if (shown) still.src = shown.url;
-    inset.hidden = !(st.i === 1 && shot && st.shots[other]);
-    if (!inset.hidden) inset.src = st.shots[other].url;
+    video.hidden = !!big;
+    hint.hidden = !!big;
+    hint.textContent = st.i === 0 || !known()
+      ? 'Auslöser öffnet die Kamera-App.'
+      : `Auslöser öffnet die Kamera-App. Jetzt das ${what(cur)}.`;
+    const flip = (slot) => slot === 'front' && !!st.shots.front?.flipFront;
+    still.hidden = !big;
+    if (big) {
+      still.src = st.shots[big].url;
+      still.classList.toggle('mirror', flip(big));
+    }
+    inset.hidden = !small;
+    if (small) {
+      inset.src = st.shots[small].url;
+      inset.classList.toggle('mirror', flip(small));
+    }
     const c = [];
     if (st.review) {
       c.push(btn('Zurück', 'cam-back', () => {
@@ -372,9 +395,8 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
         start(cur);
       }), btn('Speichern', 'cam-save', () => save(), 'btn primary'));
     } else if (!shot) {
-      // links: Reihenfolge tauschen (nur vor dem ersten Foto), Mitte: Auslöser, rechts: ohne zweites Foto weiter
-      // In der App unnötig: welche Kamera es war, wird erkannt.
-      c.push(st.i === 0 && !myCam.app
+      // links: Reihenfolge tauschen (nur Browser, vor dem ersten Foto), Mitte: Auslöser, rechts: ohne zweites Foto weiter
+      c.push(st.i === 0 && !app
         ? btn(cur === 'back' ? '⇄ Selfie zuerst' : '⇄ Rückkamera zuerst', 'cam-swap', () => {
           st.order.reverse();
           draw();
@@ -382,14 +404,16 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
         }, 'btn small')
         : h('span'));
       c.push(h('button', { class: 'cam-shutter', type: 'button', id: 'cam-shutter', 'aria-label': 'Auslösen', disabled: !ready, onclick: shoot }));
-      c.push(last ? btn(`Ohne ${cur === 'front' ? 'Frontfoto' : 'Rückfoto'} weiter`, 'cam-skip', () => {
+      const skip = !app ? `Ohne ${cur === 'front' ? 'Frontfoto' : 'Rückfoto'} weiter` : known() ? `Ohne ${what(cur)} weiter` : 'Ohne 2. Foto weiter';
+      c.push(last ? btn(skip, 'cam-skip', () => {
         st.review = true;
         myCam.stop();
         live = '';
         draw();
       }, 'btn small') : h('span'));
     } else {
-      c.push(btn('Nochmal', 'cam-retake', () => retake()), btn(`Weiter zur ${NAME[other]}`, 'cam-next', () => {
+      const next = !app ? `Weiter zur ${NAME[other]}` : known() ? `Weiter zum ${what(other)}` : 'Weiter zum 2. Foto';
+      c.push(btn('Nochmal', 'cam-retake', () => retake()), btn(next, 'cam-next', () => {
         st.i = 1;
         draw();
         if (live !== other) start(other);
@@ -400,6 +424,11 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     drawZoom();
     drawExtra();
   }
+  inset.onclick = () => {
+    if (!st.review || !st.shots.back || !st.shots.front) return;
+    [st.shots.back, st.shots.front] = [st.shots.front, st.shots.back];
+    draw();
+  };
 
   function retake() {
     st.shots[side()] = null;
@@ -419,9 +448,14 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
       msg.textContent = '';
       if (shot.side && shot.side !== cur) {
         if (st.i === 0) st.order.reverse(); // erstes Foto war die andere Kamera: Reihenfolge anpassen
-        else msg.textContent = 'Das sieht nach derselben Kamera aus wie Foto 1. Mit „Zurück“ neu aufnehmen.';
+        else if (!known()) { // 1. Foto nicht erkannt, 2. schon: 1. Foto auf die andere Seite
+          st.shots[cur] = st.shots[shot.side];
+          st.shots[shot.side] = null;
+          st.order.reverse();
+        } else msg.textContent = 'Das sieht nach derselben Kamera aus wie Foto 1. Tippe auf das kleine Foto zum Tauschen oder nimm es mit „Zurück“ neu auf.';
       }
       st.shots[side()] = shot;
+      if (myCam.app && !shot.side) console.info('DailyShot: Kamera nicht erkannt', shot.dbg);
     } catch (e) {
       const m = String(e?.message || e);
       msg.textContent = /cancel/i.test(m) ? '' : 'Aufnahme fehlgeschlagen: ' + m; // Abbruch in der Kamera-App: still
@@ -431,12 +465,20 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     }
     st.busy = false;
     draw();
+    if (st.review) showDebug();
     // Nach dem ersten Foto gleich die andere Kamera starten (verdeckt vom Standbild), damit „Weiter“ schnell geht.
     if (st.i === 0) start(st.order[1]);
     else {
       myCam.stop();
       live = '';
     }
+  }
+
+  // Vorübergehend: Wenn die Kamera nicht erkannt wurde, die gelesenen Angaben anzeigen (für die Fehlersuche).
+  function showDebug() {
+    const unk = ['back', 'front'].map((k) => st.shots[k]).filter((x) => x && myCam.app && !x.side);
+    if (!unk.length || msg.textContent) return;
+    msg.textContent = 'Kamera nicht erkannt (bitte Screenshot an Claude): ' + unk.map((x) => x.dbg).join(' | ');
   }
 
   async function save() {
@@ -446,7 +488,8 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     msg.textContent = 'Speichere …';
     try {
       const keep = st.placeState !== 'entfernt' && st.placeState !== 'aus';
-      const id = await savePhoto({ day, src: 'kamera', back: st.shots.back?.blob || null, front: st.shots.front?.blob || null,
+      const front = st.shots.front?.flipFront ? await crop34(st.shots.front.blob, true) : st.shots.front?.blob || null;
+      const id = await savePhoto({ day, src: 'kamera', back: st.shots.back?.blob || null, front,
         caption: st.caption, place: keep && st.place ? st.place : null, pos: keep && !st.place ? st.pos : null });
       closeCamera();
       onSaved(id);

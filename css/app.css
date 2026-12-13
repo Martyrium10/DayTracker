@@ -958,7 +958,7 @@ body.pv-open { overflow: hidden; }
 .pv-x { background: none; border: 0; color: #aaa; font: inherit; cursor: pointer; padding: 2px 6px; }
 .pv-x:hover { color: #fff; }
 .pv-cap .row { margin-top: 6px; }
-.cam-inset { position: absolute; top: 3%; left: 6%; width: 26%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 2px solid #000; }
+.cam-inset { position: absolute; top: 3%; left: 6%; width: 26%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 2px solid #000; cursor: pointer; }
 .cam-msg { text-align: center; margin: 6px 16px; color: #ccc; font-size: 0.9rem; min-height: 1.2em; }
 .cam-controls { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px 24px; min-height: 104px; }
 .cam-controls.shoot { display: grid; grid-template-columns: 1fr auto 1fr; }

@@ -44,6 +44,10 @@ function parseTiff(v, t, out) {
       const type = u16(e + 2);
       const count = u32(e + 4);
       if (tag === 0x8769) ifd(t + u32(e + 8), depth + 1); // Exif-Unterverzeichnis
+      else if (tag === 0x920a && type === 5) { // Brennweite (Bruch)
+        const o = t + u32(e + 8);
+        if (o + 8 <= v.byteLength && u32(o + 4)) out.focal = Math.round((u32(o) / u32(o + 4)) * 100) / 100 + ' mm';
+      }
       else if (TAGS[tag] && type === 2) out[TAGS[tag]] = str(count <= 4 ? e + 8 : t + u32(e + 8), count);
     }
   };
