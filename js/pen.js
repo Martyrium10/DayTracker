@@ -32,13 +32,16 @@ const el = (tag, attrs) => {
  * @param {boolean} [o.half=false] nur Dreieck oben links + Diagonale
  * @param {number} [o.width=2]  Strichbreite in Pixeln
  * @param {number} [o.density=1] höher = dichter
+ * @param {boolean} [o.vertical=false] stehender Balken, von unten ausgemalt: gleiche Striche wie
+ *   bei einem liegenden Balken, nur um 90° gedreht (sonst werden sie in schmalen, hohen Flächen
+ *   zu kurzen, weit auseinanderliegenden Zacken)
  */
-export function hatch({ seed, aspect = 1, half = false, width = 2, density = 1 }) {
+export function hatch({ seed, aspect = 1, half = false, width = 2, density = 1, vertical = false }) {
   const rnd = seeded(seed);
   const r = (a, b) => a + rnd() * (b - a);
   const H = 20;
-  const W = H * aspect;
-  const svg = el('svg', { class: 'hatch', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  const W = H * (vertical ? 1 / aspect : aspect);
+  const svg = el('svg', { class: 'hatch', viewBox: vertical ? `0 0 ${H} ${W}` : `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
 
   // Punkt auf der Linie x + y = c: an der Wand links/unten (side 0) oder oben/rechts (side 1).
   const wall = (c, side) =>
@@ -67,7 +70,8 @@ export function hatch({ seed, aspect = 1, half = false, width = 2, density = 1 }
   }
   // Wendepunkte: mal spitz, mal als enger, gestauchter Bogen (schmales U)
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-  const f2 = (p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
+  // stehend: (x, y) → (H − y, W − x); Start unten, Striche bleiben „/“-schräg
+  const f2 = (p) => (vertical ? `${(H - p[1]).toFixed(2)} ${(W - p[0]).toFixed(2)}` : `${p[0].toFixed(2)} ${p[1].toFixed(2)}`);
   const round = pts.map((p, i) => i > 0 && i < pts.length - 1 && rnd() < 0.5);
   const into = [], out = [];
   pts.forEach((p, i) => {

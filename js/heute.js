@@ -8,7 +8,7 @@ import { h } from './ui.js';
 import * as sync from './sync.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
-import { box, dayPage, fmt1, sleepMinutes, fmtDuration } from './tracker.js';
+import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue } from './todos.js';
 import { isApp } from './native.js';
 import { photoCard } from './fotos.js';
@@ -89,7 +89,7 @@ function todayPage(day) {
     if (!root.isConnected) return;
     const left = h('div', { class: 'col' }, scheduleCard());
     const top = morningTop();
-    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), momentCard(), photoCard(day));
+    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), momentCard('mood'), momentCard('energy'), photoCard(day));
     body.replaceChildren(...[
       top ? sleepCard(true) : null,
       plan.closedAt ? h('div', { class: 'banner closed', id: 'closed-banner' },
@@ -224,7 +224,7 @@ function todayPage(day) {
       showPicker ? todoPicker(day, tasks, { onChange: () => {} }) : null);
   }
 
-  // --- Gewohnheiten + Momentstimmung ---
+  // --- Gewohnheiten ---
   function habitsCard() {
     const grid = h('div', { class: 'hgrid', id: 'today-habits' }, HABITS.map((hb) => {
       const st = tag.habits[hb.id] || '';
@@ -242,35 +242,37 @@ function todayPage(day) {
     return h('div', { class: 'card c-habits' }, h('h3', { class: 'hand' }, 'Gewohnheiten'), grid);
   }
 
-  // --- Momentstimmung: eigene kleine Karte unter den Gewohnheiten ---
-  function momentCard() {
-    const moments = tag.moments.length
-      ? h('ul', { class: 'mlist', id: 'moment-list' }, [...tag.moments].sort((a, b) => (a.t || '').localeCompare(b.t || '')).map((m) =>
+  // --- Momentstimmung / Momentenergie: je eine kleine Karte unter den Gewohnheiten ---
+  function momentCard(kind) {
+    const K = MOMENT_KINDS[kind];
+    const list = tag[K.field];
+    const items = list.length
+      ? h('ul', { class: 'mlist', id: `${K.id}-list` }, [...list].sort((a, b) => (a.t || '').localeCompare(b.t || '')).map((m) =>
         h('li', {}, h('span', { class: 'muted' }, m.t), h('span', { class: 'hand mv' }, fmt1(m.v)), h('span', { class: 'mw' }, m.why || ''),
-          h('button', { type: 'button', class: 'btn small x', 'aria-label': 'Momentstimmung löschen', onclick: async () => {
-            await updateDay(day, (d) => (d.moments = d.moments.filter((x) => x.id !== m.id)));
+          h('button', { type: 'button', class: 'btn small x', 'aria-label': `${K.one} löschen`, onclick: async () => {
+            await updateDay(day, (d) => (d[K.field] = d[K.field].filter((x) => x.id !== m.id)));
             tag = await getDay(day);
             draw();
           } }, '×'))))
       : null;
-    return h('div', { class: 'card c-moment', id: 'moment-card' }, h('h3', { class: 'hand' }, 'Momentstimmung'), momentForm(), moments);
+    return h('div', { class: `card c-moment k-${kind}`, id: `${K.id}-card` }, h('h3', { class: 'hand' }, K.one), momentForm(K), items);
   }
 
-  function momentForm() {
-    const range = h('input', { type: 'range', min: '1', max: '5', step: '0.1', value: '3', id: 'mom-range', 'aria-label': 'Stimmung 1 bis 5' });
-    const val = h('span', { class: 'hand mom-val', id: 'mom-val' }, '3,0');
+  function momentForm(K) {
+    const range = h('input', { type: 'range', min: '1', max: '5', step: '0.1', value: '3', id: `${K.pre}-range`, 'aria-label': `${K.what} 1 bis 5` });
+    const val = h('span', { class: 'hand mom-val', id: `${K.pre}-val` }, '3,0');
     range.oninput = () => (val.textContent = fmt1(Number(range.value)));
-    const why = h('input', { type: 'text', id: 'mom-why', placeholder: 'Grund (optional)' });
-    return h('form', { class: 'moment', id: 'moment-form', onsubmit: async (e) => {
+    const why = h('input', { type: 'text', id: `${K.pre}-why`, placeholder: 'Grund (optional)' });
+    return h('form', { class: 'moment', id: `${K.id}-form`, onsubmit: async (e) => {
         e.preventDefault();
         const m = { id: Math.random().toString(36).slice(2, 10), t: fmtClock(new Date()), v: Math.round(Number(range.value) * 10) / 10, why: why.value.trim() };
-        await updateDay(day, (d) => d.moments.push(m));
+        await updateDay(day, (d) => d[K.field].push(m));
         tag = await getDay(day);
         draw();
-        toast('Momentstimmung eingetragen');
+        toast(`${K.one} eingetragen`);
       } },
       h('div', { class: 'mom-row' }, h('span', { class: 'muted' }, '1'), range, h('span', { class: 'muted' }, '5'), val),
-      h('div', { class: 'mom-row' }, why, h('button', { type: 'submit', class: 'btn primary small', id: 'mom-save' }, 'Eintragen')));
+      h('div', { class: 'mom-row' }, why, h('button', { type: 'submit', class: 'btn primary small', id: `${K.pre}-save` }, 'Eintragen')));
   }
 
   const unsub = sync.onSyncState((st) => {
@@ -297,20 +299,27 @@ function eveningView(step) {
     ...[demoBanner(), steps].filter(Boolean));
 
   if (step === 1) {
-    // Momentstimmungen des Tages zur Orientierung (nur lesen, nur wenn es welche gab)
-    const moments = h('div', { hidden: true });
-    getDay(day).then((d) => {
-      if (!d.moments.length) return;
-      moments.hidden = false;
-      moments.className = 'card c-moment moments-ro';
-      moments.id = 'day-moments';
-      moments.append(h('h3', { class: 'hand' }, 'Momentstimmungen heute'),
-        h('ul', { class: 'mlist' }, [...d.moments].sort((x, y) => (x.t || '').localeCompare(y.t || '')).map((m) =>
-          h('li', {}, h('span', { class: 'muted' }, m.t), h('span', { class: 'hand mv' }, fmt1(m.v)), h('span', { class: 'mw' }, m.why || '')))));
-    });
+    // Momentstimmungen und -energie des Tages zur Orientierung (nur lesen, nur wenn es welche gab)
+    const roCard = (kind) => {
+      const K = MOMENT_KINDS[kind];
+      const card = h('div', { hidden: true });
+      getDay(day).then((d) => {
+        if (!d[K.field].length) return;
+        card.hidden = false;
+        card.className = `card c-moment moments-ro k-${kind}`;
+        card.id = `day-${K.id}s`;
+        card.append(h('h3', { class: 'hand' }, `${K.many} heute`),
+          h('ul', { class: 'mlist' }, [...d[K.field]].sort((x, y) => (x.t || '').localeCompare(y.t || '')).map((m) =>
+            h('li', {}, h('span', { class: 'muted' }, m.t), h('span', { class: 'hand mv' }, fmt1(m.v)), h('span', { class: 'mw' }, m.why || '')))));
+      });
+      return card;
+    };
+    const moments = roCard('mood');
+    const emoments = roCard('energy');
     root.append(
       dayPage(day, { embed: true, demo: demoTags() }),
       moments,
+      emoments,
       h('div', { class: 'row end' },
         h('a', { class: 'btn', href: '#heute' }, 'Abbrechen'),
         h('a', { class: 'btn primary-link', href: '#heute/abend/2', id: 'to-step-2' }, 'Weiter: Morgen planen →')));
