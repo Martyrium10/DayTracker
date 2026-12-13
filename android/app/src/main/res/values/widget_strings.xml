@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_today_name">Heute</string>
+    <string name="wg_today_desc">Ziele, Zeitblöcke, Termine und To-dos für heute</string>
+    <string name="wg_todos_name">To-dos</string>
+    <string name="wg_todos_desc">Alle aktiven To-dos, abhakbar</string>
+    <string name="wg_empty">App einmal öffnen, dann erscheinen hier deine Daten.</string>
+    <string name="wg_todos_empty">Keine offenen To-dos.</string>
+    <string name="wg_channel">Tagesübersicht</string>
+    <string name="wg_channel_desc">Dauerhafte Übersicht: Zeitblöcke, Tagesziele, To-dos</string>
+</resources>

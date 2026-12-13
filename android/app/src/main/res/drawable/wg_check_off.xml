@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offener Kreis (wie in der App, nur ohne Handschrift-Zufall) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:pathData="M12,3.2a8.8,8.8 0,1 1,-0.01 0z"
+        android:strokeColor="@color/wg_muted"
+        android:strokeWidth="1.7"
+        android:fillColor="#00000000" />
+</vector>

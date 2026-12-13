@@ -11,6 +11,7 @@ import { applyTheme } from './theme.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
 import { initNotify, listenTaps } from './notify.js';
+import { initWidget, listenOpen } from './widget.js';
 
 const TABS = [
   ['heute', 'Heute'],
@@ -46,6 +47,7 @@ let started = false;
 async function boot() {
   applyTheme();
   listenTaps();
+  listenOpen();
   if (!crypto.subtle) {
     mount(h('p', { class: 'loading' }, 'Dieser Browser unterstützt keine Verschlüsselung (nur über https nutzbar).'));
     return;
@@ -61,6 +63,7 @@ function startApp() {
     started = true;
     sync.initSync();
     initNotify();
+    initWidget();
     window.addEventListener('hashchange', render);
   }
   render();

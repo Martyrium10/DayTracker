@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(DayWidgetPlugin.class); // eigener Baustein: Widgets + Tagesübersicht
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

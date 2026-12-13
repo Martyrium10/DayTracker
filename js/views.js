@@ -15,6 +15,7 @@ import * as drive from './drive.js';
 import * as sync from './sync.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
+import * as widget from './widget.js';
 import { isApp } from './native.js';
 import { themeChoice } from './theme.js';
 
@@ -196,6 +197,10 @@ function notifyCard() {
         msg.show('Kommt gleich. Gern die App dafür schließen.');
       });
       children.push(h('p', { class: 'small' }, 'Status: erlaubt'));
+      const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
+      ong.onchange = () => widget.setOngoing(ong.checked);
+      children.push(h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft anzeigen')),
+        h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, Tagesziele und To-dos für heute. Weggewischt erscheint sie gleich wieder; ausschalten nur hier.'));
       if (!exact) {
         const ex = h('button', { class: 'btn', id: 'notify-exact' }, 'Genaue Uhrzeit erlauben');
         ex.onclick = () => notify.openExactSetting().then(render);
