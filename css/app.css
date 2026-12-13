@@ -936,11 +936,27 @@ body.pv-open { overflow: hidden; }
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 .cam-label { flex: 1; font-weight: 600; }
-.cam-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.cam-video, .cam-still { max-width: 100%; max-height: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; background: #111; height: 100%; }
-.cam-video.mirror { transform: scaleX(-1); }
-.cam-video[hidden], .cam-still[hidden], .cam-inset[hidden] { display: none; }
-.cam-inset { position: absolute; top: 3%; left: 6%; width: 26%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 2px solid #000; }
+.cam-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.cam-frame { position: relative; width: 300px; height: 400px; }
+.cam-video, .cam-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 14px; background: #111; }
+.cam-video.mirror, .cam-still.mirror, .cam-inset.mirror { transform: scaleX(-1); }
+.cam-video[hidden], .cam-still[hidden], .cam-inset[hidden], .cam-zoom[hidden], .cam-extra[hidden] { display: none; }
+/* App: statt Live-Bild ein Hinweis; der Auslöser öffnet die Kamera-App */
+.cam-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; border-radius: 14px; background: #111; color: #aaa; }
+.cam-hint[hidden] { display: none; }
+.cam-zoom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); }
+.cam-z { min-width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.15); color: #fff; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 0 6px; }
+.cam-z.on { background: #fff; color: #000; }
+.cam-extra { padding: 4px 16px 0; max-width: 640px; width: 100%; margin: 0 auto; }
+.cam-caption, .pv-cap-input, .gal-form textarea {
+  width: 100%; font: inherit; color: #eee; background: #1b1b1f; border: 1px solid #444; border-radius: 8px; padding: 8px 10px; resize: vertical;
+}
+.gal-form textarea { color: var(--text); background: var(--bg); border-color: var(--line); }
+.cam-place, .pv-place { margin: 6px 0 0; font-size: 0.9rem; color: #ccc; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pv-x { background: none; border: 0; color: #aaa; font: inherit; cursor: pointer; padding: 2px 6px; }
+.pv-x:hover { color: #fff; }
+.pv-cap .row { margin-top: 6px; }
+.cam-inset { position: absolute; top: 3%; left: 6%; width: 26%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 2px solid #000; cursor: pointer; }
 .cam-msg { text-align: center; margin: 6px 16px; color: #ccc; font-size: 0.9rem; min-height: 1.2em; }
 .cam-controls { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px 24px; min-height: 104px; }
 .cam-controls.shoot { display: grid; grid-template-columns: 1fr auto 1fr; }

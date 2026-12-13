@@ -7,7 +7,8 @@ import { store } from './store.js';
 import { readExport, runImport } from './bereal.js';
 import { logicalToday, parseDay, validDay } from './plan.js';
 import { openCamera, galleryForm } from './kamera.js';
-import { uploadPending, deletePhoto } from './photos.js';
+import { uploadPending, deletePhoto, updatePhoto, resolvePlaces } from './photos.js';
+import { placeText } from './ort.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
 
@@ -224,7 +225,7 @@ export async function openViewer(day, { index = 0, days = null } = {}) {
       ps.length > 1 ? h('span', { class: 'pv-dots' }, ps.map((_, i) => h('button', { class: 'pv-dot' + (i === st.index ? ' on' : ''), type: 'button', 'aria-label': `Aufnahme ${i + 1}`, onclick: () => {
         Object.assign(st, { index: i, swap: false, bts: false });
         draw();
-      } }))) : null);
+      } }))) : '');
 
     const big = st.swap && p.front && p.back ? p.front : p.back || p.front;
     const small = p.back && p.front ? (st.swap ? p.back : p.front) : null;
@@ -242,7 +243,20 @@ export async function openViewer(day, { index = 0, days = null } = {}) {
     if (p.moment) t += ` · BeReal um ${clock(p.moment)}`;
     if (p.late) t += ' (spät)';
     lines.push(h('p', { class: 'small muted' }, t));
-    if (p.caption) lines.push(h('p', { class: 'pv-caption' }, p.caption));
+    lines.push(captionEl(p, draw));
+    if (p.place || p.placeQ) {
+      const x = h('button', { class: 'pv-x', type: 'button', id: 'pv-place-del', title: 'Ort entfernen', 'aria-label': 'Ort entfernen' }, '×');
+      x.onclick = async () => {
+        if (!x.dataset.sure) {
+          x.dataset.sure = '1';
+          x.textContent = 'Ort entfernen?';
+          return;
+        }
+        await updatePhoto(p, { place: null, placeQ: null });
+        draw();
+      };
+      lines.push(h('p', { class: 'small pv-place', id: 'pv-place' }, '⌖ ', p.place ? placeText(p.place) : h('span', { class: 'muted' }, 'Ort wird ermittelt, sobald Internet da ist'), ' ', x));
+    }
     if (p.music) lines.push(h('p', { class: 'small' }, `♪ ${p.music.track}${p.music.artist ? ' – ' + p.music.artist : ''}`));
     const links = [];
     if (p.loc) links.push(h('a', { class: 'btn small', target: '_blank', rel: 'noopener noreferrer', id: 'pv-map',
@@ -282,6 +296,31 @@ export async function openViewer(day, { index = 0, days = null } = {}) {
   el.tabIndex = -1;
   el.focus();
   draw();
+}
+
+/** Beschreibung anzeigen; „✎“ öffnet ein Textfeld zum Ändern. */
+function captionEl(p, redraw) {
+  const wrap = h('div', { class: 'pv-cap', id: 'pv-cap' });
+  const show = () => {
+    const edit = h('button', { class: 'pv-x', type: 'button', id: 'pv-cap-edit', 'aria-label': 'Beschreibung bearbeiten', title: 'Beschreibung bearbeiten' }, p.caption ? '✎' : '✎ Beschreibung');
+    edit.onclick = editMode;
+    wrap.replaceChildren(p.caption ? h('p', { class: 'pv-caption' }, p.caption, ' ', edit) : h('p', {}, edit));
+  };
+  const editMode = () => {
+    const ta = h('textarea', { class: 'pv-cap-input', id: 'pv-cap-input', rows: 3, maxlength: 2000, placeholder: 'Beschreibung' });
+    ta.value = p.caption || '';
+    const save = h('button', { class: 'btn small primary', type: 'button', id: 'pv-cap-save' }, 'Speichern');
+    save.onclick = async () => {
+      save.disabled = true;
+      await updatePhoto(p, { caption: ta.value.trim() || null });
+      redraw();
+    };
+    ta.onkeydown = (e) => e.stopPropagation(); // Pfeiltasten nicht zum Blättern
+    wrap.replaceChildren(ta, h('div', { class: 'row tight' }, save, h('button', { class: 'btn small', type: 'button', onclick: show }, 'Abbrechen')));
+    ta.focus();
+  };
+  show();
+  return wrap;
 }
 
 function mediaEl(m, cls, autoplay = false) {
@@ -434,5 +473,8 @@ export function importCard() {
 
 // Wartende Fotos hochladen, sobald der Abgleich wieder klappt
 sync.onSyncState((st) => {
-  if (st.status === 'ok') uploadPending();
+  if (st.status === 'ok') {
+    uploadPending();
+    resolvePlaces();
+  }
 });

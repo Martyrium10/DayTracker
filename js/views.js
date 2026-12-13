@@ -18,6 +18,7 @@ import * as notify from './notify.js';
 import * as widget from './widget.js';
 import { isApp } from './native.js';
 import { themeChoice } from './theme.js';
+import { placeOn, setPlaceOn } from './ort.js';
 import { demoOn, setDemoOn } from './demo.js';
 
 export const views = {
@@ -40,6 +41,7 @@ function settings({ onLock }) {
     isApp() ? notifyCard() : null,
     isApp() ? widgetCard() : null,
     isApp() ? photoRemindCard() : null,
+    photoPlaceCard(),
     isApp() ? null : importCard(),
     passwordCard(),
     demoCard(),
@@ -268,6 +270,14 @@ function photoRemindCard() {
     h('h3', {}, 'Tagesfoto-Erinnerung'),
     h('p', { class: 'small muted' }, 'Eine Benachrichtigung pro Tag, solange es noch kein Tagesfoto gibt. Bei „zufällig“ ist die Uhrzeit jeden Tag anders. Gilt pro Gerät.'),
     h('div', { class: 'row' }, h('label', { class: 'check', for: 'pr-on' }, on, h('span', {}, 'Erinnern')), mode, at, range));
+}
+
+function photoPlaceCard() {
+  const on = h('input', { type: 'checkbox', id: 'pp-on', checked: placeOn(), onchange: () => setPlaceOn(on.checked) });
+  return h('div', { class: 'card', id: 'photo-place-card' },
+    h('h3', {}, 'Tagesfoto: Ort'),
+    h('p', { class: 'small muted' }, 'Speichert zu neuen Fotos den ungefähren Ort (Stadtteil, Stadt, Land), verschlüsselt wie alles andere. Die Namen kommen von OpenStreetMap; dorthin geht nur die auf etwa 100 m gerundete Position. Gilt pro Gerät.'),
+    h('label', { class: 'check', for: 'pp-on' }, on, h('span', {}, 'Ort speichern')));
 }
 
 function passwordCard() {

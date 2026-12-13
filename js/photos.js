@@ -2,6 +2,8 @@
 // Bereich „foto“ (ein Eintrag pro Aufnahme, läuft über den normalen Abgleich):
 //   { day: 'JJJJ-MM-TT', takenAt: ISO, src: 'bereal'|'kamera', late, moment, caption,
 //     loc: { lat, lon }, music: { track, artist },
+//     place: { district, city, country } (ungefährer Ort, nur Namen), placeQ: { lat, lon } (gerundet;
+//       nur solange die Namen noch nicht geholt werden konnten, z. B. ohne Netz),
 //     back: { o, t, mime, w, h }, front: { … }, bts: { o, mime } }
 // o / t = Drive-Datei-ID von Original / Vorschau. Die Dateien liegen verschlüsselt im
 // Drive-Unterordner dt-fotos; einmal geladen, bleiben sie verschlüsselt im Gerätespeicher.
@@ -10,6 +12,7 @@ import { store, keyring, onChange } from './store.js';
 import { blobs, meta } from './db.js';
 import { encryptBytes, decryptBytes, randomId } from './crypto.js';
 import * as drive from './drive.js';
+import { placeName } from './ort.js';
 
 export const PHOTO_COLL = 'foto';
 export const THUMB_W = 360;
@@ -177,8 +180,11 @@ async function keepLocal(bytes) {
  * Neues Tagesfoto speichern. back/front: Blob (front optional).
  * Gibt die ID zurück; das Hochladen läuft danach im Hintergrund.
  */
-export async function savePhoto({ day, takenAt = new Date().toISOString(), src = 'kamera', back, front }) {
+export async function savePhoto({ day, takenAt = new Date().toISOString(), src = 'kamera', back, front, caption = '', place = null, pos = null }) {
   const data = { day, takenAt, src };
+  if (caption.trim()) data.caption = caption.trim();
+  if (place) data.place = place;
+  else if (pos) data.placeQ = pos;
   for (const [side, blob] of [['back', back], ['front', front]]) {
     if (!blob) continue;
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -192,7 +198,45 @@ export async function savePhoto({ day, takenAt = new Date().toISOString(), src =
   await setPending([...(await getPending()), { id, data }]);
   changed();
   uploadPending();
+  if (data.placeQ) resolvePlaces();
   return id;
+}
+
+/** Angaben eines Fotos ändern (z. B. Beschreibung, Ort). Felder mit null/'' werden entfernt. */
+export async function updatePhoto(p, patch) {
+  const apply = (data) => {
+    const out = { ...data, ...patch };
+    for (const k of Object.keys(patch)) if (patch[k] == null || patch[k] === '') delete out[k];
+    return out;
+  };
+  const pend = await getPending();
+  const i = pend.findIndex((x) => x.id === p.id);
+  if (i >= 0) {
+    pend[i] = { ...pend[i], data: apply(pend[i].data) };
+    await setPending(pend);
+  } else {
+    const { id, pending: _p, ...data } = p;
+    const cur = (await store.get(PHOTO_COLL, id)) || data;
+    await store.put(PHOTO_COLL, apply(cur), id);
+  }
+  changed();
+}
+
+let resolving = null;
+/** Ortsnamen für Fotos nachholen, bei denen es beim Speichern nicht ging (placeQ → place). */
+export function resolvePlaces() {
+  resolving ||= (async () => {
+    for (const p of await allPhotos()) {
+      if (!p.placeQ || p.place) continue;
+      try {
+        const place = await placeName(p.placeQ);
+        await updatePhoto(p, { place, placeQ: null });
+      } catch {
+        return; // kein Netz: beim nächsten Mal
+      }
+    }
+  })().finally(() => (resolving = null));
+  return resolving;
 }
 
 async function size(blob) {
