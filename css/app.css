@@ -486,6 +486,9 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .field label { margin-top: 12px; }
 .frow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .frow input[type='text'] { flex: 1; }
+#ed-remind-before { flex-wrap: wrap; }
+#ed-remind-before button { white-space: nowrap; }
+#ed-remind-info { flex-basis: 100%; }
 .wdays { display: flex; gap: 3px; margin-top: 6px; flex-basis: 100%; }
 .wdays button { font: inherit; font-size: 0.85rem; width: 34px; padding: 4px 0; border-radius: 6px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
 .wdays button.on { background: var(--accent); border-color: var(--accent); color: #170d27; font-weight: 600; }
