@@ -13,7 +13,7 @@ import { checkSvg, applyDone, plannedFor, doneOn, fmtDue } from './todos.js';
 import { isApp } from './native.js';
 import { photoCard } from './fotos.js';
 import {
-  isDemo, setDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
+  isDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
   timeline, goalsEditor, blockPlanner, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
 } from './plan.js';
 
@@ -24,20 +24,6 @@ const EVENING_LATER_KEY = 'dt_eveningLater'; // Datum, an dem „Später“ gew�
 export const eveningTime = () => localStorage.getItem(EVENING_KEY) ?? '21:00';
 
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
-
-function demoButton() {
-  return h('button', {
-    class: 'btn small' + (isDemo() ? ' on' : ''), type: 'button', id: 'demo-toggle',
-    title: 'Einen gefüllten Tag anzeigen (wird nicht gespeichert)',
-    onclick: () => {
-      setDemo(!isDemo());
-      rerender();
-    },
-  }, isDemo() ? 'Beispieldaten aus' : 'Beispieldaten');
-}
-const demoBanner = () => (isDemo()
-  ? h('div', { class: 'banner demo', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Daten bleiben unberührt.')
-  : null);
 
 let toastTimer = null;
 function toast(text) {
@@ -68,9 +54,8 @@ function todayPage(day) {
   root.append(
     h('div', { class: 'thead' }, nav,
       h('div', { class: 'row tight' },
-        h('a', { class: 'btn small evening-btn', href: '#heute/abend/1', id: 'evening-start' }, '☾ Abendroutine'),
-        demoButton())),
-    ...[demoBanner(), body, h('div', { class: 'toast', id: 'htoast', hidden: true, role: 'status' })].filter(Boolean));
+        h('a', { class: 'btn small evening-btn', href: '#heute/abend/1', id: 'evening-start' }, '☾ Abendroutine'))),
+    body, h('div', { class: 'toast', id: 'htoast', hidden: true, role: 'status' }));
 
   let plan, tag, tasks, events, calStatus, prevSleep, closedYesterday;
   let showPicker = false;
@@ -208,7 +193,7 @@ function todayPage(day) {
       if (t.prio === 'hoch' && !done) meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
       if (t.repeat?.type) meta.push(h('span', {}, '↻'));
       li.append(h('div', { class: 'trow' }, check,
-        h('a', { class: 'tmain', href: isDemo() ? null : `#todos/aktiv/alle/${t.id}` }, h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), meta.length ? h('div', { class: 'tmeta' }, meta) : null),
+        h('a', { class: 'tmain', href: `#todos/aktiv/alle/${t.id}` }, h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), meta.length ? h('div', { class: 'tmeta' }, meta) : null),
         done ? null : h('button', { type: 'button', class: 'btn small x', title: 'Nicht mehr für heute', 'aria-label': 'Nicht mehr für heute', onclick: async () => {
           t.planned = '';
           await saveTask(t);
@@ -294,9 +279,8 @@ function eveningView(step) {
     h('a', { href: '#heute/abend/2', class: step === 2 ? 'on' : '', id: 'step-2' }, '② Morgen planen'));
   root.append(
     h('div', { class: 'thead' },
-      h('h2', { class: 'hand day-h' }, 'Abendroutine', h('span', { class: 'day-sub' }, longDate(day))),
-      demoButton()),
-    ...[demoBanner(), steps].filter(Boolean));
+      h('h2', { class: 'hand day-h' }, 'Abendroutine', h('span', { class: 'day-sub' }, longDate(day)))),
+    steps);
 
   if (step === 1) {
     // Momentstimmungen und -energie des Tages zur Orientierung (nur lesen, nur wenn es welche gab)
