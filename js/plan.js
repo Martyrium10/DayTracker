@@ -137,6 +137,7 @@ export function timeline(day, events, blocks, { onBlock, compact = false, select
   for (const b of blocks) {
     const s = minOf(b.from), e = endMin(b.to);
     if (s == null) continue;
+    if (s < lo && e != null && e <= lo && e > s) continue; // ganz vor 7 Uhr bzw. nach Mitternacht: außerhalb der Zeitleiste
     items.push({ kind: 'blk', b, s: Math.max(lo, s), e: Math.min(hi, Math.max(e ?? s + 60, s + 15)), label: `${b.from}–${b.to || '?'}` });
   }
   const px = compact ? 34 : PX;
@@ -445,6 +446,32 @@ export function todoPicker(D, tasks, { onChange } = {}) {
 }
 
 // ---------- Beispieldaten ----------
+// Ein Teil der Beispiel-Zeitblöcke und -Termine liegt um die aktuelle Uhrzeit (heute und morgen),
+// damit „jetzt“ und „als Nächstes“ (Heute-Seite, Widgets, Tagesübersicht) immer etwas zeigen.
+const nowDayMin = () => {
+  const d = new Date();
+  const m = d.getHours() * 60 + d.getMinutes();
+  return d.getHours() < 4 ? m + 1440 : m; // 0–4 Uhr gehört noch zum Vortag
+};
+const hmOf = (m) => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
+const relStart = () => Math.floor(nowDayMin() / 30) * 30 - 30;
+function relBlocks(pre) {
+  const s0 = relStart();
+  return [[0, 90, 'Fokus: Projekt'], [105, 165, 'Spaziergang'], [180, 270, 'Lesen und Abschalten']]
+    .filter(([a, b]) => s0 + b <= 28 * 60)
+    .map(([a, b, title], i) => ({ id: `${pre}r${i}`, title, from: hmOf(s0 + a), to: hmOf(s0 + b), m: [s0 + a, s0 + b] }));
+}
+/** Feste Beispielblöcke + Blöcke um jetzt (feste, die sich überschneiden, fallen weg). */
+function withRel(fixed, pre) {
+  const rel = relBlocks(pre);
+  const toM = (t) => {
+    const v = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    return v < 240 ? v + 1440 : v;
+  };
+  const free = fixed.filter((b) => !rel.some((r) => toM(b.from) < r.m[1] && toM(b.to) > r.m[0]));
+  return [...free, ...rel.map(({ m, ...b }) => b)].sort((a, b) => toM(a.from) - toM(b.from));
+}
+
 function makeDemo() {
   const t0 = logicalToday();
   const t1 = addDays(t0, 1);
@@ -462,10 +489,10 @@ function makeDemo() {
   const planData = {
     [t0]: {
       goals: [{ id: 'g1', text: 'Bewerbung fertig machen', done: true }, { id: 'g2', text: '30 Minuten lesen', done: false }, { id: 'g3', text: 'Vor 23 Uhr ins Bett', done: false }],
-      blocks: [{ id: 'b1', title: 'Fokus: Bewerbung', from: '09:00', to: '11:30' }, { id: 'b2', title: 'Sport', from: '18:00', to: '19:00' }, { id: 'b3', title: 'Lesen', from: '21:30', to: '22:15' }],
+      blocks: withRel([{ id: 'b1', title: 'Fokus: Bewerbung', from: '09:00', to: '11:30' }, { id: 'b2', title: 'Sport', from: '18:00', to: '19:00' }, { id: 'b3', title: 'Lesen', from: '21:30', to: '22:15' }], 'h'),
       closedAt: null,
     },
-    [t1]: { goals: [{ id: 'g4', text: 'Geschenk besorgen', done: false }], blocks: [{ id: 'b4', title: 'Einkaufen', from: '17:00', to: '18:00' }], closedAt: null },
+    [t1]: { goals: [{ id: 'g4', text: 'Geschenk besorgen', done: false }], blocks: withRel([{ id: 'b4', title: 'Einkaufen', from: '17:00', to: '18:00' }], 'm'), closedAt: null },
   };
   return { tag, plan: planData, tasks, lists };
 }
@@ -480,8 +507,18 @@ export function demoEvents(from, to) {
   };
   const ev = (day, title, s, e, extra = {}) => out.push({ id: `demo|${day}|${title}`, title, location: '', allDay: false, start: at(day, s), end: at(day, e), cal: 'Beispiel', ...extra });
   const allDay = (day, title) => out.push({ id: `demo|${day}|${title}`, title, location: '', allDay: true, start: parseDay(day), end: parseDay(addDays(day, 1)), cal: 'Beispiel' });
+  const t0 = logicalToday();
+  const s0 = relStart();
+  const atMin = (day, m) => {
+    const d = parseDay(day);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m);
+  };
   for (let day = from; day < to; day = addDays(day, 1)) {
     const wd = (parseDay(day).getDay() + 6) % 7;
+    // heute und morgen: ein Termin in den nächsten Stunden
+    if ((day === t0 || day === addDays(t0, 1)) && s0 + 150 <= 28 * 60) {
+      out.push({ id: `demo|${day}|rel`, title: 'Telefonat (Beispiel)', location: '', allDay: false, start: atMin(day, s0 + 120), end: atMin(day, s0 + 150), cal: 'Beispiel' });
+    }
     if (wd < 5) ev(day, 'Team-Besprechung', '08:00', '08:30');
     if (wd === 0 || wd === 3) ev(day, 'Telefonat Vermieter', '10:00', '10:30');
     if (wd === 1) ev(day, 'Arzttermin', '15:30', '16:15');

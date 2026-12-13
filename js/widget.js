@@ -77,7 +77,11 @@ export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = '
 async function dayEvents(day) {
   if (!isDemo() && !gcal.isOn()) return [];
   try {
-    return gcal.onDay((await loadEvents(day, addDays(day, 1))).events || [], day);
+    // logischer Tag: 4 Uhr bis 4 Uhr am Folgetag (Termin um 0:30 gehört noch zu heute)
+    const [y, mo, d] = day.split('-').map(Number);
+    const a = new Date(y, mo - 1, d, 4), b = new Date(y, mo - 1, d + 1, 4);
+    return ((await loadEvents(day, addDays(day, 2))).events || [])
+      .filter((e) => (e.allDay ? gcal.onDay([e], day).length > 0 : e.start < b && e.end > a));
   } catch {
     return [];
   }
