@@ -304,10 +304,6 @@ table.month td.wcell { text-align: center; vertical-align: middle; padding: 2px 
 .month-rating { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; }
 .month-rating .smiley svg { width: 30px; height: 30px; }
 .month-rating .sum-label { width: 6.5em; }
-/* Beispieldaten */
-.ptools-r { display: inline-flex; gap: 8px; }
-.pbtn.on { background: var(--p-accent); border-color: var(--p-accent); color: var(--p-bg); }
-.demo-banner { margin-top: 12px; padding: 6px 10px; border: 1.5px dashed var(--p-accent); border-radius: 8px; color: var(--p-accent); font-size: 0.85rem; }
 .ptime .dur { display: inline-block; font-size: 1.6rem; padding-top: 2px; }
 table.month .dcell { color: var(--p-muted); }
 /* Gewohnheiten-Quote unter dem Monat */
@@ -515,6 +511,8 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .thead h2 { margin: 0; }
 button.btn.on { border-color: var(--accent); color: var(--accent); }
 .banner.demo { border-style: dashed; color: var(--accent); font-size: 0.85rem; }
+.demo-bar { max-width: 760px; margin: 10px auto 0; display: flex; align-items: center; gap: 10px; }
+.demo-bar span { flex: 1; }
 
 /* ---------- Hell/Dunkel (Schalter oben, gilt für die ganze App) ---------- */
 :root { color-scheme: dark; --cal: #3b9ef5; --pen: #b592ff; --toast: #2b2c33; }

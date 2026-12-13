@@ -9,6 +9,7 @@ import { store, onChange } from './store.js';
 import * as sync from './sync.js';
 import { TODO_LISTS } from './config.js';
 import { seeded } from './pen.js';
+import { demoState } from './demo.js';
 
 export const COLL = 'todo';
 export const LIST_COLL = 'todoliste';
@@ -128,10 +129,11 @@ export async function loadLists() {
 }
 
 // Beispieldaten: alles nur im Speicher der Seite, nie gespeichert oder abgeglichen.
-let demo = null; // { tasks, lists } solange eingeschaltet (bis Ausschalten oder Neuladen)
+// Ein- und ausgeschaltet in den Einstellungen; Heute und To-dos teilen dieselben Aufgaben.
+export const todoDemo = () => demoState('todos', demoData); // { tasks, lists } oder null
 const db = {
-  put: (coll, data, id) => (demo ? Promise.resolve(id || 'demo-' + Math.random().toString(36).slice(2)) : store.put(coll, data, id)),
-  remove: (coll, id) => (demo ? Promise.resolve() : store.remove(coll, id)),
+  put: (coll, data, id) => (todoDemo() ? Promise.resolve(id || 'demo-' + Math.random().toString(36).slice(2)) : store.put(coll, data, id)),
+  remove: (coll, id) => (todoDemo() ? Promise.resolve() : store.remove(coll, id)),
 };
 
 /** Erinnerung aus „x Tage vorher“ neu berechnen (nach Änderung von Fälligkeit oder x). */
@@ -163,7 +165,7 @@ export const dueReminders = (tasks) =>
   tasks.filter((t) => t.horizon === 'aktiv' && !t.done && t.remind && !t.remindSeen && t.remind <= nowLocal())
     .sort((a, b) => a.remind.localeCompare(b.remind));
 
-function compare(sort) {
+export function compare(sort) {
   const byOrder = (a, b) => a.order - b.order;
   const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
   const byPrio = (a, b) => PRIO_RANK[a.prio] - PRIO_RANK[b.prio];
@@ -310,22 +312,8 @@ export function todosView(args = []) {
   const root = h('section', { class: 'todos', id: 'todos' });
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
   const toast = h('div', { class: 'toast', id: 'toast', hidden: true, role: 'status' });
-  const demoBtn = h('button', {
-    class: 'btn small' + (demo ? ' on' : ''), type: 'button', id: 'demo-toggle',
-    title: 'Beispielaufgaben anzeigen (wird nicht gespeichert)',
-    onclick: () => {
-      flush();
-      demo = demo ? null : demoData();
-      openId = null;
-      editLists = false;
-      const target = href('aktiv', 'alle');
-      if (location.hash === target) window.dispatchEvent(new HashChangeEvent('hashchange'));
-      else location.hash = target;
-    },
-  }, demo ? 'Beispieldaten aus' : 'Beispieldaten');
   root.append(
-    h('div', { class: 'thead' }, h('h2', {}, 'To-dos'), demoBtn),
-    demo ? h('div', { class: 'banner demo', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Aufgaben bleiben unberührt.') : '',
+    h('div', { class: 'thead' }, h('h2', {}, 'To-dos')),
     body, toast);
 
   const href = (t = tab, l = listSel) => `#todos/${t}/${l}`;
@@ -361,9 +349,9 @@ export function todosView(args = []) {
   window.addEventListener('pagehide', flush, { once: true });
 
   async function load() {
-    if (demo) {
+    if (todoDemo()) {
       await null; // erst zeichnen, wenn die Seite eingehängt ist
-      ({ tasks, lists } = demo);
+      ({ tasks, lists } = todoDemo());
       review = null;
     } else [tasks, lists, review] = await Promise.all([loadTasks(), loadLists(), store.get(META_COLL, 'review')]);
     draw();
@@ -856,7 +844,7 @@ export function todosView(args = []) {
   // Neu laden, wenn der Abgleich Daten gebracht hat (nicht während getippt wird).
   const unsub = sync.onSyncState((st) => {
     if (!root.isConnected) return unsub();
-    if (st.status === 'ok' && !demo && !root.contains(document.activeElement) && !timers.size) load();
+    if (st.status === 'ok' && !todoDemo() && !root.contains(document.activeElement) && !timers.size) load();
   });
   load();
   return root;

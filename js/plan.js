@@ -6,9 +6,10 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
-import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, demoData as todoDemo, addDays, logicalToday } from './todos.js';
+import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, todoDemo, addDays, logicalToday } from './todos.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
+import { demoOn, demoState } from './demo.js';
 
 export const PLAN_COLL = 'plan';
 export const MAX_GOALS = 3;
@@ -27,53 +28,51 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 // ---------- Daten (echt oder Beispieldaten) ----------
-let demo = null; // { tag, plan, tasks, lists } – nur im Speicher der Seite, nie gespeichert oder abgeglichen
-export const isDemo = () => !!demo;
-export const demoTags = () => demo?.tag || null;
-export function setDemo(on) {
-  demo = on ? makeDemo() : null;
-}
+// Beispieldaten (Schalter in den Einstellungen): { tag, plan, tasks, lists } nur im Speicher der Seite.
+const D = () => demoState('plan', makeDemo);
+export const isDemo = () => demoOn();
+export const demoTags = () => D()?.tag || null;
 
 export const emptyPlan = () => ({ goals: [], blocks: [], closedAt: null });
 export async function getPlan(day) {
-  const p = demo ? demo.plan[day] : await store.get(PLAN_COLL, day);
+  const p = D() ? D().plan[day] : await store.get(PLAN_COLL, day);
   return { ...emptyPlan(), ...clone(p || {}) };
 }
 export async function savePlan(day, p) {
-  if (demo) demo.plan[day] = clone(p);
+  if (D()) D().plan[day] = clone(p);
   else await store.put(PLAN_COLL, clone(p), day);
 }
 export async function getDay(day) {
-  return normalize(demo ? demo.tag[day] : await store.get(DAY_COLL, day));
+  return normalize(D() ? D().tag[day] : await store.get(DAY_COLL, day));
 }
 /** Tracker-Eintrag eines Tages ändern, ohne andere Felder anzufassen. */
 export async function updateDay(day, fn) {
   const d = await getDay(day);
   fn(d);
-  if (demo) demo.tag[day] = clone(d);
+  if (D()) D().tag[day] = clone(d);
   else await store.put(DAY_COLL, d, day);
 }
 export async function getTasks() {
-  return demo ? demo.tasks : loadTasks();
+  return D() ? D().tasks : loadTasks();
 }
 export async function saveTask(t) {
   t.touchedAt = Date.now();
-  if (demo) return;
+  if (D()) return;
   await store.put(TODO_COLL, dataOf(t), t.id);
 }
 export async function addTask(title, planned) {
-  const lists = demo ? demo.lists : await loadLists();
+  const lists = D() ? D().lists : await loadLists();
   const t = { id: '', ...newTask({ title, list: lists[0]?.id || '', planned }) };
-  if (demo) {
+  if (D()) {
     t.id = 'demo-n' + uid();
-    demo.tasks.push(t);
+    D().tasks.push(t);
   } else t.id = await store.put(TODO_COLL, dataOf(t));
   return t;
 }
 
 /** Termine von `from` bis `to` (exkl.). Ergebnis { events, status, error }. */
 export async function loadEvents(from, to) {
-  if (demo) return { events: demoEvents(from, to), status: 'ok' };
+  if (D()) return { events: demoEvents(from, to), status: 'ok' };
   const status = gcal.status();
   if (status !== 'ok') return { events: [], status };
   try {
@@ -138,6 +137,7 @@ export function timeline(day, events, blocks, { onBlock, compact = false, select
   for (const b of blocks) {
     const s = minOf(b.from), e = endMin(b.to);
     if (s == null) continue;
+    if (s < lo && e != null && e <= lo && e > s) continue; // ganz vor 7 Uhr bzw. nach Mitternacht: außerhalb der Zeitleiste
     items.push({ kind: 'blk', b, s: Math.max(lo, s), e: Math.min(hi, Math.max(e ?? s + 60, s + 15)), label: `${b.from}–${b.to || '?'}` });
   }
   const px = compact ? 34 : PX;
@@ -446,10 +446,36 @@ export function todoPicker(D, tasks, { onChange } = {}) {
 }
 
 // ---------- Beispieldaten ----------
+// Ein Teil der Beispiel-Zeitblöcke und -Termine liegt um die aktuelle Uhrzeit (heute und morgen),
+// damit „jetzt“ und „als Nächstes“ (Heute-Seite, Widgets, Tagesübersicht) immer etwas zeigen.
+const nowDayMin = () => {
+  const d = new Date();
+  const m = d.getHours() * 60 + d.getMinutes();
+  return d.getHours() < 4 ? m + 1440 : m; // 0–4 Uhr gehört noch zum Vortag
+};
+const hmOf = (m) => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
+const relStart = () => Math.floor(nowDayMin() / 30) * 30 - 30;
+function relBlocks(pre) {
+  const s0 = relStart();
+  return [[0, 90, 'Fokus: Projekt'], [105, 165, 'Spaziergang'], [180, 270, 'Lesen und Abschalten']]
+    .filter(([a, b]) => s0 + b <= 28 * 60)
+    .map(([a, b, title], i) => ({ id: `${pre}r${i}`, title, from: hmOf(s0 + a), to: hmOf(s0 + b), m: [s0 + a, s0 + b] }));
+}
+/** Feste Beispielblöcke + Blöcke um jetzt (feste, die sich überschneiden, fallen weg). */
+function withRel(fixed, pre) {
+  const rel = relBlocks(pre);
+  const toM = (t) => {
+    const v = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    return v < 240 ? v + 1440 : v;
+  };
+  const free = fixed.filter((b) => !rel.some((r) => toM(b.from) < r.m[1] && toM(b.to) > r.m[0]));
+  return [...free, ...rel.map(({ m, ...b }) => b)].sort((a, b) => toM(a.from) - toM(b.from));
+}
+
 function makeDemo() {
   const t0 = logicalToday();
   const t1 = addDays(t0, 1);
-  const { tasks, lists } = todoDemo();
+  const { tasks, lists } = todoDemo(); // dieselben Aufgaben wie unter To-dos
   const plan = (title) => tasks.find((t) => t.title === title);
   ['Zahnarzttermin vereinbaren', 'Pflanzen gießen', 'Bewerbung überarbeiten', 'Glühbirne im Flur tauschen'].forEach((x) => (plan(x).planned = t0));
   plan('Geburtstagsgeschenk kaufen').planned = t1;
@@ -457,16 +483,16 @@ function makeDemo() {
   zahn.done = true;
   zahn.doneAt = Date.now() - 3600e3;
   const tag = {
-    [addDays(t0, -1)]: { habits: { aufstehen: 'voll', sport: 'voll' }, mood: 3.4, energy: 3 },
+    [addDays(t0, -1)]: { habits: { aufstehen: 'voll', sport: 'voll' }, wake: '07:00', sleep: '23:10', sleepQ: 'gut', mood: 3.4, energy: 3, text: 'Sport am Abend' },
     [t0]: { habits: { aufstehen: 'voll', rausgehen: 'halb', kochen: 'voll', lesen: 'voll' }, mood: 3.8, energy: 3.2, text: 'Produktiver Tag', moments: [{ id: 'm1', t: '09:40', v: 4.2, why: 'Bewerbung läuft gut' }, { id: 'm2', t: '13:15', v: 2.8, why: 'Müde nach dem Essen' }], emoments: [{ id: 'e1', t: '09:40', v: 3.9, why: 'Ausgeschlafen' }, { id: 'e2', t: '13:15', v: 2.2, why: 'Mittagstief' }] },
   };
   const planData = {
     [t0]: {
       goals: [{ id: 'g1', text: 'Bewerbung fertig machen', done: true }, { id: 'g2', text: '30 Minuten lesen', done: false }, { id: 'g3', text: 'Vor 23 Uhr ins Bett', done: false }],
-      blocks: [{ id: 'b1', title: 'Fokus: Bewerbung', from: '09:00', to: '11:30' }, { id: 'b2', title: 'Sport', from: '18:00', to: '19:00' }, { id: 'b3', title: 'Lesen', from: '21:30', to: '22:15' }],
+      blocks: withRel([{ id: 'b1', title: 'Fokus: Bewerbung', from: '09:00', to: '11:30' }, { id: 'b2', title: 'Sport', from: '18:00', to: '19:00' }, { id: 'b3', title: 'Lesen', from: '21:30', to: '22:15' }], 'h'),
       closedAt: null,
     },
-    [t1]: { goals: [{ id: 'g4', text: 'Geschenk besorgen', done: false }], blocks: [{ id: 'b4', title: 'Einkaufen', from: '17:00', to: '18:00' }], closedAt: null },
+    [t1]: { goals: [{ id: 'g4', text: 'Geschenk besorgen', done: false }], blocks: withRel([{ id: 'b4', title: 'Einkaufen', from: '17:00', to: '18:00' }], 'm'), closedAt: null },
   };
   return { tag, plan: planData, tasks, lists };
 }
@@ -481,8 +507,18 @@ export function demoEvents(from, to) {
   };
   const ev = (day, title, s, e, extra = {}) => out.push({ id: `demo|${day}|${title}`, title, location: '', allDay: false, start: at(day, s), end: at(day, e), cal: 'Beispiel', ...extra });
   const allDay = (day, title) => out.push({ id: `demo|${day}|${title}`, title, location: '', allDay: true, start: parseDay(day), end: parseDay(addDays(day, 1)), cal: 'Beispiel' });
+  const t0 = logicalToday();
+  const s0 = relStart();
+  const atMin = (day, m) => {
+    const d = parseDay(day);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m);
+  };
   for (let day = from; day < to; day = addDays(day, 1)) {
     const wd = (parseDay(day).getDay() + 6) % 7;
+    // heute und morgen: ein Termin in den nächsten Stunden
+    if ((day === t0 || day === addDays(t0, 1)) && s0 + 150 <= 28 * 60) {
+      out.push({ id: `demo|${day}|rel`, title: 'Telefonat (Beispiel)', location: '', allDay: false, start: atMin(day, s0 + 120), end: atMin(day, s0 + 150), cal: 'Beispiel' });
+    }
     if (wd < 5) ev(day, 'Team-Besprechung', '08:00', '08:30');
     if (wd === 0 || wd === 3) ev(day, 'Telefonat Vermieter', '10:00', '10:30');
     if (wd === 1) ev(day, 'Arzttermin', '15:30', '16:15');

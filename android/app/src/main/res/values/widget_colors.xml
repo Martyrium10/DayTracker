@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Farben der Handy-Widgets (hell). Dunkel: values-night/widget_colors.xml -->
+<resources>
+    <color name="wg_bg">#F7F4FC</color>
+    <color name="wg_text">#1E1B24</color>
+    <color name="wg_muted">#6E6878</color>
+    <color name="wg_accent">#7C4FD6</color>
+    <color name="wg_block">#EDE6FA</color>
+    <color name="wg_cal">#1F78C8</color>
+    <color name="wg_mood">#E0434B</color>
+    <color name="wg_energy">#22A855</color>
+    <color name="wg_line">#DDD6E8</color>
+</resources>

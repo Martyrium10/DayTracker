@@ -7,6 +7,7 @@ import { h } from './ui.js';
 import { store } from './store.js';
 import * as sync from './sync.js';
 import { checkSvg } from './todos.js';
+import { demoState } from './demo.js';
 
 export const COLL = 'notiz';
 const DAY = 864e5;
@@ -109,10 +110,11 @@ function fmtEdited(ts) {
 }
 
 // Beispieldaten: alles nur im Speicher der Seite, nie gespeichert oder abgeglichen.
-let demo = null; // Notizen, solange eingeschaltet (bis Ausschalten oder Neuladen)
+// Ein- und ausgeschaltet in den Einstellungen.
+const notesDemo = () => demoState('notizen', demoData); // Notizen oder null
 const db = {
-  put: (data, id) => (demo ? Promise.resolve(id || 'demo-' + Math.random().toString(36).slice(2)) : store.put(COLL, data, id)),
-  remove: (id) => (demo ? Promise.resolve() : store.remove(COLL, id)),
+  put: (data, id) => (notesDemo() ? Promise.resolve(id || 'demo-' + Math.random().toString(36).slice(2)) : store.put(COLL, data, id)),
+  remove: (id) => (notesDemo() ? Promise.resolve() : store.remove(COLL, id)),
 };
 const saveNote = (n) => db.put(dataOf(n), n.id || undefined);
 
@@ -132,25 +134,14 @@ export function notizenView(args = []) {
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
   const toast = h('div', { class: 'toast', id: 'toast', hidden: true, role: 'status' });
   const href = (t = tab, g = tagSel) => `#notizen/${t}${g ? '/' + encodeURIComponent(g) : ''}`;
-  const demoBtn = h('button', {
-    class: 'btn small' + (demo ? ' on' : ''), type: 'button', id: 'demo-toggle',
-    title: 'Beispielnotizen anzeigen (wird nicht gespeichert)',
-    onclick: () => {
-      demo = demo ? null : demoData();
-      const target = '#notizen/notizen';
-      if (location.hash === target) window.dispatchEvent(new HashChangeEvent('hashchange'));
-      else location.hash = target;
-    },
-  }, demo ? 'Beispieldaten aus' : 'Beispieldaten');
   root.append(
-    h('div', { class: 'thead' }, h('h2', { class: 'hand day-h' }, 'Notizen'), demoBtn),
-    demo ? h('div', { class: 'banner demo', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Notizen bleiben unberührt.') : '',
+    h('div', { class: 'thead' }, h('h2', { class: 'hand day-h' }, 'Notizen')),
     body, toast);
 
   async function load() {
-    if (demo) {
+    if (notesDemo()) {
       await null; // erst zeichnen, wenn die Seite eingehängt ist
-      notes = demo;
+      notes = notesDemo();
     } else notes = await loadNotes();
     draw();
   }
@@ -586,7 +577,7 @@ export function notizenView(args = []) {
   // Neu laden, wenn der Abgleich Daten gebracht hat (nicht während bearbeitet wird).
   const unsub = sync.onSyncState((st) => {
     if (!root.isConnected) return unsub();
-    if (st.status === 'ok' && !demo && !draft && !root.contains(document.activeElement)) load();
+    if (st.status === 'ok' && !notesDemo() && !draft && !root.contains(document.activeElement)) load();
   });
   load();
   return root;

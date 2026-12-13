@@ -15,9 +15,11 @@ import * as drive from './drive.js';
 import * as sync from './sync.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
+import * as widget from './widget.js';
 import { isApp } from './native.js';
 import { themeChoice } from './theme.js';
 import { placeOn, setPlaceOn } from './ort.js';
+import { demoOn, setDemoOn } from './demo.js';
 
 export const views = {
   heute: ({ args }) => heuteView(args),
@@ -37,10 +39,12 @@ function settings({ onLock }) {
     calendarCard(),
     eveningCard(),
     isApp() ? notifyCard() : null,
+    isApp() ? widgetCard() : null,
     isApp() ? photoRemindCard() : null,
     photoPlaceCard(),
     isApp() ? null : importCard(),
     passwordCard(),
+    demoCard(),
     h('div', { class: 'card' },
       h('h3', {}, 'Gerät'),
       h('p', { class: 'small muted' }, 'Sperren entfernt den Schlüssel von diesem Gerät. Deine Daten bleiben verschlüsselt gespeichert; zum Öffnen brauchst du wieder das Passwort.'),
@@ -55,6 +59,18 @@ function settings({ onLock }) {
       h('p', { class: 'small muted' }, `Version ${APP_VERSION}`)
     )
   );
+}
+
+function demoCard() {
+  const on = demoOn();
+  return h('div', { class: 'card', id: 'demo-card' },
+    h('h3', {}, 'Beispieldaten'),
+    h('p', { class: 'small muted' }, 'Füllt die ganze App (Heute, Kalender, Tracker, To-dos, Notizen) mit Beispieldaten zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Daten bleiben unberührt. Änderungen an den Beispieldaten sind nach dem Ausschalten oder Neuladen wieder weg. Gilt pro Gerät.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn' + (on ? '' : ' primary'), type: 'button', id: 'demo-toggle', onclick: () => {
+        setDemoOn(!on);
+        window.dispatchEvent(new HashChangeEvent('hashchange')); // alles neu zeichnen
+      } }, on ? 'Beispieldaten ausschalten' : 'Beispieldaten einschalten')));
 }
 
 function syncCard() {
@@ -198,6 +214,10 @@ function notifyCard() {
         msg.show('Kommt gleich. Gern die App dafür schließen.');
       });
       children.push(h('p', { class: 'small' }, 'Status: erlaubt'));
+      const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
+      ong.onchange = () => widget.setOngoing(ong.checked);
+      children.push(h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft anzeigen')),
+        h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, Tagesziele und To-dos für heute. Weggewischt erscheint sie gleich wieder; ausschalten nur hier.'));
       if (!exact) {
         const ex = h('button', { class: 'btn', id: 'notify-exact' }, 'Genaue Uhrzeit erlauben');
         ex.onclick = () => notify.openExactSetting().then(render);
@@ -209,6 +229,20 @@ function notifyCard() {
   };
   render();
   return card;
+}
+
+function widgetCard() {
+  const sel = h('select', { id: 'widget-theme' }, widget.WIDGET_THEMES.map(([v, t]) => h('option', { value: v, selected: widget.widgetTheme() === v }, t)));
+  const alpha = h('input', { type: 'range', min: '0', max: '100', step: '10', value: String(widget.widgetAlpha()), id: 'widget-alpha', 'aria-label': 'Deckkraft des Hintergrunds' });
+  const val = h('span', { class: 'small', id: 'widget-alpha-val' }, `${widget.widgetAlpha()} %`);
+  sel.onchange = () => widget.setWidgetLook({ theme: sel.value });
+  alpha.oninput = () => (val.textContent = `${alpha.value} %`);
+  alpha.onchange = () => widget.setWidgetLook({ alpha: Number(alpha.value) });
+  return h('div', { class: 'card', id: 'widget-card' },
+    h('h3', {}, 'Widgets (Handy)'),
+    h('p', { class: 'small muted' }, 'Farben und Hintergrund der Widgets „Heute“ und „To-dos“. 0 % = ganz durchsichtig.'),
+    h('div', { class: 'row' }, h('label', { for: 'widget-theme' }, 'Farbthema'), sel),
+    h('div', { class: 'row' }, h('label', { for: 'widget-alpha' }, 'Hintergrund'), alpha, val));
 }
 
 function photoRemindCard() {

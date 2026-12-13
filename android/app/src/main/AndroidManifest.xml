@@ -25,6 +25,55 @@
 
         </activity>
 
+        <!-- Widgets „Heute“ und „To-dos“, Tagesübersicht (eigener Baustein, siehe DayWidgetPlugin) -->
+        <receiver
+            android:name=".TodayWidget"
+            android:exported="false"
+            android:label="@string/wg_today_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_info" />
+        </receiver>
+
+        <receiver
+            android:name=".TodosWidget"
+            android:exported="false"
+            android:label="@string/wg_todos_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_todos_info" />
+        </receiver>
+
+        <service
+            android:name=".TodosWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <receiver
+            android:name=".WidgetReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".WidgetActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -47,6 +96,8 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Erinnerungen pünktlich (App nicht im Play Store, daher erlaubt) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Tagesübersicht nach Neustart des Handys wieder zeigen -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Kalender nur lesen: Schreibrecht des Kalender-Bausteins entfernen -->
     <uses-permission android:name="android.permission.WRITE_CALENDAR" tools:node="remove" />
 </manifest>
