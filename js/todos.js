@@ -14,6 +14,7 @@ export const COLL = 'todo';
 export const LIST_COLL = 'todoliste';
 export const META_COLL = 'todometa';
 const SORT_KEY = 'dt_todoSort';
+const STEP_FADE_MS = 1000; // abgehakter Teilschritt verblasst so lange, dann ausgeblendet
 const DAY = 864e5;
 export const STALE_DAYS = 30; // aktive Aufgabe so lange unberührt → Frage „nach Irgendwann?“
 export const REVIEW_DAYS = 30; // Durchsicht der Irgendwann-Liste
@@ -21,6 +22,8 @@ const TABS = [['aktiv', 'Aktiv'], ['irgendwann', 'Irgendwann'], ['erledigt', 'Er
 const PRIOS = [['hoch', 'Hoch'], ['normal', 'Normal'], ['niedrig', 'Niedrig']];
 const PRIO_RANK = { hoch: 0, normal: 1, niedrig: 2 };
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+export const REMIND_HOUR = '10:00'; // Erinnerung „x Tage vorher“ kommt um diese Uhrzeit
+const REMIND_BEFORE = [['0', 'Am Tag'], ['1', '1'], ['2', '2'], ['3', '3'], ['7', '7']];
 const REPEATS = [['', 'Keine'], ['taeglich', 'Täglich'], ['wochentage', 'An Wochentagen'], ['monatlich', 'Monatlich'], ['nach', 'X Tage nach Erledigen']];
 
 // ---------- Datum ----------
@@ -99,6 +102,7 @@ export function newTask(over = {}) {
   return {
     title: '', note: '', list: '', horizon: 'aktiv', prio: 'normal',
     due: '', dueTime: '', remind: '', remindSeen: false, repeat: null,
+    remindBefore: null, // Zahl x: Erinnerung x Tage vor der Fälligkeit um REMIND_HOUR (wandert mit der Fälligkeit)
     steps: [], stepsHidden: false, done: false, doneAt: null, doneLog: [],
     order: -now, // neue Aufgaben oben
     createdAt: now, touchedAt: now,
@@ -130,6 +134,21 @@ const db = {
   remove: (coll, id) => (demo ? Promise.resolve() : store.remove(coll, id)),
 };
 
+/** Erinnerung aus „x Tage vorher“ neu berechnen (nach Änderung von Fälligkeit oder x). */
+export function syncRemind(t) {
+  if (t.remindBefore == null) return;
+  if (!t.due) {
+    t.remindBefore = null;
+    t.remind = '';
+    return;
+  }
+  const r = `${addDays(t.due, -t.remindBefore)}T${REMIND_HOUR}`;
+  if (r !== t.remind) {
+    t.remind = r;
+    t.remindSeen = false;
+  }
+}
+
 const saveTask = (t, touch = true) => {
   if (touch) t.touchedAt = Date.now();
   return db.put(COLL, dataOf(t), t.id);
@@ -158,13 +177,14 @@ export function applyDone(t, doing) {
   if (doing && t.repeat?.type) {
     const d = today();
     const nd = nextDue(t, d);
-    if (t.remind) {
+    if (t.remind && t.remindBefore == null) {
       const shift = t.due ? dayDiff(t.due, nd) : dayDiff(t.remind.slice(0, 10), nd);
       t.remind = addDays(t.remind.slice(0, 10), shift) + t.remind.slice(10);
     }
     t.doneLog.push(d);
     t.due = nd;
     t.remindSeen = false;
+    syncRemind(t);
     t.steps.forEach((s) => (s.done = false));
     return `Erledigt. Nächstes Mal: ${fmtDue(nd)}`;
   }
@@ -175,7 +195,7 @@ export function applyDone(t, doing) {
 
 /**
  * Vorschlag für die Auswahl „für Tag D“ (Abendplanung bzw. Heute):
- * übrig (geplant, nicht erledigt) → überfällig → an D fällig → Hoch → in 7 Tagen fällig → Rest.
+ * übrig (geplant, nicht erledigt) → überfällig → an D fällig → am Tag nach D fällig → Hoch → in 7 Tagen fällig → Rest.
  * Gibt [[Titel, Aufgaben], …] ohne leere Gruppen zurück; schon für D geplante Aufgaben fehlen.
  */
 export function suggestFor(tasks, D) {
@@ -186,6 +206,8 @@ export function suggestFor(tasks, D) {
     [D > ref ? 'Übrig von heute' : 'Übrig von gestern', (t) => t.planned && t.planned < D],
     [D > ref ? 'Überfällig oder heute fällig' : 'Überfällig', (t) => t.due && t.due < D],
     [D > ref ? 'Morgen fällig' : 'Heute fällig', (t) => t.due === D],
+    // Am Folgetag fällig → schon am Vortag erledigen (Mi fällig → für Di vorgeschlagen)
+    [D > ref ? 'Übermorgen fällig' : 'Morgen fällig', (t) => t.due === addDays(D, 1)],
     ['Hoch', (t) => t.prio === 'hoch'],
     ['In 7 Tagen fällig', (t) => t.due && t.due <= addDays(D, 7)],
     ['Rest', () => true],
@@ -279,6 +301,11 @@ export function todosView(args = []) {
   let editLists = false;
   const timers = new Map(); // verzögertes Speichern beim Tippen
   let commitOpen = null; // übernimmt offene Eingaben (z. B. getippten, nicht bestätigten Teilschritt)
+  // Reihenfolge beim Öffnen des Bearbeitens (IDs). Solange bearbeitet wird, springt nichts
+  // (z. B. beim Ändern der Priorität); neu sortiert wird erst nach dem Schließen.
+  let frozen = null;
+  let showTime = false; // „+ Uhrzeit“ gedrückt (offene Aufgabe)
+  let customRemind = false; // „eigene…“ Erinnerung gewählt, noch ohne Zeitpunkt
 
   const root = h('section', { class: 'todos', id: 'todos' });
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
@@ -326,6 +353,8 @@ export function todosView(args = []) {
     flush();
     commitOpen = null;
     openId = null;
+    frozen = null;
+    showTime = customRemind = false;
     draw();
   };
   window.addEventListener('hashchange', flush, { once: true });
@@ -354,6 +383,11 @@ export function todosView(args = []) {
 
   // --- Abhaken ---
   async function toggle(t, li) {
+    if (openId === t.id) {
+      flush();
+      commitOpen = null;
+      openId = null;
+    }
     const before = clone(t);
     const doing = !t.done;
     if (doing) {
@@ -392,9 +426,16 @@ export function todosView(args = []) {
     if (tab !== 'erledigt') parts.push(addForm());
     if (tab === 'aktiv') parts.push(sortBar());
 
-    let shown = tasks.filter((t) => (listSel === 'alle' || t.list === listSel));
-    if (tab === 'erledigt') shown = shown.filter((t) => t.done).sort((a, b) => b.doneAt - a.doneAt);
-    else shown = shown.filter((t) => !t.done && t.horizon === tab).sort(compare(tab === 'aktiv' ? sort : 'hand'));
+    // Die geöffnete Aufgabe bleibt sichtbar, auch wenn Liste oder Horizont gerade geändert wurden.
+    const keep = (t) => openId && t.id === openId;
+    let shown = tasks.filter((t) => keep(t) || listSel === 'alle' || t.list === listSel);
+    if (tab === 'erledigt') shown = shown.filter((t) => keep(t) || t.done).sort((a, b) => b.doneAt - a.doneAt);
+    else shown = shown.filter((t) => keep(t) || (!t.done && t.horizon === tab)).sort(compare(tab === 'aktiv' ? sort : 'hand'));
+    if (openId && frozen) {
+      const pos = new Map(frozen.map((id, i) => [id, i]));
+      shown.sort((a, b) => (pos.get(a.id) ?? -1) - (pos.get(b.id) ?? -1));
+    }
+    frozen = openId ? shown.map((t) => t.id) : null;
     const ul = h('ul', { class: 'tlist', id: 'tlist' }, shown.map((t) => item(t, tab !== 'erledigt' && (tab !== 'aktiv' || sort === 'hand'))));
     parts.push(shown.length ? ul : h('p', { class: 'muted empty' }, { aktiv: 'Keine offenen Aufgaben.', irgendwann: 'Noch nichts für irgendwann.', erledigt: 'Noch nichts erledigt.' }[tab]));
     body.replaceChildren(...parts);
@@ -533,19 +574,34 @@ export function todosView(args = []) {
     return bits.length ? h('div', { class: 'tmeta' }, bits) : null;
   }
 
-  // Teilschritte klein und eingerückt unter dem Titel (pro Aufgabe abschaltbar)
+  // Offene Teilschritte eingerückt unter dem Titel (pro Aufgabe abschaltbar).
+  // Abgehakte verblassen in 1 s und verschwinden aus der Liste (im Bearbeiten bleiben sie sichtbar).
   function miniSteps(t) {
     if (!t.steps.length || t.stepsHidden) return null;
-    return h('ul', { class: 'tsteps' }, t.steps.map((s, i) => h('li', { class: s.done ? 'done' : '' },
-      h('button', { class: 'tcheck micro' + (s.done ? ' on' : ''), type: 'button', 'aria-label': 'Teilschritt erledigt', 'aria-pressed': String(!!s.done),
+    const open = t.steps.map((s, i) => [s, i]).filter(([s]) => !s.done);
+    if (!open.length) return null;
+    return h('ul', { class: 'tsteps' }, open.map(([s, i]) => {
+      const li = h('li', {});
+      const btn = h('button', { class: 'tcheck micro', type: 'button', 'aria-label': 'Teilschritt erledigt', 'aria-pressed': 'false',
         onclick: async (e) => {
           e.stopPropagation();
           if (openId) return closeEditor();
-          s.done = !s.done;
+          if (li.classList.contains('leaving')) return;
+          li.classList.add('leaving');
+          btn.replaceChildren(checkSvg(t.id + i, true, true));
+          s.done = true;
           await saveTask(t);
+          await new Promise((r) => setTimeout(r, STEP_FADE_MS));
           draw();
-        } }, checkSvg(t.id + i, s.done)),
-      h('span', {}, s.text))));
+          showToast('Teilschritt erledigt', async () => {
+            s.done = false;
+            await saveTask(t);
+            draw();
+          });
+        } }, checkSvg(t.id + i, false));
+      li.append(btn, h('span', {}, s.text));
+      return li;
+    }));
   }
 
   function item(t, draggable) {
@@ -559,6 +615,7 @@ export function todosView(args = []) {
     const main = h('div', { class: 'tmain', onclick: () => {
       if (openId) return closeEditor();
       openId = t.id;
+      showTime = customRemind = false;
       draw();
     } },
       h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), metaLine(t), openId === t.id ? null : miniSteps(t));
@@ -649,15 +706,45 @@ export function todosView(args = []) {
     ];
 
     if (t.horizon === 'aktiv') {
+      // Fällig: standardmäßig nur ein Tag (ganztägig), Uhrzeit nur auf Wunsch.
       const due = h('input', { type: 'date', id: 'ed-due', value: t.due });
-      due.onchange = () => set(() => (t.due = due.value));
-      const dueTime = h('input', { type: 'time', id: 'ed-due-time', value: t.dueTime, disabled: !t.due });
+      due.onchange = () => set(() => {
+        t.due = due.value;
+        if (!t.due) t.dueTime = '';
+        syncRemind(t);
+      });
+      const dueTime = h('input', { type: 'time', id: 'ed-due-time', value: t.dueTime });
       dueTime.onchange = () => set(() => (t.dueTime = dueTime.value));
+      const timeBits = !t.due ? [] : t.dueTime || showTime
+        ? [dueTime, h('button', { class: 'btn small', type: 'button', id: 'ed-due-time-clear', 'aria-label': 'Uhrzeit entfernen', title: 'Uhrzeit entfernen',
+          onclick: () => set(() => ((t.dueTime = ''), (showTime = false))) }, '× Uhrzeit')]
+        : [h('button', { class: 'btn small', type: 'button', id: 'ed-due-time-add', onclick: () => {
+          showTime = true;
+          draw();
+          document.getElementById('ed-due-time')?.focus();
+        } }, '+ Uhrzeit')];
+
+      // Erinnerung: x Tage vor der Fälligkeit um 10 Uhr, oder eigener Zeitpunkt.
       const remind = h('input', { type: 'datetime-local', id: 'ed-remind', value: t.remind });
       remind.onchange = () => set(() => {
+        t.remindBefore = null;
         t.remind = remind.value;
         t.remindSeen = false;
       });
+      const mode = t.remindBefore != null ? String(t.remindBefore) : t.remind || customRemind ? 'eigene' : '';
+      const remindBits = !t.due
+        ? [remind, t.remind ? clearBtn(() => (t.remind = '')) : null]
+        : [seg([['', 'Keine'], ...REMIND_BEFORE, ['eigene', 'eigene…']], mode, (v) => set(() => {
+            customRemind = v === 'eigene';
+            if (v === '') ((t.remindBefore = null), (t.remind = ''));
+            else if (v === 'eigene') t.remindBefore = null;
+            else {
+              t.remindBefore = Number(v);
+              syncRemind(t);
+            }
+          }), 'ed-remind-before'),
+          mode === 'eigene' ? remind : mode !== '' ? h('span', { class: 'muted small', id: 'ed-remind-info' },
+            `${t.remindBefore === 0 ? 'am Fälligkeitstag' : t.remindBefore === 1 ? '1 Tag vorher' : `${t.remindBefore} Tage vorher`}: ⏰ ${fmtDue(t.remind.slice(0, 10))} ${t.remind.slice(11)}`) : null];
 
       const rep = h('select', { id: 'ed-repeat' }, REPEATS.map(([v, l]) => h('option', { value: v, selected: v === (t.repeat?.type || '') }, l)));
       rep.onchange = () => set(() => {
@@ -681,8 +768,8 @@ export function todosView(args = []) {
       parts.push(
         h('div', { class: 'fgrid' },
           field('Priorität', seg(PRIOS, t.prio, (v) => set(() => (t.prio = v)), 'ed-prio')),
-          field('Fällig', due, dueTime, t.due ? clearBtn(() => ((t.due = ''), (t.dueTime = ''))) : null),
-          field('Erinnerung', remind, t.remind ? clearBtn(() => (t.remind = '')) : null),
+          field('Fällig', due, ...timeBits, t.due ? clearBtn(() => ((t.due = ''), (t.dueTime = ''), syncRemind(t))) : null),
+          field('Erinnerung', ...remindBits),
           field('Wiederholung', rep, ...repExtra),
           field('Geplant für', seg([['', '–'], [logicalToday(), 'Heute'], [addDays(logicalToday(), 1), 'Morgen']],
             [logicalToday(), addDays(logicalToday(), 1)].includes(t.planned) ? t.planned : '', (v) => set(() => (t.planned = v)), 'ed-planned'))),
@@ -786,7 +873,8 @@ export function demoData() {
   const lists = TODO_LISTS.map((l, i) => ({ id: l.id, name: l.name, order: i }));
   const tasks = [
     T('Steuererklärung abgeben', 'privat', { prio: 'hoch', due: d(-2), steps: steps(['Belege sammeln', 1], ['Elster ausfüllen'], ['Abschicken']), note: 'Frist verlängert bis Ende des Monats.' }),
-    T('Geburtstagsgeschenk kaufen', 'privat', { prio: 'hoch', due: d(1), remind: d(1) + 'T09:00' }),
+    T('Geburtstagsgeschenk kaufen', 'privat', { prio: 'hoch', due: d(3), remindBefore: 2, remind: d(1) + 'T' + REMIND_HOUR }),
+    T('Paket zur Post bringen', 'privat', { due: d(2) }),
     T('Zahnarzttermin vereinbaren', 'privat', { due: t0, dueTime: '10:00' }),
     T('Joggen', 'privat', { due: t0, repeat: { type: 'wochentage', days: [0, 2, 4] }, doneLog: [d(-5), d(-3), d(-1)] }),
     T('Bewerbung überarbeiten', 'privat', { prio: 'niedrig', due: d(5) }),

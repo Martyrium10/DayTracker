@@ -458,7 +458,7 @@ function makeDemo() {
   zahn.doneAt = Date.now() - 3600e3;
   const tag = {
     [addDays(t0, -1)]: { habits: { aufstehen: 'voll', sport: 'voll' }, mood: 3.4, energy: 3 },
-    [t0]: { habits: { aufstehen: 'voll', rausgehen: 'halb', kochen: 'voll', lesen: 'voll' }, mood: 3.8, energy: 3.2, text: 'Produktiver Tag', moments: [{ id: 'm1', t: '09:40', v: 4.2, why: 'Bewerbung läuft gut' }, { id: 'm2', t: '13:15', v: 2.8, why: 'Müde nach dem Essen' }] },
+    [t0]: { habits: { aufstehen: 'voll', rausgehen: 'halb', kochen: 'voll', lesen: 'voll' }, mood: 3.8, energy: 3.2, text: 'Produktiver Tag', moments: [{ id: 'm1', t: '09:40', v: 4.2, why: 'Bewerbung läuft gut' }, { id: 'm2', t: '13:15', v: 2.8, why: 'Müde nach dem Essen' }], emoments: [{ id: 'e1', t: '09:40', v: 3.9, why: 'Ausgeschlafen' }, { id: 'e2', t: '13:15', v: 2.2, why: 'Mittagstief' }] },
   };
   const planData = {
     [t0]: {
