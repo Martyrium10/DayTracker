@@ -165,7 +165,7 @@ export const dueReminders = (tasks) =>
   tasks.filter((t) => t.horizon === 'aktiv' && !t.done && t.remind && !t.remindSeen && t.remind <= nowLocal())
     .sort((a, b) => a.remind.localeCompare(b.remind));
 
-function compare(sort) {
+export function compare(sort) {
   const byOrder = (a, b) => a.order - b.order;
   const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
   const byPrio = (a, b) => PRIO_RANK[a.prio] - PRIO_RANK[b.prio];

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wg_bg">#1C1B21</color>
+    <color name="wg_text">#ECEAF0</color>
+    <color name="wg_muted">#9A95A3</color>
+    <color name="wg_accent">#A37BF5</color>
+    <color name="wg_block">#2B2635</color>
+    <color name="wg_cal">#3B9EF5</color>
+    <color name="wg_mood">#F2545B</color>
+    <color name="wg_energy">#3CCF6E</color>
+    <color name="wg_line">#3A3542</color>
+</resources>

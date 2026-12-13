@@ -15,6 +15,7 @@ import * as drive from './drive.js';
 import * as sync from './sync.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
+import * as widget from './widget.js';
 import { isApp } from './native.js';
 import { themeChoice } from './theme.js';
 import { demoOn, setDemoOn } from './demo.js';
@@ -37,6 +38,7 @@ function settings({ onLock }) {
     calendarCard(),
     eveningCard(),
     isApp() ? notifyCard() : null,
+    isApp() ? widgetCard() : null,
     isApp() ? photoRemindCard() : null,
     isApp() ? null : importCard(),
     passwordCard(),
@@ -210,6 +212,10 @@ function notifyCard() {
         msg.show('Kommt gleich. Gern die App dafür schließen.');
       });
       children.push(h('p', { class: 'small' }, 'Status: erlaubt'));
+      const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
+      ong.onchange = () => widget.setOngoing(ong.checked);
+      children.push(h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft anzeigen')),
+        h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, Tagesziele und To-dos für heute. Weggewischt erscheint sie gleich wieder; ausschalten nur hier.'));
       if (!exact) {
         const ex = h('button', { class: 'btn', id: 'notify-exact' }, 'Genaue Uhrzeit erlauben');
         ex.onclick = () => notify.openExactSetting().then(render);
@@ -221,6 +227,20 @@ function notifyCard() {
   };
   render();
   return card;
+}
+
+function widgetCard() {
+  const sel = h('select', { id: 'widget-theme' }, widget.WIDGET_THEMES.map(([v, t]) => h('option', { value: v, selected: widget.widgetTheme() === v }, t)));
+  const alpha = h('input', { type: 'range', min: '0', max: '100', step: '10', value: String(widget.widgetAlpha()), id: 'widget-alpha', 'aria-label': 'Deckkraft des Hintergrunds' });
+  const val = h('span', { class: 'small', id: 'widget-alpha-val' }, `${widget.widgetAlpha()} %`);
+  sel.onchange = () => widget.setWidgetLook({ theme: sel.value });
+  alpha.oninput = () => (val.textContent = `${alpha.value} %`);
+  alpha.onchange = () => widget.setWidgetLook({ alpha: Number(alpha.value) });
+  return h('div', { class: 'card', id: 'widget-card' },
+    h('h3', {}, 'Widgets (Handy)'),
+    h('p', { class: 'small muted' }, 'Farben und Hintergrund der Widgets „Heute“ und „To-dos“. 0 % = ganz durchsichtig.'),
+    h('div', { class: 'row' }, h('label', { for: 'widget-theme' }, 'Farbthema'), sel),
+    h('div', { class: 'row' }, h('label', { for: 'widget-alpha' }, 'Hintergrund'), alpha, val));
 }
 
 function photoRemindCard() {
