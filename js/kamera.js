@@ -1,11 +1,10 @@
 // Tagesfoto aufnehmen: erst Rückkamera, dann Frontkamera (oder per „Selfie zuerst“ umgekehrt), jede einzeln ausgelöst.
-// In der App: native Kamera (Baustein @capgo/camera-preview, CameraX) mit echtem Foto in voller Auflösung,
-// Zoomstufen inkl. Weitwinkel (0,5×). Die Vorschau liegt dabei hinter der Seite; die Seite ist an dieser
-// Stelle durchsichtig („Loch“). Im Browser: Kamera über getUserMedia wie bisher.
-// Gespeichert wird JPEG im Format 3:4 (hoch), Selfie gespiegelt wie in der Vorschau.
-// Zusätzlich in der App: Knopf „Kamera-App“ öffnet pro Foto die Kamera-App des Handys (beste Qualität, HDR+);
-// das Foto kommt direkt zurück in DayTracker (nicht in die Galerie).
-// Vor dem Speichern: optionale Beschreibung und ungefährer Ort (Stadtteil, Stadt, Land).
+// In der App: pro Foto öffnet sich die Kamera-App des Handys (beste Qualität, HDR+, Zoom, Weitwinkel;
+// Baustein @capacitor/camera). Das Foto kommt direkt zurück in DayTracker, nicht in die Galerie.
+// Das Selfie wird ungespiegelt gespeichert (die Pixel-Kamera speichert es gespiegelt wie in der Vorschau).
+// Im Browser (PC): Kamera über getUserMedia.
+// Gespeichert wird JPEG im Format 3:4 (hoch). Vor dem Speichern: optionale Beschreibung und
+// ungefährer Ort (Stadtteil, Stadt, Land).
 
 import { h } from './ui.js';
 import { savePhoto } from './photos.js';
@@ -25,7 +24,6 @@ export function closeCamera() {
   camEl?.remove();
   camEl = null;
   document.body.classList.remove('pv-open');
-  document.documentElement.classList.remove('cam-native');
 }
 window.addEventListener('hashchange', () => camEl && closeCamera());
 
@@ -72,49 +70,21 @@ export function zoomSteps(min, max) {
 }
 const zoomLabel = (z) => String(z).replace('.', ',') + '×';
 
-// ---------- Kamera in der App (nativ) ----------
-function nativeCam(CP, hole) {
-  let running = false;
-  let range = { min: 1, max: 1 };
-  let gen = 0;
+// ---------- Kamera in der App: Kamera-App des Handys ----------
+function appCam(SysCam) {
   return {
-    native: true,
-    async start(side) {
-      const my = ++gen;
-      if (running) await CP.stop().catch(() => {});
-      running = false;
-      const r = hole.getBoundingClientRect();
-      await CP.start({
-        position: side === 'front' ? 'front' : 'rear',
-        toBack: true,
-        x: Math.round(r.left),
-        y: Math.round(r.top),
-        width: Math.round(r.width),
-        height: Math.round(r.height),
-        aspectMode: 'cover',
-        disableAudio: true,
-        lockAndroidOrientation: true,
-        force: true,
-      });
-      if (my !== gen) return false;
-      running = true;
-      const z = await CP.getZoom().catch(() => null);
-      range = z ? { min: z.min, max: z.max } : { min: 1, max: 1 };
-      return true;
-    },
-    stop() {
-      gen++;
-      running = false;
-      CP.stop().catch(() => {});
-    },
-    zooms: () => zoomSteps(range.min, range.max),
-    range: () => range,
-    setZoom: (level) => CP.setZoom({ level: Math.min(range.max, Math.max(range.min, level)) }).catch(() => {}),
-    focus: (x, y) => CP.setFocus?.({ x, y }).catch(() => {}),
+    app: true,
+    start: async () => true, // nichts vorzubereiten
+    stop() {},
+    zooms: () => [],
+    range: () => ({ min: 1, max: 1 }),
+    setZoom() {},
+    focus() {},
     async shoot(side) {
-      // Echtes Foto (nicht Videobild), so zugeschnitten wie die Vorschau; Selfie gespiegelt wie in der Vorschau.
-      const res = await CP.capture({ quality: 92, mirrorFrontCamera: side === 'front', orientation: 'preview' });
-      const blob = await crop34(b64ToBlob(res.value));
+      const res = await SysCam.takePhoto({ quality: 100, correctOrientation: true, saveToGallery: false, editable: 'no' });
+      const raw = await (await fetch(res.webPath)).blob();
+      // Selfie zurückspiegeln: die Kamera-App speichert es so, wie die Vorschau es zeigt (gespiegelt).
+      const blob = await crop34(raw.type ? raw : new Blob([raw], { type: 'image/jpeg' }), side === 'front');
       return { blob, url: URL.createObjectURL(blob) };
     },
   };
@@ -206,29 +176,26 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     caption: '', pos: null, place: null, placeState: placeOn() ? 'suche' : 'aus' };
   const NAME = { back: 'Rückkamera', front: 'Frontkamera' };
   const side = () => st.order[st.i];
-  const CP = plugin('CameraPreview');
+  const SysCam = plugin('Camera');
   const video = h('video', { class: 'cam-video', autoplay: true, playsinline: true, muted: true });
   video.muted = true;
-  const hole = h('div', { class: 'cam-hole', id: 'cam-hole' }); // durchsichtig: dahinter liegt die native Vorschau
+  const hint = h('div', { class: 'cam-hint', id: 'cam-hint' }); // App: statt Live-Bild ein Hinweis
   const still = h('img', { class: 'cam-still', alt: '', hidden: true });
   const inset = h('img', { class: 'cam-inset', alt: '', hidden: true });
   const zoomBar = h('div', { class: 'cam-zoom', id: 'cam-zoom', hidden: true });
   const label = h('div', { class: 'cam-label' });
-  const SysCam = CP ? plugin('Camera') : null;
-  const appBtn = SysCam ? h('button', { class: 'btn small cam-app', type: 'button', id: 'cam-app', onclick: () => viaCameraApp() }, '📷 Kamera-App') : null;
   const msg = h('p', { class: 'cam-msg', role: 'status' });
   const extra = h('div', { class: 'cam-extra', id: 'cam-extra', hidden: true });
   const controls = h('div', { class: 'cam-controls' });
-  const frame = h('div', { class: 'cam-frame' }, CP ? hole : video, still, inset, zoomBar);
+  const frame = h('div', { class: 'cam-frame' }, SysCam ? hint : video, still, inset, zoomBar);
   const stage = h('div', { class: 'cam-stage' }, frame);
-  const el = h('div', { class: 'cam' + (CP ? ' native' : ''), id: 'camera', role: 'dialog', 'aria-modal': 'true' },
-    h('div', { class: 'pv-head' }, label, appBtn, h('button', { class: 'pv-close', type: 'button', 'aria-label': 'Schließen', id: 'cam-close', onclick: closeCamera }, '×')),
+  const el = h('div', { class: 'cam' + (SysCam ? ' app' : ''), id: 'camera', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'pv-head' }, label, h('button', { class: 'pv-close', type: 'button', 'aria-label': 'Schließen', id: 'cam-close', onclick: closeCamera }, '×')),
     stage, msg, extra, controls);
   camEl = el;
   document.body.append(el);
   document.body.classList.add('pv-open');
-  if (CP) document.documentElement.classList.add('cam-native');
-  cam = CP ? nativeCam(CP, hole) : webCam(video);
+  cam = SysCam ? appCam(SysCam) : webCam(video);
   const myCam = cam;
 
   // Rahmen im Format 3:4 so groß wie möglich in die Bühne legen (die native Vorschau braucht feste Maße).
@@ -244,7 +211,7 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     frame.style.height = Math.floor(hh) + 'px';
   };
   fit();
-  if (!CP) {
+  {
     const onResize = () => (camEl === el ? fit() : window.removeEventListener('resize', onResize));
     window.addEventListener('resize', onResize);
   }
@@ -313,7 +280,7 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
   // Zoomen mit zwei Fingern, Tippen = scharfstellen
   const touches = new Map();
   let pinch = null;
-  const target = CP ? hole : video;
+  const target = video;
   target.style.touchAction = 'none';
   target.addEventListener('pointerdown', (e) => {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -380,7 +347,8 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     label.textContent = st.review ? 'Speichern' : `${st.i + 1}/2 ${NAME[cur]}`;
     video.classList.toggle('mirror', cur === 'front');
     video.hidden = !!shown;
-    hole.classList.toggle('covered', !!shown);
+    hint.hidden = !!shown;
+    hint.textContent = cur === 'front' ? 'Auslöser öffnet die Kamera-App. Dort auf die Frontkamera umschalten.' : 'Auslöser öffnet die Kamera-App.';
     still.hidden = !shown;
     if (shown) still.src = shown.url;
     inset.hidden = !(st.i === 1 && shot && st.shots[other]);
@@ -416,7 +384,6 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
         if (live !== other) start(other);
       }, 'btn primary'));
     }
-    if (appBtn) appBtn.hidden = !!shot || st.review;
     controls.classList.toggle('shoot', !shot && !st.review);
     controls.replaceChildren(...c);
     drawZoom();
@@ -426,7 +393,8 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
   function retake() {
     st.shots[side()] = null;
     draw();
-    if (live !== side()) start(side());
+    if (myCam.app) shoot();
+    else if (live !== side()) start(side());
   }
 
   async function shoot() {
@@ -434,12 +402,13 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     const cur = side();
     st.busy = true;
     setReady(false);
-    msg.textContent = 'Foto wird aufgenommen …';
+    msg.textContent = myCam.app ? '' : 'Foto wird aufgenommen …';
     try {
       st.shots[cur] = await myCam.shoot(cur);
       msg.textContent = '';
     } catch (e) {
-      msg.textContent = 'Aufnahme fehlgeschlagen: ' + (e?.message || e);
+      const m = String(e?.message || e);
+      msg.textContent = /cancel/i.test(m) ? '' : 'Aufnahme fehlgeschlagen: ' + m; // Abbruch in der Kamera-App: still
       st.busy = false;
       setReady(true);
       return;
@@ -451,34 +420,6 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     else {
       myCam.stop();
       live = '';
-    }
-  }
-
-  // Foto über die Kamera-App des Handys (eigene Aktivität). Eigene Kamera vorher freigeben.
-  async function viaCameraApp() {
-    if (st.busy || st.review || st.shots[side()]) return;
-    const cur = side();
-    st.busy = true;
-    myCam.stop();
-    live = '';
-    setReady(false);
-    msg.textContent = cur === 'front' ? 'In der Kamera-App auf die Frontkamera umschalten.' : '';
-    try {
-      const res = await SysCam.takePhoto({ quality: 100, correctOrientation: true, saveToGallery: false, editable: 'no' });
-      if (cam !== myCam) return;
-      const raw = await (await fetch(res.webPath)).blob();
-      const blob = await crop34(raw.type ? raw : new Blob([raw], { type: 'image/jpeg' }));
-      st.shots[cur] = { blob, url: URL.createObjectURL(blob) };
-      msg.textContent = '';
-      st.busy = false;
-      draw();
-      if (st.i === 0) start(st.order[1]);
-    } catch (e) {
-      st.busy = false;
-      if (cam !== myCam) return;
-      const m = String(e?.message || e);
-      msg.textContent = /cancel/i.test(m) ? '' : 'Kamera-App: ' + m;
-      start(cur); // abgebrochen: eigene Kamera wieder an
     }
   }
 

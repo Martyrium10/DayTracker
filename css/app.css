@@ -940,16 +940,12 @@ body.pv-open { overflow: hidden; }
 .cam-label { flex: 1; font-weight: 600; }
 .cam-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .cam-frame { position: relative; width: 300px; height: 400px; }
-.cam-video, .cam-still, .cam-hole { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 14px; background: #111; }
+.cam-video, .cam-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 14px; background: #111; }
 .cam-video.mirror { transform: scaleX(-1); }
 .cam-video[hidden], .cam-still[hidden], .cam-inset[hidden], .cam-zoom[hidden], .cam-extra[hidden] { display: none; }
-/* App: native Vorschau liegt hinter der Seite; nur das „Loch“ ist durchsichtig, drumherum schwarz */
-html.cam-native, html.cam-native body { background: transparent !important; }
-html.cam-native body > :not(.cam) { visibility: hidden; }
-.cam.native { background: transparent; }
-.cam.native .pv-head, .cam.native .cam-msg, .cam.native .cam-extra, .cam.native .cam-controls { background: #000; }
-.cam.native .cam-msg { margin: 0; padding: 6px 16px; }
-.cam-hole { background: transparent; box-shadow: 0 0 0 200vmax #000; border-radius: 0; }
+/* App: statt Live-Bild ein Hinweis; der Auslöser öffnet die Kamera-App */
+.cam-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; border-radius: 14px; background: #111; color: #aaa; }
+.cam-hint[hidden] { display: none; }
 .cam-zoom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); }
 .cam-z { min-width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.15); color: #fff; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 0 6px; }
 .cam-z.on { background: #fff; color: #000; }
@@ -962,8 +958,6 @@ html.cam-native body > :not(.cam) { visibility: hidden; }
 .pv-x { background: none; border: 0; color: #aaa; font: inherit; cursor: pointer; padding: 2px 6px; }
 .pv-x:hover { color: #fff; }
 .pv-cap .row { margin-top: 6px; }
-.cam .pv-head .cam-app { color: #eee; border-color: #555; background: none; }
-.cam-app[hidden] { display: none; }
 .cam-inset { position: absolute; top: 3%; left: 6%; width: 26%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 2px solid #000; }
 .cam-msg { text-align: center; margin: 6px 16px; color: #ccc; font-size: 0.9rem; min-height: 1.2em; }
 .cam-controls { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px 24px; min-height: 104px; }

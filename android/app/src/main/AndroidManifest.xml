@@ -39,10 +39,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Tagesfoto: Kamera in der App (nativ über @capgo/camera-preview) -->
+    <!-- Tagesfoto: Kamera-App des Handys (Android verlangt die Kamera-Berechtigung, weil sie deklariert ist) -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Kamera-Baustein bringt Mikrofon mit; DayTracker nimmt kein Video auf -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <!-- Tagesfoto: ungefährer Ort (Android fragt „genau“ oder „ungefähr“) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
