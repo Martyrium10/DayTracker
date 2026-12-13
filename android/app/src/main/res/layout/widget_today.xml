@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget „Heute“: Kopf, Tages-Zeitleiste (Bild), Zeilen (Code), unten Stimmung + Energie 1–5 -->
+<!-- Widget „Heute“: Kopf, Ziele + To-dos (Zeilen vom Code), Kalender senkrecht (Bild), unten Stimmung + Energie 1–5 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wg_root"
     android:layout_width="match_parent"
@@ -32,20 +32,26 @@
             android:textSize="15sp"
             android:textStyle="bold" />
 
-        <ImageView
-            android:id="@+id/wg_timeline"
-            android:layout_width="match_parent"
-            android:layout_height="62dp"
-            android:layout_marginTop="4dp"
-            android:scaleType="fitXY"
-            android:visibility="gone" />
-
         <LinearLayout
             android:id="@+id/wg_rows"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="wrap_content"
             android:orientation="vertical" />
+
+        <ImageView
+            android:id="@+id/wg_timeline"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:scaleType="fitStart"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:id="@+id/wg_fill"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <LinearLayout
             android:id="@+id/wg_moods"

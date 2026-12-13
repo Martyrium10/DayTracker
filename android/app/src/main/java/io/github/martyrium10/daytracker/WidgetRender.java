@@ -93,14 +93,11 @@ final class WidgetRender {
 
     // ---------- Widget „Heute“ ----------
 
-    /** Wie viele Zeilen passen ungefähr (aus der eingestellten Widget-Höhe). */
-    private static int rowBudget(AppWidgetManager m, int id, boolean timeline) {
+    /** Höhe und Breite des Widgets in dp (Hochformat: Breite = MIN_WIDTH, Höhe = MAX_HEIGHT). */
+    private static int heightDp(AppWidgetManager m, int id) {
         Bundle o = m.getAppWidgetOptions(id);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        if (h <= 0) h = 330;
-        h -= 36 + 30; // Kopf + Stimmung/Energie
-        if (timeline) h -= 66;
-        return Math.max(0, h / 29);
+        return h <= 0 ? 330 : h;
     }
 
     private static int widthDp(AppWidgetManager m, int id) {
@@ -108,6 +105,10 @@ final class WidgetRender {
         int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         return (w <= 0 ? 300 : w) - 24;
     }
+
+    static final int ROW_DP = 30;
+    static final int SECTION_DP = 24;
+    static final int MIN_CAL_DP = 110; // so viel Kalender soll mindestens bleiben
 
     static final int[] MOOD_IDS = { R.id.wg_m1, R.id.wg_m2, R.id.wg_m3, R.id.wg_m4, R.id.wg_m5 };
     static final int[] ENERGY_IDS = { R.id.wg_e1, R.id.wg_e2, R.id.wg_e3, R.id.wg_e4, R.id.wg_e5 };
@@ -160,40 +161,56 @@ final class WidgetRender {
             return;
         }
 
-        // Tages-Zeitleiste (Blöcke + Termine), wenn es etwas zu zeigen gibt
+        // Reihenfolge: Ziele → To-dos für heute → Kalender senkrecht (Rest der Höhe) → Stimmung/Energie
         JSONArray blocks = day.optJSONArray("blocks");
         JSONArray ev = day.optJSONArray("events");
-        boolean hasTl = (blocks != null && blocks.length() > 0) || (ev != null && ev.length() > 0);
-        if (hasTl) {
-            v.setViewVisibility(R.id.wg_timeline, android.view.View.VISIBLE);
-            v.setImageViewBitmap(R.id.wg_timeline, Timeline.draw(c, day, now, widthDp(m, widgetId), th));
-            v.setOnClickPendingIntent(R.id.wg_timeline, open(c, "#heute"));
-        } else v.setViewVisibility(R.id.wg_timeline, android.view.View.GONE);
-        int budget = rowBudget(m, widgetId, hasTl);
+        boolean hasCal = (blocks != null && blocks.length() > 0) || (ev != null && ev.length() > 0);
+        int free = heightDp(m, widgetId) - 18 - 26 - 34; // Ränder, Kopf, Stimmung/Energie
+        int forRows = hasCal ? Math.max(ROW_DP * 2 + SECTION_DP, free - MIN_CAL_DP) : free;
+        int used = 0;
 
         JSONArray goals = open(day.optJSONArray("goals"));
         JSONArray todos = day.optJSONArray("todos");
         int total = todos == null ? 0 : todos.length();
         JSONArray openTodos = open(todos);
-        if (goals.length() > 0 && budget > 1) {
+        if (goals.length() > 0 && forRows - used >= SECTION_DP + ROW_DP) {
             v.addView(R.id.wg_rows, section(c, "Ziele", th));
-            budget--;
-            for (int i = 0; i < goals.length() && budget > 0; i++, budget--) {
+            used += SECTION_DP;
+            for (int i = 0; i < goals.length() && forRows - used >= ROW_DP; i++, used += ROW_DP) {
                 v.addView(R.id.wg_rows, check(c, goals.optJSONObject(i), "goal", dayId, "#heute", th));
             }
         }
-        if (total > 0 && budget > 1) {
+        if (total > 0 && forRows - used >= SECTION_DP + ROW_DP) {
             v.addView(R.id.wg_rows, section(c, "To-dos  " + (total - openTodos.length()) + "/" + total, th));
-            budget--;
+            used += SECTION_DP;
             int shown = 0;
-            for (int i = 0; i < openTodos.length() && budget > (i == openTodos.length() - 1 ? 0 : 1); i++, budget--, shown++) {
+            for (int i = 0; i < openTodos.length(); i++, shown++) {
+                boolean last = i == openTodos.length() - 1;
+                if (forRows - used < ROW_DP * (last ? 1 : 2)) break; // Platz für „+ N weitere“ lassen
                 JSONObject t = openTodos.optJSONObject(i);
                 v.addView(R.id.wg_rows, check(c, t, "todo", dayId, "#todos/aktiv/alle/!" + t.optString("id"), th));
+                used += ROW_DP;
             }
-            if (shown < openTodos.length()) v.addView(R.id.wg_rows, text(c, "+ " + (openTodos.length() - shown) + " weitere", "#heute", th));
-            else if (openTodos.length() == 0) v.addView(R.id.wg_rows, text(c, "Alles erledigt.", "#heute", th));
+            if (shown < openTodos.length()) {
+                v.addView(R.id.wg_rows, text(c, "+ " + (openTodos.length() - shown) + " weitere", "#heute", th));
+                used += ROW_DP;
+            } else if (openTodos.length() == 0) {
+                v.addView(R.id.wg_rows, text(c, "Alles erledigt.", "#heute", th));
+                used += ROW_DP;
+            }
         }
-        if (!hasTl && goals.length() == 0 && total == 0) {
+
+        int calDp = free - used - 6;
+        if (hasCal && calDp >= 60) {
+            v.setViewVisibility(R.id.wg_timeline, android.view.View.VISIBLE);
+            v.setViewVisibility(R.id.wg_fill, android.view.View.GONE);
+            v.setImageViewBitmap(R.id.wg_timeline, Timeline.draw(c, day, now, widthDp(m, widgetId), calDp, th));
+            v.setOnClickPendingIntent(R.id.wg_timeline, open(c, "#heute"));
+        } else {
+            v.setViewVisibility(R.id.wg_timeline, android.view.View.GONE);
+            v.setViewVisibility(R.id.wg_fill, android.view.View.VISIBLE);
+        }
+        if (!hasCal && goals.length() == 0 && total == 0) {
             v.addView(R.id.wg_rows, text(c, "Für heute ist noch nichts geplant.", "#heute", th));
         }
         m.updateAppWidget(widgetId, v);
