@@ -4,7 +4,7 @@
 
 import { h } from './ui.js';
 import * as gcal from './gcal.js';
-import { isDemo, setDemo, getPlan, loadEvents, addDays, parseDay, validDay, fmtClock, logicalToday } from './plan.js';
+import { getPlan, loadEvents, addDays, parseDay, validDay, fmtClock, logicalToday } from './plan.js';
 import { isApp } from './native.js';
 
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -29,13 +29,8 @@ export function kalenderView(args = []) {
         h('a', { class: 'btn small', href: `#kalender/${addDays(start, -7)}`, id: 'prev-week', 'aria-label': 'Vorherige Woche' }, '‹'),
         h('h2', { class: 'hand day-h' }, `KW ${kw}`, h('span', { class: 'day-sub' }, range)),
         h('a', { class: 'btn small', href: `#kalender/${addDays(start, 7)}`, id: 'next-week', 'aria-label': 'Nächste Woche' }, '›'),
-        start === monday(today) ? null : h('a', { class: 'btn small', href: '#kalender' }, 'Diese Woche')),
-      h('button', { class: 'btn small' + (isDemo() ? ' on' : ''), type: 'button', id: 'demo-toggle', onclick: () => {
-        setDemo(!isDemo());
-        window.dispatchEvent(new HashChangeEvent('hashchange'));
-      } }, isDemo() ? 'Beispieldaten aus' : 'Beispieldaten')),
-    ...[isDemo() ? h('div', { class: 'banner demo', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen. Nichts davon wird gespeichert oder abgeglichen.') : null,
-    body].filter(Boolean));
+        start === monday(today) ? null : h('a', { class: 'btn small', href: '#kalender' }, 'Diese Woche'))),
+    body);
 
   (async () => {
     await null;

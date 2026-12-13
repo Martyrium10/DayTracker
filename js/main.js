@@ -11,6 +11,7 @@ import { applyTheme } from './theme.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
 import { initNotify, listenTaps } from './notify.js';
+import { demoOn, setDemoOn } from './demo.js';
 
 const TABS = [
   ['heute', 'Heute'],
@@ -95,6 +96,17 @@ function syncPill() {
   return pill;
 }
 
+/** Hinweis auf allen Seiten, solange Beispieldaten an sind (Schalter in den Einstellungen). */
+function demoBar() {
+  if (!demoOn()) return null;
+  return h('div', { class: 'banner demo demo-bar', id: 'demo-banner' },
+    h('span', {}, 'Beispieldaten an: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Daten bleiben unberührt.'),
+    h('button', { class: 'btn small', type: 'button', id: 'demo-off', onclick: () => {
+      setDemoOn(false);
+      render();
+    } }, 'Ausschalten'));
+}
+
 function render() {
   if (!keyring.key) return;
   const [current = 'heute', ...args] = location.hash.slice(1).split('/');
@@ -112,6 +124,7 @@ function render() {
       h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, syncPill(), gearTop),
       reminderBar(),
       eveningBar(),
+      demoBar(),
       h('main', { class: ['tracker', 'heute', 'kalender', 'notizen', 'fotos'].includes(name) ? 'wide' : '' }, views[name]({ onLock: lock, args }))
     )
   );
