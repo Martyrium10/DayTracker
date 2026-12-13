@@ -91,12 +91,13 @@ function appCam(SysCam) {
       if (typeof meta === 'string') try { meta = JSON.parse(meta); } catch { meta = null; }
       const own = readExif(new Uint8Array(await raw.arrayBuffer()));
       const lens = meta?.LensModel || meta?.lensModel || own.lensModel || '';
-      const side = cameraSide({ lensModel: lens });
+      const focal = meta?.FocalLength || own.focal || null;
+      const side = cameraSide({ lensModel: lens, focal });
       // Nur auf 3:4 zuschneiden. Das Selfie ist von der Kamera-App gespiegelt gespeichert; zurückgespiegelt wird
       // beim Speichern, je nachdem, auf welcher Seite das Foto am Ende liegt (Tippen tauscht).
       const blob = await crop34(raw.type ? raw : new Blob([raw], { type: 'image/jpeg' }));
       const bmp = await createImageBitmap(raw);
-      const dbg = `Objektiv „${lens || '–'}“, Modell „${meta?.Model || own.model || '–'}“, Brennweite ${meta?.FocalLength || own.focal || '–'}, ${bmp.width}×${bmp.height}, EXIF-Felder ${meta ? Object.keys(meta).length : 0}`;
+      const dbg = `Objektiv „${lens || '–'}“, Modell „${meta?.Model || own.model || '–'}“, Brennweite ${focal ?? '–'}, ${bmp.width}×${bmp.height}, EXIF-Felder ${meta ? Object.keys(meta).length : 0}`;
       bmp.close?.();
       return { blob, url: URL.createObjectURL(blob), side, flipFront: true, dbg };
     },
