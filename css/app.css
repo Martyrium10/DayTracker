@@ -462,10 +462,12 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .tcheck { flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--muted); }
 .tcheck:hover, .tcheck.on { color: var(--pen); }
 .tcheck.mini { width: 24px; height: 24px; }
-.tcheck.micro { width: 18px; height: 18px; }
+.tcheck.micro { width: 22px; height: 22px; }
 /* Teilschritte klein unter der Aufgabe */
-.tsteps { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; font-size: 0.85rem; color: var(--muted); }
-.tsteps li { display: flex; gap: 6px; align-items: center; padding: 1px 0; }
+.tsteps { list-style: none; margin: 6px 0 0; padding: 0 0 0 4px; font-size: 0.95rem; color: var(--muted); }
+.tsteps li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.tsteps li.leaving { opacity: 0; transition: opacity 0.6s ease-in 0.35s; }
+.tsteps li.leaving span { text-decoration: line-through; }
 .tsteps li span { overflow-wrap: anywhere; }
 .tsteps li.done span { text-decoration: line-through; opacity: 0.7; }
 .tick-svg { width: 100%; height: 100%; overflow: visible; }

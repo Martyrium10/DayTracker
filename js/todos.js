@@ -14,6 +14,7 @@ export const COLL = 'todo';
 export const LIST_COLL = 'todoliste';
 export const META_COLL = 'todometa';
 const SORT_KEY = 'dt_todoSort';
+const STEP_FADE_MS = 1000; // abgehakter Teilschritt verblasst so lange, dann ausgeblendet
 const DAY = 864e5;
 export const STALE_DAYS = 30; // aktive Aufgabe so lange unberührt → Frage „nach Irgendwann?“
 export const REVIEW_DAYS = 30; // Durchsicht der Irgendwann-Liste
@@ -279,6 +280,9 @@ export function todosView(args = []) {
   let editLists = false;
   const timers = new Map(); // verzögertes Speichern beim Tippen
   let commitOpen = null; // übernimmt offene Eingaben (z. B. getippten, nicht bestätigten Teilschritt)
+  // Reihenfolge beim Öffnen des Bearbeitens (IDs). Solange bearbeitet wird, springt nichts
+  // (z. B. beim Ändern der Priorität); neu sortiert wird erst nach dem Schließen.
+  let frozen = null;
 
   const root = h('section', { class: 'todos', id: 'todos' });
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
@@ -326,6 +330,7 @@ export function todosView(args = []) {
     flush();
     commitOpen = null;
     openId = null;
+    frozen = null;
     draw();
   };
   window.addEventListener('hashchange', flush, { once: true });
@@ -354,6 +359,11 @@ export function todosView(args = []) {
 
   // --- Abhaken ---
   async function toggle(t, li) {
+    if (openId === t.id) {
+      flush();
+      commitOpen = null;
+      openId = null;
+    }
     const before = clone(t);
     const doing = !t.done;
     if (doing) {
@@ -392,9 +402,16 @@ export function todosView(args = []) {
     if (tab !== 'erledigt') parts.push(addForm());
     if (tab === 'aktiv') parts.push(sortBar());
 
-    let shown = tasks.filter((t) => (listSel === 'alle' || t.list === listSel));
-    if (tab === 'erledigt') shown = shown.filter((t) => t.done).sort((a, b) => b.doneAt - a.doneAt);
-    else shown = shown.filter((t) => !t.done && t.horizon === tab).sort(compare(tab === 'aktiv' ? sort : 'hand'));
+    // Die geöffnete Aufgabe bleibt sichtbar, auch wenn Liste oder Horizont gerade geändert wurden.
+    const keep = (t) => openId && t.id === openId;
+    let shown = tasks.filter((t) => keep(t) || listSel === 'alle' || t.list === listSel);
+    if (tab === 'erledigt') shown = shown.filter((t) => keep(t) || t.done).sort((a, b) => b.doneAt - a.doneAt);
+    else shown = shown.filter((t) => keep(t) || (!t.done && t.horizon === tab)).sort(compare(tab === 'aktiv' ? sort : 'hand'));
+    if (openId && frozen) {
+      const pos = new Map(frozen.map((id, i) => [id, i]));
+      shown.sort((a, b) => (pos.get(a.id) ?? -1) - (pos.get(b.id) ?? -1));
+    }
+    frozen = openId ? shown.map((t) => t.id) : null;
     const ul = h('ul', { class: 'tlist', id: 'tlist' }, shown.map((t) => item(t, tab !== 'erledigt' && (tab !== 'aktiv' || sort === 'hand'))));
     parts.push(shown.length ? ul : h('p', { class: 'muted empty' }, { aktiv: 'Keine offenen Aufgaben.', irgendwann: 'Noch nichts für irgendwann.', erledigt: 'Noch nichts erledigt.' }[tab]));
     body.replaceChildren(...parts);
@@ -533,19 +550,34 @@ export function todosView(args = []) {
     return bits.length ? h('div', { class: 'tmeta' }, bits) : null;
   }
 
-  // Teilschritte klein und eingerückt unter dem Titel (pro Aufgabe abschaltbar)
+  // Offene Teilschritte eingerückt unter dem Titel (pro Aufgabe abschaltbar).
+  // Abgehakte verblassen in 1 s und verschwinden aus der Liste (im Bearbeiten bleiben sie sichtbar).
   function miniSteps(t) {
     if (!t.steps.length || t.stepsHidden) return null;
-    return h('ul', { class: 'tsteps' }, t.steps.map((s, i) => h('li', { class: s.done ? 'done' : '' },
-      h('button', { class: 'tcheck micro' + (s.done ? ' on' : ''), type: 'button', 'aria-label': 'Teilschritt erledigt', 'aria-pressed': String(!!s.done),
+    const open = t.steps.map((s, i) => [s, i]).filter(([s]) => !s.done);
+    if (!open.length) return null;
+    return h('ul', { class: 'tsteps' }, open.map(([s, i]) => {
+      const li = h('li', {});
+      const btn = h('button', { class: 'tcheck micro', type: 'button', 'aria-label': 'Teilschritt erledigt', 'aria-pressed': 'false',
         onclick: async (e) => {
           e.stopPropagation();
           if (openId) return closeEditor();
-          s.done = !s.done;
+          if (li.classList.contains('leaving')) return;
+          li.classList.add('leaving');
+          btn.replaceChildren(checkSvg(t.id + i, true, true));
+          s.done = true;
           await saveTask(t);
+          await new Promise((r) => setTimeout(r, STEP_FADE_MS));
           draw();
-        } }, checkSvg(t.id + i, s.done)),
-      h('span', {}, s.text))));
+          showToast('Teilschritt erledigt', async () => {
+            s.done = false;
+            await saveTask(t);
+            draw();
+          });
+        } }, checkSvg(t.id + i, false));
+      li.append(btn, h('span', {}, s.text));
+      return li;
+    }));
   }
 
   function item(t, draggable) {
