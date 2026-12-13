@@ -201,6 +201,27 @@ final class DayData {
         if (x != null) x.put("done", done);
     }
 
+    /** Momentstimmung bzw. -energie (field moments/emoments) im Widget eingetragen. */
+    static synchronized void addMoment(Context c, String field, String day, int v, LocalDateTime now) {
+        JSONObject snap = snapshot(c);
+        if (snap == null || day == null) return;
+        String t = String.format(java.util.Locale.ROOT, "%02d:%02d", now.getHour(), now.getMinute());
+        String key = "moments".equals(field) ? "mood" : "energy";
+        try {
+            JSONArray days = snap.optJSONArray("days");
+            for (int i = 0; days != null && i < days.length(); i++) {
+                JSONObject d = days.getJSONObject(i);
+                if (day.equals(d.optString("day"))) d.put(key, new JSONObject().put("v", v).put("t", t));
+            }
+            JSONArray actions = new JSONArray(prefs(c).getString("actions", "[]"));
+            String id = Long.toString(System.nanoTime() & 0xffffffffL, 36) + Integer.toString((int) (Math.random() * 1296), 36);
+            actions.put(new JSONObject().put("kind", "moment").put("field", field).put("id", id).put("day", day).put("t", t).put("v", v));
+            prefs(c).edit().putString("snap", snap.toString()).putString("actions", actions.toString()).apply();
+        } catch (JSONException e) {
+            // ignorieren, App schreibt die Kurzfassung neu
+        }
+    }
+
     /** Gemerkte Aktionen an die App geben und leeren. */
     static synchronized JSONArray takeActions(Context c) {
         JSONArray a;

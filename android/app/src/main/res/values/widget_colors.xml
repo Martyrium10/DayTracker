@@ -7,4 +7,7 @@
     <color name="wg_accent">#7C4FD6</color>
     <color name="wg_block">#EDE6FA</color>
     <color name="wg_cal">#1F78C8</color>
+    <color name="wg_mood">#E0434B</color>
+    <color name="wg_energy">#22A855</color>
+    <color name="wg_line">#DDD6E8</color>
 </resources>

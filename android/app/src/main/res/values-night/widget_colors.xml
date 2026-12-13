@@ -6,4 +6,7 @@
     <color name="wg_accent">#A37BF5</color>
     <color name="wg_block">#2B2635</color>
     <color name="wg_cal">#3B9EF5</color>
+    <color name="wg_mood">#F2545B</color>
+    <color name="wg_energy">#3CCF6E</color>
+    <color name="wg_line">#3A3542</color>
 </resources>

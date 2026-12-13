@@ -8,6 +8,7 @@ import { store, onChange } from './store.js';
 import { isApp, plugin } from './native.js';
 import { loadTasks, applyDone, plannedFor, doneOn, compare, logicalToday, addDays } from './todos.js';
 import * as gcal from './gcal.js';
+import { COLL as DAY_COLL, normalize } from './tracker.js';
 
 const W = () => plugin('DayWidget');
 export const ONGOING_KEY = 'dt_ongoing'; // „0“ = Tagesübersicht aus (Standard an)
@@ -19,7 +20,12 @@ const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 /** Kurzfassung eines Tages: Ziele, Zeitblöcke, Termine, für den Tag gewählte To-dos. */
-export function dayPart(day, plan, tasks, events = []) {
+const lastOf = (list) => {
+  const m = [...(list || [])].sort((a, b) => (a.t || '').localeCompare(b.t || '')).at(-1);
+  return m ? { v: m.v, t: m.t } : null;
+};
+
+export function dayPart(day, plan, tasks, events = [], tag = null) {
   const p = plan || {};
   const blocks = (p.blocks || []).filter((b) => /^\d\d:\d\d$/.test(b.from || '') && /^\d\d:\d\d$/.test(b.to || ''))
     .map((b) => ({ title: b.title || '(ohne Titel)', from: b.from, to: b.to }))
@@ -33,18 +39,20 @@ export function dayPart(day, plan, tasks, events = []) {
     blocks,
     events: events.map((e) => ({ title: e.title, allDay: !!e.allDay, from: e.allDay ? '' : clock(e.start), to: e.allDay ? '' : clock(e.end), endMs: +e.end })),
     todos,
+    mood: lastOf(tag?.moments), // letzte Momentstimmung des Tages
+    energy: lastOf(tag?.emoments), // letzte Momentenergie
   };
 }
 
 /** Ganze Kurzfassung (ohne Plugin, damit testbar). */
-export function snapshot({ tasks, plans, events = {}, today, sort = 'hand', now = Date.now() }) {
+export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = 'hand', now = Date.now() }) {
   const tomorrow = addDays(today, 1);
   const all = tasks.filter((t) => t.horizon === 'aktiv' && !t.done).sort(compare(sort)).slice(0, MAX_ALL)
     .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', prio: t.prio, due: t.due || '', dueTime: t.dueTime || '', repeat: !!t.repeat?.type, planned: t.planned === today }));
   return {
     v: 1,
     at: now,
-    days: [dayPart(today, plans[today], tasks, events[today]), dayPart(tomorrow, plans[tomorrow], tasks, events[tomorrow])],
+    days: [dayPart(today, plans[today], tasks, events[today], tags[today]), dayPart(tomorrow, plans[tomorrow], tasks, events[tomorrow], tags[tomorrow])],
     all,
   };
 }
@@ -58,14 +66,22 @@ async function todayEvents(day) {
   }
 }
 
-/** Im Widget abgehakte Dinge übernehmen: [{ kind: 'todo'|'goal', id, day, done }]. */
+/** Im Widget Getipptes übernehmen: [{ kind: 'todo'|'goal', id, day, done }] und [{ kind: 'moment', field, id, day, t, v }]. */
 export async function applyActions(actions) {
   if (!actions?.length) return 0;
   let n = 0;
   const tasks = await loadTasks();
   const plans = {};
   for (const a of actions) {
-    if (a.kind === 'goal') {
+    if (a.kind === 'moment') {
+      if (!['moments', 'emoments'].includes(a.field) || !a.day) continue;
+      const v = Math.min(5, Math.max(1, Number(a.v) || 3));
+      const d = normalize(await store.get(DAY_COLL, a.day));
+      if (d[a.field].some((m) => m.id === a.id)) continue;
+      d[a.field].push({ id: a.id, t: a.t, v, why: '' });
+      await store.put(DAY_COLL, d, a.day);
+      n++;
+    } else if (a.kind === 'goal') {
       const p = plans[a.day] || (plans[a.day] = await store.get('plan', a.day));
       const g = p?.goals?.find((x) => x.id === a.id);
       if (g && !!g.done !== !!a.done) {
@@ -112,11 +128,11 @@ export async function refresh() {
       await applyActions(r?.actions || []);
       const today = logicalToday();
       const tomorrow = addDays(today, 1);
-      const [tasks, p1, p2, e1, e2] = await Promise.all([
-        loadTasks(), store.get('plan', today), store.get('plan', tomorrow), todayEvents(today), todayEvents(tomorrow),
+      const [tasks, p1, p2, e1, e2, d1] = await Promise.all([
+        loadTasks(), store.get('plan', today), store.get('plan', tomorrow), todayEvents(today), todayEvents(tomorrow), store.get(DAY_COLL, today),
       ]);
       const snap = snapshot({
-        tasks, plans: { [today]: p1, [tomorrow]: p2 }, events: { [today]: e1, [tomorrow]: e2 },
+        tasks, plans: { [today]: p1, [tomorrow]: p2 }, events: { [today]: e1, [tomorrow]: e2 }, tags: { [today]: d1 },
         today, sort: localStorage.getItem('dt_todoSort') || 'hand',
       });
       await W().update({ data: JSON.stringify(snap), ongoing: ongoingOn() });
@@ -150,7 +166,7 @@ const soon = () => {
 export async function initWidget() {
   if (!isApp() || !W()) return;
   onChange((coll) => {
-    if (['todo', 'plan', 'todoliste'].includes(coll)) soon();
+    if (['todo', 'plan', 'todoliste', DAY_COLL].includes(coll)) soon();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refresh();

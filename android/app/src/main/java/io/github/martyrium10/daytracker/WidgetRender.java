@@ -81,11 +81,48 @@ final class WidgetRender {
     // ---------- Widget „Heute“ ----------
 
     /** Wie viele Zeilen passen ungefähr (aus der eingestellten Widget-Höhe). */
-    private static int rowBudget(AppWidgetManager m, int id) {
+    private static int rowBudget(AppWidgetManager m, int id, boolean timeline) {
         Bundle o = m.getAppWidgetOptions(id);
         int h = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        if (h <= 0) return 9;
-        return Math.max(2, (h - 36) / 28);
+        if (h <= 0) h = 330;
+        h -= 36 + 30; // Kopf + Stimmung/Energie
+        if (timeline) h -= 66;
+        return Math.max(0, h / 29);
+    }
+
+    private static int widthDp(AppWidgetManager m, int id) {
+        Bundle o = m.getAppWidgetOptions(id);
+        int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        return (w <= 0 ? 300 : w) - 24;
+    }
+
+    static final int[] MOOD_IDS = { R.id.wg_m1, R.id.wg_m2, R.id.wg_m3, R.id.wg_m4, R.id.wg_m5 };
+    static final int[] ENERGY_IDS = { R.id.wg_e1, R.id.wg_e2, R.id.wg_e3, R.id.wg_e4, R.id.wg_e5 };
+
+    static PendingIntent moment(Context c, String field, String day, int v) {
+        Intent i = new Intent(c, WidgetReceiver.class)
+            .setAction(WidgetReceiver.ACTION_MOMENT)
+            .setData(Uri.parse("daytracker://moment/" + field + "/" + day + "/" + v))
+            .putExtra("field", field)
+            .putExtra("day", day)
+            .putExtra("v", v);
+        return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** Stimmung/Energie: 1–5 antippen trägt ein; der zuletzt eingetragene Wert ist gefüllt. */
+    private static void moods(Context c, RemoteViews v, String day, JSONObject d, LocalDateTime now) {
+        String[][] kinds = { { "moments", "mood" }, { "emoments", "energy" } };
+        for (String[] k : kinds) {
+            int[] ids = "mood".equals(k[1]) ? MOOD_IDS : ENERGY_IDS;
+            JSONObject last = d == null ? null : d.optJSONObject(k[1]);
+            int sel = last == null ? 0 : (int) Math.round(last.optDouble("v", 0));
+            for (int i = 0; i < 5; i++) {
+                boolean on = sel == i + 1;
+                v.setInt(ids[i], "setBackgroundResource", on ? ("mood".equals(k[1]) ? R.drawable.wg_num_mood : R.drawable.wg_num_energy) : R.drawable.wg_num);
+                v.setFloat(ids[i], "setAlpha", on || sel == 0 ? 1f : 0.75f);
+                if (day != null) v.setOnClickPendingIntent(ids[i], moment(c, k[0], day, i + 1));
+            }
+        }
     }
 
     static void today(Context c, AppWidgetManager m, int widgetId) {
@@ -96,68 +133,62 @@ final class WidgetRender {
         v.setOnClickPendingIntent(R.id.wg_root, open(c, "#heute"));
         v.removeAllViews(R.id.wg_rows);
         JSONObject day = DayData.today(c, now);
-        int budget = rowBudget(m, widgetId);
+        String dayId = DayData.snapshot(c) == null ? null : DayData.logicalDay(now).toString();
+        moods(c, v, dayId, day, now);
         if (day == null) {
-            v.addView(R.id.wg_rows, text(c, DayData.snapshot(c) == null ? c.getString(R.string.wg_empty) : "Für heute ist noch nichts geplant.", "#heute"));
+            v.setViewVisibility(R.id.wg_timeline, android.view.View.GONE);
+            v.addView(R.id.wg_rows, text(c, dayId == null ? c.getString(R.string.wg_empty) : "Für heute ist noch nichts geplant.", "#heute"));
             m.updateAppWidget(widgetId, v);
             return;
         }
-        String dayId = day.optString("day");
 
-        JSONObject[] nn = DayData.nowNext(day, now);
-        if (nn[0] != null && budget > 0) {
-            v.addView(R.id.wg_rows, block(c, "Jetzt", nn[0].optString("title"), "bis " + nn[0].optString("to")));
-            budget--;
-        }
-        if (nn[1] != null && budget > 0) {
-            v.addView(R.id.wg_rows, block(c, nn[0] == null ? "Als Nächstes" : "Danach", nn[1].optString("title"), range(nn[1])));
-            budget--;
-        }
+        // Tages-Zeitleiste (Blöcke + Termine), wenn es etwas zu zeigen gibt
+        JSONArray blocks = day.optJSONArray("blocks");
+        JSONArray ev = day.optJSONArray("events");
+        boolean hasTl = (blocks != null && blocks.length() > 0) || (ev != null && ev.length() > 0);
+        if (hasTl) {
+            v.setViewVisibility(R.id.wg_timeline, android.view.View.VISIBLE);
+            v.setImageViewBitmap(R.id.wg_timeline, Timeline.draw(c, day, now, widthDp(m, widgetId)));
+            v.setOnClickPendingIntent(R.id.wg_timeline, open(c, "#heute"));
+        } else v.setViewVisibility(R.id.wg_timeline, android.view.View.GONE);
+        int budget = rowBudget(m, widgetId, hasTl);
 
-        JSONArray goals = day.optJSONArray("goals");
-        if (goals != null && goals.length() > 0 && budget > 1) {
+        JSONArray goals = open(day.optJSONArray("goals"));
+        JSONArray todos = day.optJSONArray("todos");
+        int total = todos == null ? 0 : todos.length();
+        JSONArray openTodos = open(todos);
+        if (goals.length() > 0 && budget > 1) {
             v.addView(R.id.wg_rows, section(c, "Ziele"));
             budget--;
             for (int i = 0; i < goals.length() && budget > 0; i++, budget--) {
-                JSONObject g = goals.optJSONObject(i);
-                v.addView(R.id.wg_rows, check(c, g, "goal", dayId, "#heute"));
+                v.addView(R.id.wg_rows, check(c, goals.optJSONObject(i), "goal", dayId, "#heute"));
             }
         }
-
-        // Termine: nur, was noch nicht vorbei ist
-        long nowMs = System.currentTimeMillis();
-        JSONArray ev = day.optJSONArray("events");
-        JSONArray upcoming = new JSONArray();
-        for (int i = 0; ev != null && i < ev.length(); i++) {
-            JSONObject e = ev.optJSONObject(i);
-            if (e != null && e.optLong("endMs") > nowMs) upcoming.put(e);
-        }
-        if (upcoming.length() > 0 && budget > 1) {
-            v.addView(R.id.wg_rows, section(c, "Termine"));
-            budget--;
-            for (int i = 0; i < upcoming.length() && i < 3 && budget > 0; i++, budget--) {
-                JSONObject e = upcoming.optJSONObject(i);
-                v.addView(R.id.wg_rows, event(c, e));
-            }
-        }
-
-        JSONArray todos = day.optJSONArray("todos");
-        if (todos != null && todos.length() > 0 && budget > 1) {
-            int done = 0;
-            for (int i = 0; i < todos.length(); i++) if (todos.optJSONObject(i).optBoolean("done")) done++;
-            v.addView(R.id.wg_rows, section(c, "To-dos  " + done + "/" + todos.length()));
+        if (total > 0 && budget > 1) {
+            v.addView(R.id.wg_rows, section(c, "To-dos  " + (total - openTodos.length()) + "/" + total));
             budget--;
             int shown = 0;
-            for (int i = 0; i < todos.length() && budget > (i == todos.length() - 1 ? 0 : 1); i++, budget--, shown++) {
-                JSONObject t = todos.optJSONObject(i);
+            for (int i = 0; i < openTodos.length() && budget > (i == openTodos.length() - 1 ? 0 : 1); i++, budget--, shown++) {
+                JSONObject t = openTodos.optJSONObject(i);
                 v.addView(R.id.wg_rows, check(c, t, "todo", dayId, "#todos/aktiv/alle/!" + t.optString("id")));
             }
-            if (shown < todos.length()) v.addView(R.id.wg_rows, text(c, "+ " + (todos.length() - shown) + " weitere", "#heute"));
+            if (shown < openTodos.length()) v.addView(R.id.wg_rows, text(c, "+ " + (openTodos.length() - shown) + " weitere", "#heute"));
+            else if (openTodos.length() == 0) v.addView(R.id.wg_rows, text(c, "Alles erledigt.", "#heute"));
         }
-        if (nn[0] == null && nn[1] == null && (goals == null || goals.length() == 0) && upcoming.length() == 0 && (todos == null || todos.length() == 0)) {
+        if (!hasTl && goals.length() == 0 && total == 0) {
             v.addView(R.id.wg_rows, text(c, "Für heute ist noch nichts geplant.", "#heute"));
         }
         m.updateAppWidget(widgetId, v);
+    }
+
+    /** Nur nicht Erledigtes. */
+    static JSONArray open(JSONArray arr) {
+        JSONArray out = new JSONArray();
+        for (int i = 0; arr != null && i < arr.length(); i++) {
+            JSONObject x = arr.optJSONObject(i);
+            if (x != null && !x.optBoolean("done")) out.put(x);
+        }
+        return out;
     }
 
     private static RemoteViews section(Context c, String label) {
@@ -181,16 +212,6 @@ final class WidgetRender {
         r.setTextViewText(R.id.wg_text, s);
         r.setFloat(R.id.wg_text, "setAlpha", 0.7f);
         r.setOnClickPendingIntent(R.id.wg_row, open(c, hash));
-        return r;
-    }
-
-    private static RemoteViews event(Context c, JSONObject e) {
-        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_row);
-        r.setViewVisibility(R.id.wg_check, View.GONE);
-        r.setViewVisibility(R.id.wg_time, View.VISIBLE);
-        r.setTextViewText(R.id.wg_time, e.optBoolean("allDay") ? "ganztags" : e.optString("from"));
-        r.setTextViewText(R.id.wg_text, e.optString("title"));
-        r.setOnClickPendingIntent(R.id.wg_row, open(c, "#kalender"));
         return r;
     }
 
@@ -245,23 +266,40 @@ final class WidgetRender {
         LocalDateTime now = LocalDateTime.now();
         JSONObject day = DayData.today(c, now);
         JSONObject[] nn = DayData.nowNext(day, now);
-        String title = nn[0] != null ? "Jetzt: " + nn[0].optString("title") + " · bis " + nn[0].optString("to") : "Jetzt kein Zeitblock";
-        String text = nn[1] != null ? "Danach: " + nn[1].optString("title") + " · " + range(nn[1]) : "Danach: nichts geplant";
-        StringBuilder big = new StringBuilder(text);
-        if (day == null) {
-            title = "Heute";
-            text = "Für heute ist noch nichts geplant.";
-            big = new StringBuilder(text);
+        String title;
+        String text;
+        RemoteViews small = head(c, day, nn, now);
+        RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.notif_big);
+        fillHead(big, day, nn, now);
+        if (nn[0] != null) {
+            title = nn[0].optString("title") + " · bis " + nn[0].optString("to");
+            text = nn[1] != null ? "Danach " + nn[1].optString("from") + " " + nn[1].optString("title") : "Danach nichts geplant";
         } else {
-            list(big, "Ziele", day.optJSONArray("goals"));
-            list(big, "To-dos", day.optJSONArray("todos"));
+            title = nn[1] != null ? "Als Nächstes " + nn[1].optString("from") + " " + nn[1].optString("title") : "Kein Zeitblock";
+            text = day == null ? "Für heute ist noch nichts geplant." : "";
+        }
+        big.removeAllViews(R.id.nt_rows);
+        if (day != null) {
+            String dayId = day.optString("day");
+            int left = 7; // Platz in der aufgeklappten Benachrichtigung
+            JSONArray goals = open(day.optJSONArray("goals"));
+            JSONArray todos = open(day.optJSONArray("todos"));
+            left = rows(c, big, "Ziele", goals, "goal", dayId, left);
+            rows(c, big, "To-dos", todos, "todo", dayId, left);
+            if (goals.length() == 0 && todos.length() == 0) {
+                RemoteViews sec = new RemoteViews(c.getPackageName(), R.layout.notif_section);
+                sec.setTextViewText(R.id.nt_text, "Ziele und To-dos für heute: alles erledigt");
+                big.addView(R.id.nt_rows, sec);
+            }
         }
         Notification n = new Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_daytracker)
             .setColor(ACCENT)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(new Notification.BigTextStyle().bigText(big.toString()))
+            .setStyle(new Notification.DecoratedCustomViewStyle())
+            .setCustomContentView(small)
+            .setCustomBigContentView(big)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -278,14 +316,58 @@ final class WidgetRender {
         }
     }
 
-    private static void list(StringBuilder sb, String head, JSONArray arr) {
-        if (arr == null || arr.length() == 0) return;
-        sb.append("\n\n").append(head);
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject x = arr.optJSONObject(i);
-            if (x == null) continue;
-            sb.append('\n').append(x.optBoolean("done") ? "☑ " : "☐ ").append(x.optString("title"));
+    private static RemoteViews head(Context c, JSONObject day, JSONObject[] nn, LocalDateTime now) {
+        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.notif_head);
+        fillHead(r, day, nn, now);
+        return r;
+    }
+
+    /** Kopf: „Jetzt Training … bis 10:30“ + Fortschritt, darunter der nächste Block. */
+    private static void fillHead(RemoteViews r, JSONObject day, JSONObject[] nn, LocalDateTime now) {
+        JSONObject cur = nn[0];
+        JSONObject next = nn[1];
+        if (cur != null) {
+            int from = DayData.minOf(cur.optString("from"));
+            int to = DayData.endMin(cur);
+            int prog = (int) Math.round(1000.0 * (DayData.nowMin(now) - from) / Math.max(1, to - from));
+            r.setTextViewText(R.id.nt_label, "Jetzt");
+            r.setTextViewText(R.id.nt_title, cur.optString("title"));
+            r.setTextViewText(R.id.nt_time, "bis " + cur.optString("to"));
+            r.setViewVisibility(R.id.nt_progress, android.view.View.VISIBLE);
+            r.setProgressBar(R.id.nt_progress, 1000, Math.max(0, Math.min(1000, prog)), false);
+            r.setTextViewText(R.id.nt_next, next != null ? "Danach  " + range(next) + "  " + next.optString("title") : "Danach nichts geplant");
+        } else {
+            r.setViewVisibility(R.id.nt_progress, android.view.View.GONE);
+            if (next != null) {
+                r.setTextViewText(R.id.nt_label, "Als Nächstes");
+                r.setTextViewText(R.id.nt_title, next.optString("title"));
+                r.setTextViewText(R.id.nt_time, range(next));
+                r.setTextViewText(R.id.nt_next, "Gerade kein Zeitblock");
+            } else {
+                r.setTextViewText(R.id.nt_label, "Heute");
+                r.setTextViewText(R.id.nt_title, day == null ? "Noch nichts geplant" : "Keine Zeitblöcke mehr");
+                r.setTextViewText(R.id.nt_time, "");
+                r.setTextViewText(R.id.nt_next, "");
+            }
         }
+    }
+
+    /** Offene Einträge mit rundem Haken; antippen = erledigt (verschwindet dann). */
+    private static int rows(Context c, RemoteViews big, String head, JSONArray items, String kind, String day, int left) {
+        if (items.length() == 0 || left < 2) return left;
+        RemoteViews sec = new RemoteViews(c.getPackageName(), R.layout.notif_section);
+        int max = left - 1;
+        sec.setTextViewText(R.id.nt_text, head + (items.length() > max ? "  (" + items.length() + ")" : ""));
+        big.addView(R.id.nt_rows, sec);
+        left--;
+        for (int i = 0; i < items.length() && left > 0; i++, left--) {
+            JSONObject x = items.optJSONObject(i);
+            RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.notif_row);
+            row.setTextViewText(R.id.nt_text, x.optString("title"));
+            row.setOnClickPendingIntent(R.id.nt_check, toggle(c, kind, day, x.optString("id")));
+            big.addView(R.id.nt_rows, row);
+        }
+        return left;
     }
 
     // ---------- Nächste Aktualisierung ----------
