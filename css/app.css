@@ -221,6 +221,7 @@ svg.hatch path { fill: none; stroke: currentColor; stroke-linecap: round; stroke
 .moments .mt { font-variant-numeric: tabular-nums; min-width: 3.2em; }
 .moments .mv { font-size: 1.4rem; color: var(--p-mood); min-width: 2.2em; }
 .moments .mw { flex: 1; }
+.moments.k-energy .mv { color: var(--p-energy); }
 .moment-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .moment-form input[type='text'] { flex: 1; min-width: 140px; }
 
@@ -728,6 +729,8 @@ button.tl-item.short { align-items: baseline; }
 .mlist li { padding: 2px 0; }
 .mlist .mw { flex: 1; }
 @media (max-width: 820px) { #heute .c-moment { order: 5; } }
+.k-energy .mlist .mv, .k-energy .mom-val { color: var(--energy); }
+.k-energy .mom-row input[type='range'] { accent-color: var(--energy); }
 /* Schlaf-Karte (morgens oben, sonst rechts) */
 .mc-grid { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 6px 14px; margin-top: 4px; }
 .mc-grid label, .mc-grid .mc-l { margin: 0; color: var(--muted); font-size: 0.9rem; }
