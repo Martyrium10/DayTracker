@@ -74,6 +74,19 @@ final class WidgetRender {
         return sp;
     }
 
+    /** Hintergrund (Farbe + Deckkraft) und Titel nach dem gewählten Farbthema. */
+    static void frame(RemoteViews v, WidgetTheme t) {
+        v.setInt(R.id.wg_bg, "setColorFilter", t.bg);
+        v.setInt(R.id.wg_bg, "setImageAlpha", t.alpha);
+        v.setTextColor(R.id.wg_title, t.text);
+    }
+
+    /** Runder Haken in Themenfarbe (offen = gedämpft, erledigt = Akzent). */
+    static void tintCheck(RemoteViews r, int id, boolean done, WidgetTheme t) {
+        r.setImageViewResource(id, done ? R.drawable.wg_check_on : R.drawable.wg_check_off);
+        r.setInt(id, "setColorFilter", done ? t.accent : t.muted);
+    }
+
     static String range(JSONObject b) {
         return b.optString("from") + "–" + b.optString("to");
     }
@@ -110,7 +123,7 @@ final class WidgetRender {
     }
 
     /** Stimmung/Energie: 1–5 antippen trägt ein; der zuletzt eingetragene Wert ist gefüllt. */
-    private static void moods(Context c, RemoteViews v, String day, JSONObject d, LocalDateTime now) {
+    private static void moods(Context c, RemoteViews v, String day, JSONObject d, WidgetTheme th) {
         String[][] kinds = { { "moments", "mood" }, { "emoments", "energy" } };
         for (String[] k : kinds) {
             int[] ids = "mood".equals(k[1]) ? MOOD_IDS : ENERGY_IDS;
@@ -120,6 +133,7 @@ final class WidgetRender {
                 boolean on = sel == i + 1;
                 v.setInt(ids[i], "setBackgroundResource", on ? ("mood".equals(k[1]) ? R.drawable.wg_num_mood : R.drawable.wg_num_energy) : R.drawable.wg_num);
                 v.setFloat(ids[i], "setAlpha", on || sel == 0 ? 1f : 0.75f);
+                v.setTextColor(ids[i], on ? 0xFF170D27 : th.text);
                 if (day != null) v.setOnClickPendingIntent(ids[i], moment(c, k[0], day, i + 1));
             }
         }
@@ -127,17 +141,19 @@ final class WidgetRender {
 
     static void today(Context c, AppWidgetManager m, int widgetId) {
         LocalDateTime now = LocalDateTime.now();
+        WidgetTheme th = WidgetTheme.get(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_today);
+        frame(v, th);
         v.setTextViewText(R.id.wg_title, DayData.longDate(DayData.logicalDay(now)));
         v.setOnClickPendingIntent(R.id.wg_title, open(c, "#heute"));
         v.setOnClickPendingIntent(R.id.wg_root, open(c, "#heute"));
         v.removeAllViews(R.id.wg_rows);
         JSONObject day = DayData.today(c, now);
         String dayId = DayData.snapshot(c) == null ? null : DayData.logicalDay(now).toString();
-        moods(c, v, dayId, day, now);
+        moods(c, v, dayId, day, th);
         if (day == null) {
             v.setViewVisibility(R.id.wg_timeline, android.view.View.GONE);
-            v.addView(R.id.wg_rows, text(c, dayId == null ? c.getString(R.string.wg_empty) : "Für heute ist noch nichts geplant.", "#heute"));
+            v.addView(R.id.wg_rows, text(c, dayId == null ? c.getString(R.string.wg_empty) : "Für heute ist noch nichts geplant.", "#heute", th));
             m.updateAppWidget(widgetId, v);
             return;
         }
@@ -148,7 +164,7 @@ final class WidgetRender {
         boolean hasTl = (blocks != null && blocks.length() > 0) || (ev != null && ev.length() > 0);
         if (hasTl) {
             v.setViewVisibility(R.id.wg_timeline, android.view.View.VISIBLE);
-            v.setImageViewBitmap(R.id.wg_timeline, Timeline.draw(c, day, now, widthDp(m, widgetId)));
+            v.setImageViewBitmap(R.id.wg_timeline, Timeline.draw(c, day, now, widthDp(m, widgetId), th));
             v.setOnClickPendingIntent(R.id.wg_timeline, open(c, "#heute"));
         } else v.setViewVisibility(R.id.wg_timeline, android.view.View.GONE);
         int budget = rowBudget(m, widgetId, hasTl);
@@ -158,25 +174,25 @@ final class WidgetRender {
         int total = todos == null ? 0 : todos.length();
         JSONArray openTodos = open(todos);
         if (goals.length() > 0 && budget > 1) {
-            v.addView(R.id.wg_rows, section(c, "Ziele"));
+            v.addView(R.id.wg_rows, section(c, "Ziele", th));
             budget--;
             for (int i = 0; i < goals.length() && budget > 0; i++, budget--) {
-                v.addView(R.id.wg_rows, check(c, goals.optJSONObject(i), "goal", dayId, "#heute"));
+                v.addView(R.id.wg_rows, check(c, goals.optJSONObject(i), "goal", dayId, "#heute", th));
             }
         }
         if (total > 0 && budget > 1) {
-            v.addView(R.id.wg_rows, section(c, "To-dos  " + (total - openTodos.length()) + "/" + total));
+            v.addView(R.id.wg_rows, section(c, "To-dos  " + (total - openTodos.length()) + "/" + total, th));
             budget--;
             int shown = 0;
             for (int i = 0; i < openTodos.length() && budget > (i == openTodos.length() - 1 ? 0 : 1); i++, budget--, shown++) {
                 JSONObject t = openTodos.optJSONObject(i);
-                v.addView(R.id.wg_rows, check(c, t, "todo", dayId, "#todos/aktiv/alle/!" + t.optString("id")));
+                v.addView(R.id.wg_rows, check(c, t, "todo", dayId, "#todos/aktiv/alle/!" + t.optString("id"), th));
             }
-            if (shown < openTodos.length()) v.addView(R.id.wg_rows, text(c, "+ " + (openTodos.length() - shown) + " weitere", "#heute"));
-            else if (openTodos.length() == 0) v.addView(R.id.wg_rows, text(c, "Alles erledigt.", "#heute"));
+            if (shown < openTodos.length()) v.addView(R.id.wg_rows, text(c, "+ " + (openTodos.length() - shown) + " weitere", "#heute", th));
+            else if (openTodos.length() == 0) v.addView(R.id.wg_rows, text(c, "Alles erledigt.", "#heute", th));
         }
         if (!hasTl && goals.length() == 0 && total == 0) {
-            v.addView(R.id.wg_rows, text(c, "Für heute ist noch nichts geplant.", "#heute"));
+            v.addView(R.id.wg_rows, text(c, "Für heute ist noch nichts geplant.", "#heute", th));
         }
         m.updateAppWidget(widgetId, v);
     }
@@ -191,23 +207,16 @@ final class WidgetRender {
         return out;
     }
 
-    private static RemoteViews section(Context c, String label) {
+    private static RemoteViews section(Context c, String label, WidgetTheme th) {
         RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_section);
         r.setTextViewText(R.id.wg_text, label);
+        r.setTextColor(R.id.wg_text, th.accent);
         return r;
     }
 
-    private static RemoteViews block(Context c, String label, String title, String time) {
-        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_block);
-        r.setTextViewText(R.id.wg_label, label);
-        r.setTextViewText(R.id.wg_text, title);
-        r.setTextViewText(R.id.wg_time, time);
-        r.setOnClickPendingIntent(R.id.wg_row, open(c, "#heute"));
-        return r;
-    }
-
-    private static RemoteViews text(Context c, String s, String hash) {
+    private static RemoteViews text(Context c, String s, String hash, WidgetTheme th) {
         RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_row);
+        r.setTextColor(R.id.wg_text, th.muted);
         r.setViewVisibility(R.id.wg_check, View.GONE);
         r.setTextViewText(R.id.wg_text, s);
         r.setFloat(R.id.wg_text, "setAlpha", 0.7f);
@@ -215,10 +224,11 @@ final class WidgetRender {
         return r;
     }
 
-    private static RemoteViews check(Context c, JSONObject x, String kind, String day, String hash) {
+    private static RemoteViews check(Context c, JSONObject x, String kind, String day, String hash, WidgetTheme th) {
         boolean done = x.optBoolean("done");
         RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_row);
-        r.setImageViewResource(R.id.wg_check, done ? R.drawable.wg_check_on : R.drawable.wg_check_off);
+        tintCheck(r, R.id.wg_check, done, th);
+        r.setTextColor(R.id.wg_text, th.text);
         r.setTextViewText(R.id.wg_text, strike(x.optString("title"), done));
         r.setFloat(R.id.wg_text, "setAlpha", done ? 0.5f : 1f);
         r.setOnClickPendingIntent(R.id.wg_check, toggle(c, kind, day, x.optString("id")));
@@ -229,7 +239,10 @@ final class WidgetRender {
     // ---------- Widget „To-dos“ ----------
 
     static void todos(Context c, AppWidgetManager m, int widgetId) {
+        WidgetTheme th = WidgetTheme.get(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_todos);
+        frame(v, th);
+        v.setTextColor(R.id.wg_empty, th.muted);
         JSONObject snap = DayData.snapshot(c);
         JSONArray all = snap == null ? null : snap.optJSONArray("all");
         int open = 0;

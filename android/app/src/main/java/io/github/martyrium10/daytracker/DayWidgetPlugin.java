@@ -32,7 +32,9 @@ public class DayWidgetPlugin extends Plugin {
             call.reject("data fehlt");
             return;
         }
-        DayData.save(getContext(), DayData.mergePending(getContext(), data), Boolean.TRUE.equals(call.getBoolean("ongoing", true)));
+        Integer alpha = call.getInt("alpha", 100);
+        DayData.save(getContext(), DayData.mergePending(getContext(), data), Boolean.TRUE.equals(call.getBoolean("ongoing", true)),
+            call.getString("theme", "app"), call.getString("appTheme", "dark"), alpha == null ? 100 : alpha);
         WidgetRender.refreshAll(getContext());
         call.resolve();
     }

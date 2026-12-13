@@ -20,6 +20,7 @@ public class TodosWidgetService extends RemoteViewsService {
     static final class Factory implements RemoteViewsFactory {
         private final Context c;
         private JSONArray items = new JSONArray();
+        private WidgetTheme th;
 
         Factory(Context c) {
             this.c = c;
@@ -33,6 +34,7 @@ public class TodosWidgetService extends RemoteViewsService {
             JSONObject snap = DayData.snapshot(c);
             JSONArray all = snap == null ? null : snap.optJSONArray("all");
             items = all == null ? new JSONArray() : all;
+            th = WidgetTheme.get(c);
         }
 
         @Override
@@ -50,7 +52,10 @@ public class TodosWidgetService extends RemoteViewsService {
             if (t == null) return r;
             boolean done = t.optBoolean("done");
             String id = t.optString("id");
-            r.setImageViewResource(R.id.wg_check, done ? R.drawable.wg_check_on : R.drawable.wg_check_off);
+            if (th == null) th = WidgetTheme.get(c);
+            WidgetRender.tintCheck(r, R.id.wg_check, done, th);
+            r.setTextColor(R.id.wg_text, th.text);
+            r.setTextColor(R.id.wg_meta, th.muted);
             r.setTextViewText(R.id.wg_text, WidgetRender.strike(t.optString("title"), done));
             r.setFloat(R.id.wg_text, "setAlpha", done ? 0.5f : 1f);
             String meta = meta(t);

@@ -24,7 +24,7 @@ final class Timeline {
 
     private Timeline() {}
 
-    static Bitmap draw(Context c, JSONObject day, LocalDateTime now, int widthDp) {
+    static Bitmap draw(Context c, JSONObject day, LocalDateTime now, int widthDp, WidgetTheme th) {
         Resources r = c.getResources();
         float dp = r.getDisplayMetrics().density;
         int w = Math.max(100, Math.round(widthDp * dp));
@@ -37,11 +37,11 @@ final class Timeline {
         int end = start + HOURS * 60;
         float pxPerMin = w / (float) (end - start);
 
-        int text = r.getColor(R.color.wg_text, null);
-        int muted = r.getColor(R.color.wg_muted, null);
-        int line = r.getColor(R.color.wg_line, null);
-        int accent = r.getColor(R.color.wg_accent, null);
-        int cal = r.getColor(R.color.wg_cal, null);
+        int text = th.text;
+        int muted = th.muted;
+        int line = th.line;
+        int accent = th.accent;
+        int cal = th.cal;
 
         TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         label.setTextSize(10 * dp);

@@ -28,8 +28,9 @@ final class DayData {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    static void save(Context c, String json, boolean ongoing) {
-        prefs(c).edit().putString("snap", json).putBoolean("ongoing", ongoing).putBoolean("known", true).apply();
+    static void save(Context c, String json, boolean ongoing, String theme, String appTheme, int alpha) {
+        prefs(c).edit().putString("snap", json).putBoolean("ongoing", ongoing).putBoolean("known", true)
+            .putString("theme", theme).putString("appTheme", appTheme).putInt("alpha", alpha).apply();
     }
 
     static boolean ongoing(Context c) {

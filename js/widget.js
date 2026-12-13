@@ -9,10 +9,24 @@ import { isApp, plugin } from './native.js';
 import { loadTasks, applyDone, plannedFor, doneOn, compare, logicalToday, addDays } from './todos.js';
 import * as gcal from './gcal.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
+import { getTheme } from './theme.js';
 
 const W = () => plugin('DayWidget');
 export const ONGOING_KEY = 'dt_ongoing'; // „0“ = Tagesübersicht aus (Standard an)
 export const ongoingOn = () => localStorage.getItem(ONGOING_KEY) !== '0';
+export const THEME_KEY = 'dt_widgetTheme'; // app | system | hell | dunkel | you
+export const ALPHA_KEY = 'dt_widgetAlpha'; // Deckkraft Hintergrund 0–100
+export const WIDGET_THEMES = [['app', 'Wie die App'], ['system', 'Wie das Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel'], ['you', 'Material You (Farben vom Hintergrundbild)']];
+export const widgetTheme = () => localStorage.getItem(THEME_KEY) || 'app';
+export const widgetAlpha = () => {
+  const v = Number(localStorage.getItem(ALPHA_KEY));
+  return localStorage.getItem(ALPHA_KEY) == null || !Number.isFinite(v) ? 100 : Math.min(100, Math.max(0, Math.round(v)));
+};
+export async function setWidgetLook({ theme, alpha }) {
+  if (theme) localStorage.setItem(THEME_KEY, theme);
+  if (alpha != null) localStorage.setItem(ALPHA_KEY, String(alpha));
+  await refresh();
+}
 const MAX_ALL = 150;
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -135,7 +149,7 @@ export async function refresh() {
         tasks, plans: { [today]: p1, [tomorrow]: p2 }, events: { [today]: e1, [tomorrow]: e2 }, tags: { [today]: d1 },
         today, sort: localStorage.getItem('dt_todoSort') || 'hand',
       });
-      await W().update({ data: JSON.stringify(snap), ongoing: ongoingOn() });
+      await W().update({ data: JSON.stringify(snap), ongoing: ongoingOn(), theme: widgetTheme(), appTheme: getTheme(), alpha: widgetAlpha() });
     } catch (e) {
       console.warn('Widget aktualisieren fehlgeschlagen', e);
     }

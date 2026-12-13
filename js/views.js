@@ -37,6 +37,7 @@ function settings({ onLock }) {
     calendarCard(),
     eveningCard(),
     isApp() ? notifyCard() : null,
+    isApp() ? widgetCard() : null,
     isApp() ? photoRemindCard() : null,
     isApp() ? null : importCard(),
     passwordCard(),
@@ -212,6 +213,20 @@ function notifyCard() {
   };
   render();
   return card;
+}
+
+function widgetCard() {
+  const sel = h('select', { id: 'widget-theme' }, widget.WIDGET_THEMES.map(([v, t]) => h('option', { value: v, selected: widget.widgetTheme() === v }, t)));
+  const alpha = h('input', { type: 'range', min: '0', max: '100', step: '10', value: String(widget.widgetAlpha()), id: 'widget-alpha', 'aria-label': 'Deckkraft des Hintergrunds' });
+  const val = h('span', { class: 'small', id: 'widget-alpha-val' }, `${widget.widgetAlpha()} %`);
+  sel.onchange = () => widget.setWidgetLook({ theme: sel.value });
+  alpha.oninput = () => (val.textContent = `${alpha.value} %`);
+  alpha.onchange = () => widget.setWidgetLook({ alpha: Number(alpha.value) });
+  return h('div', { class: 'card', id: 'widget-card' },
+    h('h3', {}, 'Widgets (Handy)'),
+    h('p', { class: 'small muted' }, 'Farben und Hintergrund der Widgets „Heute“ und „To-dos“. 0 % = ganz durchsichtig.'),
+    h('div', { class: 'row' }, h('label', { for: 'widget-theme' }, 'Farbthema'), sel),
+    h('div', { class: 'row' }, h('label', { for: 'widget-alpha' }, 'Hintergrund'), alpha, val));
 }
 
 function photoRemindCard() {
