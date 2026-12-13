@@ -214,10 +214,6 @@ function notifyCard() {
         msg.show('Kommt gleich. Gern die App dafür schließen.');
       });
       children.push(h('p', { class: 'small' }, 'Status: erlaubt'));
-      const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
-      ong.onchange = () => widget.setOngoing(ong.checked);
-      children.push(h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft anzeigen')),
-        h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, Tagesziele und To-dos für heute. Weggewischt erscheint sie gleich wieder; ausschalten nur hier.'));
       if (!exact) {
         const ex = h('button', { class: 'btn', id: 'notify-exact' }, 'Genaue Uhrzeit erlauben');
         ex.onclick = () => notify.openExactSetting().then(render);
@@ -238,8 +234,12 @@ function widgetCard() {
   sel.onchange = () => widget.setWidgetLook({ theme: sel.value });
   alpha.oninput = () => (val.textContent = `${alpha.value} %`);
   alpha.onchange = () => widget.setWidgetLook({ alpha: Number(alpha.value) });
+  const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
+  ong.onchange = () => widget.setOngoing(ong.checked);
   return h('div', { class: 'card', id: 'widget-card' },
-    h('h3', {}, 'Widgets (Handy)'),
+    h('h3', {}, 'Tagesübersicht und Widgets (Handy)'),
+    h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft in den Benachrichtigungen')),
+    h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, offene Tagesziele und To-dos. Weggewischt erscheint sie gleich wieder; ausschalten geht nur hier.'),
     h('p', { class: 'small muted' }, 'Farben und Hintergrund der Widgets „Heute“ und „To-dos“. 0 % = ganz durchsichtig.'),
     h('div', { class: 'row' }, h('label', { for: 'widget-theme' }, 'Farbthema'), sel),
     h('div', { class: 'row' }, h('label', { for: 'widget-alpha' }, 'Hintergrund'), alpha, val));
