@@ -110,36 +110,6 @@ final class WidgetRender {
     static final int SECTION_DP = 24;
     static final int MIN_CAL_DP = 110; // so viel Kalender soll mindestens bleiben
 
-    static final int[] MOOD_IDS = { R.id.wg_m1, R.id.wg_m2, R.id.wg_m3, R.id.wg_m4, R.id.wg_m5 };
-    static final int[] ENERGY_IDS = { R.id.wg_e1, R.id.wg_e2, R.id.wg_e3, R.id.wg_e4, R.id.wg_e5 };
-
-    static PendingIntent moment(Context c, String field, String day, int v) {
-        Intent i = new Intent(c, WidgetReceiver.class)
-            .setAction(WidgetReceiver.ACTION_MOMENT)
-            .setData(Uri.parse("daytracker://moment/" + field + "/" + day + "/" + v))
-            .putExtra("field", field)
-            .putExtra("day", day)
-            .putExtra("v", v);
-        return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-    }
-
-    /** Stimmung/Energie: 1–5 antippen trägt ein; der zuletzt eingetragene Wert ist gefüllt. */
-    private static void moods(Context c, RemoteViews v, String day, JSONObject d, WidgetTheme th) {
-        String[][] kinds = { { "moments", "mood" }, { "emoments", "energy" } };
-        for (String[] k : kinds) {
-            int[] ids = "mood".equals(k[1]) ? MOOD_IDS : ENERGY_IDS;
-            JSONObject last = d == null ? null : d.optJSONObject(k[1]);
-            int sel = last == null ? 0 : (int) Math.round(last.optDouble("v", 0));
-            for (int i = 0; i < 5; i++) {
-                boolean on = sel == i + 1;
-                v.setInt(ids[i], "setBackgroundResource", on ? ("mood".equals(k[1]) ? R.drawable.wg_num_mood : R.drawable.wg_num_energy) : R.drawable.wg_num);
-                v.setFloat(ids[i], "setAlpha", on || sel == 0 ? 1f : 0.75f);
-                v.setTextColor(ids[i], on ? 0xFF170D27 : th.text);
-                if (day != null) v.setOnClickPendingIntent(ids[i], moment(c, k[0], day, i + 1));
-            }
-        }
-    }
-
     static void today(Context c, AppWidgetManager m, int widgetId) {
         LocalDateTime now = LocalDateTime.now();
         WidgetTheme th = WidgetTheme.get(c);
@@ -153,7 +123,6 @@ final class WidgetRender {
         v.removeAllViews(R.id.wg_rows);
         JSONObject day = DayData.today(c, now);
         String dayId = DayData.snapshot(c) == null ? null : DayData.logicalDay(now).toString();
-        moods(c, v, dayId, day, th);
         if (day == null) {
             v.setViewVisibility(R.id.wg_timeline, android.view.View.GONE);
             v.addView(R.id.wg_rows, text(c, dayId == null ? c.getString(R.string.wg_empty) : "Für heute ist noch nichts geplant.", "#heute", th));
@@ -161,11 +130,11 @@ final class WidgetRender {
             return;
         }
 
-        // Reihenfolge: Ziele → To-dos für heute → Kalender senkrecht (Rest der Höhe) → Stimmung/Energie
+        // Reihenfolge: Ziele → To-dos für heute → Kalender senkrecht (Rest der Höhe)
         JSONArray blocks = day.optJSONArray("blocks");
         JSONArray ev = day.optJSONArray("events");
         boolean hasCal = (blocks != null && blocks.length() > 0) || (ev != null && ev.length() > 0);
-        int free = heightDp(m, widgetId) - 18 - 26 - 34; // Ränder, Kopf, Stimmung/Energie
+        int free = heightDp(m, widgetId) - 18 - 26; // Ränder, Kopf
         int forRows = hasCal ? Math.max(ROW_DP * 2 + SECTION_DP, free - MIN_CAL_DP) : free;
         int used = 0;
 
