@@ -18,6 +18,7 @@ import * as notify from './notify.js';
 import * as widget from './widget.js';
 import { isApp } from './native.js';
 import { themeChoice } from './theme.js';
+import { demoOn, setDemoOn } from './demo.js';
 
 export const views = {
   heute: ({ args }) => heuteView(args),
@@ -41,6 +42,7 @@ function settings({ onLock }) {
     isApp() ? photoRemindCard() : null,
     isApp() ? null : importCard(),
     passwordCard(),
+    demoCard(),
     h('div', { class: 'card' },
       h('h3', {}, 'Gerät'),
       h('p', { class: 'small muted' }, 'Sperren entfernt den Schlüssel von diesem Gerät. Deine Daten bleiben verschlüsselt gespeichert; zum Öffnen brauchst du wieder das Passwort.'),
@@ -55,6 +57,18 @@ function settings({ onLock }) {
       h('p', { class: 'small muted' }, `Version ${APP_VERSION}`)
     )
   );
+}
+
+function demoCard() {
+  const on = demoOn();
+  return h('div', { class: 'card', id: 'demo-card' },
+    h('h3', {}, 'Beispieldaten'),
+    h('p', { class: 'small muted' }, 'Füllt die ganze App (Heute, Kalender, Tracker, To-dos, Notizen) mit Beispieldaten zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Daten bleiben unberührt. Änderungen an den Beispieldaten sind nach dem Ausschalten oder Neuladen wieder weg. Gilt pro Gerät.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn' + (on ? '' : ' primary'), type: 'button', id: 'demo-toggle', onclick: () => {
+        setDemoOn(!on);
+        window.dispatchEvent(new HashChangeEvent('hashchange')); // alles neu zeichnen
+      } }, on ? 'Beispieldaten ausschalten' : 'Beispieldaten einschalten')));
 }
 
 function syncCard() {

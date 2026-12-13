@@ -11,6 +11,8 @@ import { HABITS, MAX_POINTS } from './config.js';
 import { hatch, seeded } from './pen.js';
 import { paperTheme } from './theme.js';
 import { trackerPhotos } from './fotos.js';
+import { demoOn } from './demo.js';
+import { demoTags } from './plan.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
@@ -139,7 +141,7 @@ export function trackerView(args = []) {
     const ym = validMonth(param) ? param : today().slice(0, 7);
     return monthPage(ym);
   }
-  return dayPage(mode === 'tag' && validDay(param) ? param : today());
+  return dayPage(mode === 'tag' && validDay(param) ? param : today(), { demo: demoTags() });
 }
 
 // ---------- Tagesseite ----------
@@ -423,8 +425,7 @@ function monthPage(ym) {
   const dayLink = t.startsWith(ym) ? t : `${ym}-01`;
 
   paper.append(
-    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym), h('span', { class: 'ptools-r' }, demoButton())),
-    demo ? h('div', { class: 'demo-banner', id: 'demo-banner' }, 'Beispieldaten: nur zum Anschauen, nichts davon wird gespeichert oder abgeglichen. Deine echten Einträge bleiben unberührt.') : '',
+    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym)),
     h('div', { class: 'pnav' },
       h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, -1)}`, 'aria-label': 'Vorheriger Monat', id: 'prev-month' }, '‹'),
       h('h2', { class: 'hand ptitle month-title' }, h('span', { class: 'accent' }, monthName.toUpperCase()), ' ', h('span', {}, String(y).slice(2))),
@@ -435,8 +436,18 @@ function monthPage(ym) {
   paper.append(body, h('p', { class: 'pmuted small rotate-hint' }, 'Tipp: Handy quer halten oder die Tabelle seitlich wischen.'));
 
   const load = async () => {
+    const demo = demoOn(); // Beispieldaten (Schalter in den Einstellungen)
     let byDay, ratings;
-    if (demo) ({ byDay, ratings } = demoMonth(ym, daysIn));
+    if (demo) {
+      ({ byDay, ratings } = demoMonth(ym, daysIn));
+      // Mit den Beispieldaten von Heute und Tagesseite abgleichen: dort Geänderte gewinnen,
+      // Monatsdaten bis heute dorthin übernehmen, damit ein angeklickter Tag dasselbe zeigt.
+      const tags = demoTags();
+      for (const id of Object.keys(byDay)) {
+        if (tags[id]) byDay[id] = normalize(tags[id]);
+        else if (id <= t) tags[id] = JSON.parse(JSON.stringify(byDay[id]));
+      }
+    }
     else {
       const before = addDays(`${ym}-01`, -1); // letzter Tag des Vormonats, für die Schlafdauer am 1.
       const recs = (await store.list(COLL)).filter((r) => r.id.startsWith(ym + '-') || r.id === before);
@@ -450,7 +461,7 @@ function monthPage(ym) {
       const date = new Date(y, m - 1, d);
       const wd = date.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2);
       const p = data ? points(data) : 0;
-      const open = () => (demo ? null : (location.hash = `#tracker/tag/${id}`));
+      const open = () => (location.hash = `#tracker/tag/${id}`);
       rows.push(
         h('tr', {
             class: [id === t ? 'today' : '', id > t && !demo ? 'future' : '', date.getDay() === 0 ? 'sunday' : ''].join(' ').trim(),
@@ -556,18 +567,6 @@ function habitQuota(ym, byDay) {
 }
 
 // ---------- Beispieldaten (nur Ansicht, nie gespeichert) ----------
-let demo = false; // gilt bis zum Neuladen der Seite
-
-function demoButton() {
-  return h('button', {
-      type: 'button', class: 'pbtn' + (demo ? ' on' : ''), id: 'demo-toggle',
-      title: 'Monat mit zufälligen Beispieldaten anzeigen (wird nicht gespeichert)',
-      onclick: () => {
-        demo = !demo;
-        window.dispatchEvent(new HashChangeEvent('hashchange')); // Seite neu zeichnen
-      },
-    }, demo ? 'Beispieldaten aus' : 'Beispieldaten');
-}
 
 const DEMO_TITLES = [
   'Ruhiger Tag', 'Viel geschafft', 'Mit Freunden gekocht', 'Langer Spaziergang', 'Müde, aber okay',
@@ -652,7 +651,7 @@ function ratingPicker(key, value, dir, label) {
               e.stopPropagation();
               current = current === v ? '' : v;
               draw();
-              if (demo) return; // Beispieldaten: nichts speichern
+              if (demoOn()) return; // Beispieldaten: nichts speichern
               if (current) await store.put(RATING_COLL, { v: current }, key);
               else await store.remove(RATING_COLL, key);
             },

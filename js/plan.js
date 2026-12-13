@@ -6,9 +6,10 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
-import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, demoData as todoDemo, addDays, logicalToday } from './todos.js';
+import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, todoDemo, addDays, logicalToday } from './todos.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
+import { demoOn, demoState } from './demo.js';
 
 export const PLAN_COLL = 'plan';
 export const MAX_GOALS = 3;
@@ -27,53 +28,51 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 // ---------- Daten (echt oder Beispieldaten) ----------
-let demo = null; // { tag, plan, tasks, lists } – nur im Speicher der Seite, nie gespeichert oder abgeglichen
-export const isDemo = () => !!demo;
-export const demoTags = () => demo?.tag || null;
-export function setDemo(on) {
-  demo = on ? makeDemo() : null;
-}
+// Beispieldaten (Schalter in den Einstellungen): { tag, plan, tasks, lists } nur im Speicher der Seite.
+const D = () => demoState('plan', makeDemo);
+export const isDemo = () => demoOn();
+export const demoTags = () => D()?.tag || null;
 
 export const emptyPlan = () => ({ goals: [], blocks: [], closedAt: null });
 export async function getPlan(day) {
-  const p = demo ? demo.plan[day] : await store.get(PLAN_COLL, day);
+  const p = D() ? D().plan[day] : await store.get(PLAN_COLL, day);
   return { ...emptyPlan(), ...clone(p || {}) };
 }
 export async function savePlan(day, p) {
-  if (demo) demo.plan[day] = clone(p);
+  if (D()) D().plan[day] = clone(p);
   else await store.put(PLAN_COLL, clone(p), day);
 }
 export async function getDay(day) {
-  return normalize(demo ? demo.tag[day] : await store.get(DAY_COLL, day));
+  return normalize(D() ? D().tag[day] : await store.get(DAY_COLL, day));
 }
 /** Tracker-Eintrag eines Tages ändern, ohne andere Felder anzufassen. */
 export async function updateDay(day, fn) {
   const d = await getDay(day);
   fn(d);
-  if (demo) demo.tag[day] = clone(d);
+  if (D()) D().tag[day] = clone(d);
   else await store.put(DAY_COLL, d, day);
 }
 export async function getTasks() {
-  return demo ? demo.tasks : loadTasks();
+  return D() ? D().tasks : loadTasks();
 }
 export async function saveTask(t) {
   t.touchedAt = Date.now();
-  if (demo) return;
+  if (D()) return;
   await store.put(TODO_COLL, dataOf(t), t.id);
 }
 export async function addTask(title, planned) {
-  const lists = demo ? demo.lists : await loadLists();
+  const lists = D() ? D().lists : await loadLists();
   const t = { id: '', ...newTask({ title, list: lists[0]?.id || '', planned }) };
-  if (demo) {
+  if (D()) {
     t.id = 'demo-n' + uid();
-    demo.tasks.push(t);
+    D().tasks.push(t);
   } else t.id = await store.put(TODO_COLL, dataOf(t));
   return t;
 }
 
 /** Termine von `from` bis `to` (exkl.). Ergebnis { events, status, error }. */
 export async function loadEvents(from, to) {
-  if (demo) return { events: demoEvents(from, to), status: 'ok' };
+  if (D()) return { events: demoEvents(from, to), status: 'ok' };
   const status = gcal.status();
   if (status !== 'ok') return { events: [], status };
   try {
@@ -449,7 +448,7 @@ export function todoPicker(D, tasks, { onChange } = {}) {
 function makeDemo() {
   const t0 = logicalToday();
   const t1 = addDays(t0, 1);
-  const { tasks, lists } = todoDemo();
+  const { tasks, lists } = todoDemo(); // dieselben Aufgaben wie unter To-dos
   const plan = (title) => tasks.find((t) => t.title === title);
   ['Zahnarzttermin vereinbaren', 'Pflanzen gießen', 'Bewerbung überarbeiten', 'Glühbirne im Flur tauschen'].forEach((x) => (plan(x).planned = t0));
   plan('Geburtstagsgeschenk kaufen').planned = t1;
@@ -457,7 +456,7 @@ function makeDemo() {
   zahn.done = true;
   zahn.doneAt = Date.now() - 3600e3;
   const tag = {
-    [addDays(t0, -1)]: { habits: { aufstehen: 'voll', sport: 'voll' }, mood: 3.4, energy: 3 },
+    [addDays(t0, -1)]: { habits: { aufstehen: 'voll', sport: 'voll' }, wake: '07:00', sleep: '23:10', sleepQ: 'gut', mood: 3.4, energy: 3, text: 'Sport am Abend' },
     [t0]: { habits: { aufstehen: 'voll', rausgehen: 'halb', kochen: 'voll', lesen: 'voll' }, mood: 3.8, energy: 3.2, text: 'Produktiver Tag', moments: [{ id: 'm1', t: '09:40', v: 4.2, why: 'Bewerbung läuft gut' }, { id: 'm2', t: '13:15', v: 2.8, why: 'Müde nach dem Essen' }], emoments: [{ id: 'e1', t: '09:40', v: 3.9, why: 'Ausgeschlafen' }, { id: 'e2', t: '13:15', v: 2.2, why: 'Mittagstief' }] },
   };
   const planData = {
