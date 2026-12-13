@@ -11,6 +11,18 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="css/app.css" />
+    <script>
+      // Lädt die App nicht (z. B. Browser-Cache mischt alte und neue Dateien nach einem Update),
+      // statt einer leeren Seite einen Hinweis zeigen.
+      addEventListener('error', function (e) {
+        var app = document.getElementById('app');
+        if (!app || !app.querySelector('.loading')) return;
+        app.innerHTML = '<div class="loading load-error"><p><b>DayTracker konnte nicht laden.</b></p>' +
+          '<p>Meist hilft neu laden ohne Cache: am PC <b>Strg+F5</b>, am Handy Seite neu laden.</p>' +
+          '<p class="small muted"></p></div>';
+        app.querySelector('.small').textContent = 'Fehler: ' + (e.message || 'unbekannt');
+      });
+    </script>
     <script type="module" src="js/main.js"></script>
   </head>
   <body>

@@ -138,7 +138,8 @@ final class WidgetRender {
         int forRows = hasCal ? Math.max(ROW_DP * 2 + SECTION_DP, free - MIN_CAL_DP) : free;
         int used = 0;
 
-        JSONArray goals = open(day.optJSONArray("goals"));
+        JSONArray goals = day.optJSONArray("goals"); // auch erledigte Ziele (abgehakt), Tagesübersicht nur offene
+        if (goals == null) goals = new JSONArray();
         JSONArray todos = day.optJSONArray("todos");
         int total = todos == null ? 0 : todos.length();
         JSONArray openTodos = open(todos);
