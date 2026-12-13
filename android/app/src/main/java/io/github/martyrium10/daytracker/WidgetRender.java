@@ -144,7 +144,9 @@ final class WidgetRender {
         WidgetTheme th = WidgetTheme.get(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_today);
         frame(v, th);
-        v.setTextViewText(R.id.wg_title, DayData.longDate(DayData.logicalDay(now)));
+        JSONObject snap0 = DayData.snapshot(c);
+        boolean demo = snap0 != null && snap0.optBoolean("demo");
+        v.setTextViewText(R.id.wg_title, (demo ? "Beispiel · " : "") + DayData.longDate(DayData.logicalDay(now)));
         v.setOnClickPendingIntent(R.id.wg_title, open(c, "#heute"));
         v.setOnClickPendingIntent(R.id.wg_root, open(c, "#heute"));
         v.removeAllViews(R.id.wg_rows);
@@ -247,7 +249,7 @@ final class WidgetRender {
         JSONArray all = snap == null ? null : snap.optJSONArray("all");
         int open = 0;
         for (int i = 0; all != null && i < all.length(); i++) if (!all.optJSONObject(i).optBoolean("done")) open++;
-        v.setTextViewText(R.id.wg_title, snap == null ? "To-dos" : "To-dos  " + open);
+        v.setTextViewText(R.id.wg_title, (snap == null ? "To-dos" : "To-dos  " + open) + (snap != null && snap.optBoolean("demo") ? "  · Beispiel" : ""));
         v.setOnClickPendingIntent(R.id.wg_title, open(c, "#todos"));
         Intent svc = new Intent(c, TodosWidgetService.class)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);

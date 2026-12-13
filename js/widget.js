@@ -4,11 +4,12 @@
 // und morgen). Sie bleibt im privaten App-Speicher des Handys, geht nie ins Netz.
 // Abhaken im Widget merkt sich Android; die App übernimmt es beim nächsten Öffnen.
 
-import { store, onChange } from './store.js';
+import { onChange } from './store.js';
 import { isApp, plugin } from './native.js';
-import { loadTasks, applyDone, plannedFor, doneOn, compare, logicalToday, addDays } from './todos.js';
+import { applyDone, plannedFor, doneOn, compare, logicalToday, addDays } from './todos.js';
+import { getTasks, saveTask, getPlan, savePlan, getDay, updateDay, loadEvents, isDemo } from './plan.js';
 import * as gcal from './gcal.js';
-import { COLL as DAY_COLL, normalize } from './tracker.js';
+import { COLL as DAY_COLL } from './tracker.js';
 import { getTheme } from './theme.js';
 
 const W = () => plugin('DayWidget');
@@ -59,22 +60,24 @@ export function dayPart(day, plan, tasks, events = [], tag = null) {
 }
 
 /** Ganze Kurzfassung (ohne Plugin, damit testbar). */
-export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = 'hand', now = Date.now() }) {
+export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = 'hand', demo = false, now = Date.now() }) {
   const tomorrow = addDays(today, 1);
   const all = tasks.filter((t) => t.horizon === 'aktiv' && !t.done).sort(compare(sort)).slice(0, MAX_ALL)
     .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', prio: t.prio, due: t.due || '', dueTime: t.dueTime || '', repeat: !!t.repeat?.type, planned: t.planned === today }));
   return {
     v: 1,
     at: now,
+    demo, // Beispieldaten an: Widgets zeigen „Beispiel“
     days: [dayPart(today, plans[today], tasks, events[today], tags[today]), dayPart(tomorrow, plans[tomorrow], tasks, events[tomorrow], tags[tomorrow])],
     all,
   };
 }
 
-async function todayEvents(day) {
-  if (!gcal.isOn()) return [];
+// Daten über plan.js: dort steckt der Schalter „Beispieldaten“ (dann nur Seitenspeicher, nichts gespeichert).
+async function dayEvents(day) {
+  if (!isDemo() && !gcal.isOn()) return [];
   try {
-    return gcal.onDay(await gcal.events(day, addDays(day, 1)), day);
+    return gcal.onDay((await loadEvents(day, addDays(day, 1))).events || [], day);
   } catch {
     return [];
   }
@@ -84,20 +87,22 @@ async function todayEvents(day) {
 export async function applyActions(actions) {
   if (!actions?.length) return 0;
   let n = 0;
-  const tasks = await loadTasks();
+  const tasks = await getTasks();
   const plans = {};
   for (const a of actions) {
     if (a.kind === 'moment') {
       if (!['moments', 'emoments'].includes(a.field) || !a.day) continue;
       const v = Math.min(5, Math.max(1, Number(a.v) || 3));
-      const d = normalize(await store.get(DAY_COLL, a.day));
-      if (d[a.field].some((m) => m.id === a.id)) continue;
-      d[a.field].push({ id: a.id, t: a.t, v, why: '' });
-      await store.put(DAY_COLL, d, a.day);
-      n++;
+      let added = false;
+      await updateDay(a.day, (d) => {
+        if (d[a.field].some((m) => m.id === a.id)) return;
+        d[a.field].push({ id: a.id, t: a.t, v, why: '' });
+        added = true;
+      });
+      if (added) n++;
     } else if (a.kind === 'goal') {
-      const p = plans[a.day] || (plans[a.day] = await store.get('plan', a.day));
-      const g = p?.goals?.find((x) => x.id === a.id);
+      const p = plans[a.day] || (plans[a.day] = await getPlan(a.day));
+      const g = p.goals?.find((x) => x.id === a.id);
       if (g && !!g.done !== !!a.done) {
         g.done = !!a.done;
         p.dirty = true;
@@ -112,16 +117,14 @@ export async function applyActions(actions) {
         if (t.repeat?.type && t.doneLog.includes(day)) t.doneLog = t.doneLog.filter((d) => d !== day);
         else applyDone(t, false);
       } else continue;
-      t.touchedAt = Date.now();
-      const { id, ...data } = t;
-      await store.put('todo', data, id);
+      await saveTask(t);
       n++;
     }
   }
   for (const [day, p] of Object.entries(plans)) {
     if (!p?.dirty) continue;
     delete p.dirty;
-    await store.put('plan', p, day);
+    await savePlan(day, p);
     n++;
   }
   return n;
@@ -143,11 +146,11 @@ export async function refresh() {
       const today = logicalToday();
       const tomorrow = addDays(today, 1);
       const [tasks, p1, p2, e1, e2, d1] = await Promise.all([
-        loadTasks(), store.get('plan', today), store.get('plan', tomorrow), todayEvents(today), todayEvents(tomorrow), store.get(DAY_COLL, today),
+        getTasks(), getPlan(today), getPlan(tomorrow), dayEvents(today), dayEvents(tomorrow), getDay(today),
       ]);
       const snap = snapshot({
         tasks, plans: { [today]: p1, [tomorrow]: p2 }, events: { [today]: e1, [tomorrow]: e2 }, tags: { [today]: d1 },
-        today, sort: localStorage.getItem('dt_todoSort') || 'hand',
+        today, sort: localStorage.getItem('dt_todoSort') || 'hand', demo: isDemo(),
       });
       await W().update({ data: JSON.stringify(snap), ongoing: ongoingOn(), theme: widgetTheme(), appTheme: getTheme(), alpha: widgetAlpha() });
     } catch (e) {
@@ -186,6 +189,14 @@ export async function initWidget() {
     if (document.visibilityState === 'visible') refresh();
   });
   W().addListener('actions', () => refresh());
+  // Beispieldaten an/aus (Einstellungen) zeichnet die Seite neu: dann auch die Widgets
+  let demo = isDemo();
+  window.addEventListener('hashchange', () => {
+    if (isDemo() !== demo) {
+      demo = isDemo();
+      refresh();
+    }
+  });
   refresh();
 }
 
