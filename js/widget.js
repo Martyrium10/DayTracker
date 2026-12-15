@@ -52,7 +52,7 @@ export function dayPart(day, plan, tasks, events = [], tag = null) {
     day,
     goals: (p.goals || []).filter((g) => (g.text || '').trim()).map((g) => ({ id: g.id, title: g.text, done: !!g.done })),
     blocks,
-    events: events.map((e) => ({ title: e.title, allDay: !!e.allDay, from: e.allDay ? '' : clock(e.start), to: e.allDay ? '' : clock(e.end), endMs: +e.end })),
+    events: events.map((e) => ({ title: e.title, allDay: !!e.allDay, from: e.allDay ? '' : clock(e.start), to: e.allDay ? '' : clock(e.end), startMs: +e.start, endMs: +e.end })),
     todos,
     mood: lastOf(tag?.moments), // letzte Momentstimmung des Tages
     energy: lastOf(tag?.emoments), // letzte Momentenergie

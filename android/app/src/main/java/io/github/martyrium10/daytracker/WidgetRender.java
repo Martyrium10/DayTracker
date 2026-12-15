@@ -273,18 +273,25 @@ final class WidgetRender {
         String text;
         RemoteViews small = head(c, day, nn, now);
         RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.notif_big);
-        fillHead(big, day, nn, now);
+        fillHead(c, big, day, nn, now);
         if (nn[0] != null) {
-            title = nn[0].optString("title") + " · bis " + nn[0].optString("to");
-            text = nn[1] != null ? "Danach " + nn[1].optString("from") + " " + nn[1].optString("title") : "Danach nichts geplant";
+            title = name(nn[0]) + " · bis " + nn[0].optString("to");
+            text = nn[1] != null ? "Danach " + nn[1].optString("from") + " " + name(nn[1]) : "Danach nichts geplant";
         } else {
-            title = nn[1] != null ? "Als Nächstes " + nn[1].optString("from") + " " + nn[1].optString("title") : "Kein Zeitblock";
+            title = nn[1] != null ? "Als Nächstes " + nn[1].optString("from") + " " + name(nn[1]) : "Nichts geplant";
             text = day == null ? "Für heute ist noch nichts geplant." : "";
         }
         big.removeAllViews(R.id.nt_rows);
         if (day != null) {
             String dayId = day.optString("day");
             int left = 7; // Platz in der aufgeklappten Benachrichtigung
+            String cal = calLine(day, nn, now);
+            if (cal != null) {
+                RemoteViews sec = new RemoteViews(c.getPackageName(), R.layout.notif_cal);
+                sec.setTextViewText(R.id.nt_text, cal);
+                big.addView(R.id.nt_rows, sec);
+                left--;
+            }
             JSONArray goals = open(day.optJSONArray("goals"));
             JSONArray todos = open(day.optJSONArray("todos"));
             left = rows(c, big, "Ziele", goals, "goal", dayId, left);
@@ -321,34 +328,69 @@ final class WidgetRender {
 
     private static RemoteViews head(Context c, JSONObject day, JSONObject[] nn, LocalDateTime now) {
         RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.notif_head);
-        fillHead(r, day, nn, now);
+        fillHead(c, r, day, nn, now);
         return r;
     }
 
+    /** Titel; Kalendertermine mit Kalender-Zeichen, damit man sie von Zeitblöcken unterscheidet. */
+    private static String name(JSONObject b) {
+        return (b.optBoolean("cal") ? "\uD83D\uDCC5 " : "") + b.optString("title");
+    }
+
+    /** Eine Zeile „Termine: …“ mit den übrigen Terminen von heute (ganztägige zuerst), sonst null. */
+    private static String calLine(JSONObject day, JSONObject[] nn, LocalDateTime now) {
+        JSONArray ev = day.optJSONArray("events");
+        if (ev == null || ev.length() == 0) return null;
+        long nowMs = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        int allDay = 0; // ganztägige vorne
+        for (int i = 0; i < ev.length(); i++) {
+            JSONObject e = ev.optJSONObject(i);
+            if (e == null) continue;
+            if (e.optBoolean("allDay")) {
+                parts.add(allDay++, e.optString("title") + " (ganztägig)");
+                continue;
+            }
+            if (e.optLong("endMs") <= nowMs) continue; // schon vorbei
+            if (same(e, nn[0]) || same(e, nn[1])) continue; // steht schon oben
+            parts.add(e.optString("from") + " " + e.optString("title"));
+        }
+        String s = String.join(", ", parts);
+        return s.isEmpty() ? null : "Termine: " + s;
+    }
+
+    private static boolean same(JSONObject e, JSONObject b) {
+        return b != null && b.optBoolean("cal") && e.optString("title").equals(b.optString("title"))
+            && e.optString("from").equals(b.optString("from"));
+    }
+
     /** Kopf: „Jetzt Training … bis 10:30“ + Fortschritt, darunter der nächste Block. */
-    private static void fillHead(RemoteViews r, JSONObject day, JSONObject[] nn, LocalDateTime now) {
+    private static void fillHead(Context c, RemoteViews r, JSONObject day, JSONObject[] nn, LocalDateTime now) {
         JSONObject cur = nn[0];
         JSONObject next = nn[1];
+        // Beschriftung blau bei einem Kalendertermin, sonst lila (wie in der App)
+        JSONObject shown = cur != null ? cur : next;
+        r.setTextColor(R.id.nt_label, c.getColor(shown != null && shown.optBoolean("cal") ? R.color.wg_cal : R.color.wg_accent));
         if (cur != null) {
             int from = DayData.minOf(cur.optString("from"));
             int to = DayData.endMin(cur);
             int prog = (int) Math.round(1000.0 * (DayData.nowMin(now) - from) / Math.max(1, to - from));
-            r.setTextViewText(R.id.nt_label, "Jetzt");
-            r.setTextViewText(R.id.nt_title, cur.optString("title"));
+            r.setTextViewText(R.id.nt_label, cur.optBoolean("cal") ? "Termin" : "Jetzt");
+            r.setTextViewText(R.id.nt_title, name(cur));
             r.setTextViewText(R.id.nt_time, "bis " + cur.optString("to"));
             r.setViewVisibility(R.id.nt_progress, android.view.View.VISIBLE);
             r.setProgressBar(R.id.nt_progress, 1000, Math.max(0, Math.min(1000, prog)), false);
-            r.setTextViewText(R.id.nt_next, next != null ? "Danach  " + range(next) + "  " + next.optString("title") : "Danach nichts geplant");
+            r.setTextViewText(R.id.nt_next, next != null ? "Danach  " + range(next) + "  " + name(next) : "Danach nichts geplant");
         } else {
             r.setViewVisibility(R.id.nt_progress, android.view.View.GONE);
             if (next != null) {
                 r.setTextViewText(R.id.nt_label, "Als Nächstes");
-                r.setTextViewText(R.id.nt_title, next.optString("title"));
+                r.setTextViewText(R.id.nt_title, name(next));
                 r.setTextViewText(R.id.nt_time, range(next));
-                r.setTextViewText(R.id.nt_next, "Gerade kein Zeitblock");
+                r.setTextViewText(R.id.nt_next, "Gerade nichts");
             } else {
                 r.setTextViewText(R.id.nt_label, "Heute");
-                r.setTextViewText(R.id.nt_title, day == null ? "Noch nichts geplant" : "Keine Zeitblöcke mehr");
+                r.setTextViewText(R.id.nt_title, day == null ? "Noch nichts geplant" : "Nichts mehr geplant");
                 r.setTextViewText(R.id.nt_time, "");
                 r.setTextViewText(R.id.nt_next, "");
             }
