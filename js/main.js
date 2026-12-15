@@ -18,7 +18,7 @@ const TABS = [
   ['heute', 'Heute'],
   ['kalender', 'Kalender'],
   ['tracker', 'Tracker'],
-  ['fotos', 'DailyShot'],
+  ['fotos', 'SeiEcht'],
   ['todos', 'To-dos'],
   ['notizen', 'Notizen'],
   ['einstellungen', 'Einstellungen'],

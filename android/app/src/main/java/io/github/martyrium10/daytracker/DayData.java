@@ -99,23 +99,52 @@ final class DayData {
         return null;
     }
 
-    /** [jetziger Block oder null, nächster Block oder null]. */
+    /**
+     * [jetziger Eintrag oder null, nächster Eintrag oder null]. Zeitblöcke und Kalendertermine (ohne ganztägige);
+     * Termine tragen "cal": true. Laufen ein Block und ein Termin gleichzeitig, gilt der Block.
+     */
     static JSONObject[] nowNext(JSONObject day, LocalDateTime now) {
         JSONObject cur = null;
         JSONObject next = null;
         if (day == null) return new JSONObject[] { null, null };
-        JSONArray blocks = day.optJSONArray("blocks");
         int n = nowMin(now);
-        for (int i = 0; blocks != null && i < blocks.length(); i++) {
-            JSONObject b = blocks.optJSONObject(i);
-            if (b == null) continue;
+        long nowMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        for (JSONObject b : timed(day)) {
             int from = minOf(b.optString("from"));
             if (from < 0) continue;
-            if (from <= n && n < endMin(b)) {
-                if (cur == null) cur = b;
-            } else if (from > n && (next == null || from < minOf(next.optString("from")))) next = b;
+            boolean cal = b.optBoolean("cal");
+            // Termine über Beginn/Ende als Zeitpunkt (stimmt auch über Mitternacht oder mehrere Tage)
+            boolean calTimes = cal && b.has("startMs");
+            boolean running = calTimes ? b.optLong("startMs") <= nowMs && b.optLong("endMs") > nowMs
+                : cal ? from <= n && b.optLong("endMs") > nowMs : from <= n && n < endMin(b);
+            boolean later = calTimes ? b.optLong("startMs") > nowMs : from > n;
+            if (running) {
+                if (cur == null || (cur.optBoolean("cal") && !cal)) cur = b;
+            } else if (later && (next == null || from < minOf(next.optString("from"))
+                || (from == minOf(next.optString("from")) && next.optBoolean("cal") && !cal))) next = b;
         }
         return new JSONObject[] { cur, next };
+    }
+
+    /** Zeitblöcke und Termine mit Uhrzeit eines Tages (Termine mit "cal": true markiert). */
+    static java.util.List<JSONObject> timed(JSONObject day) {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        JSONArray blocks = day.optJSONArray("blocks");
+        for (int i = 0; blocks != null && i < blocks.length(); i++) {
+            JSONObject b = blocks.optJSONObject(i);
+            if (b != null) out.add(b);
+        }
+        JSONArray ev = day.optJSONArray("events");
+        for (int i = 0; ev != null && i < ev.length(); i++) {
+            JSONObject e = ev.optJSONObject(i);
+            if (e == null || e.optBoolean("allDay")) continue;
+            try {
+                out.add(new JSONObject(e.toString()).put("cal", true));
+            } catch (JSONException x) {
+                // ungültiger Eintrag: weglassen
+            }
+        }
+        return out;
     }
 
     /** Nächster Zeitpunkt, an dem sich die Anzeige ändert (Blockgrenze, Terminende, Tageswechsel). */
@@ -140,8 +169,12 @@ final class DayData {
         }
         JSONArray ev = day.optJSONArray("events");
         for (int i = 0; ev != null && i < ev.length(); i++) {
-            long end = ev.optJSONObject(i) == null ? 0 : ev.optJSONObject(i).optLong("endMs");
+            JSONObject e = ev.optJSONObject(i);
+            long end = e == null ? 0 : e.optLong("endMs");
             if (end > nowMs) best = Math.min(best, end);
+            // Beginn eines Termins (Tagesübersicht wechselt dann auf „Termin“)
+            long start = e == null || e.optBoolean("allDay") ? 0 : e.optLong("startMs");
+            if (start > nowMs) best = Math.min(best, start);
         }
         return best;
     }

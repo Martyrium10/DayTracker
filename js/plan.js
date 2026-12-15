@@ -148,7 +148,9 @@ export function timeline(day, events, blocks, { onBlock, compact = false, select
   }
   for (const it of layout(items)) {
     const w = 100 / it.cols;
-    const short = y(it.e) - y(it.s) < 36 ? ' short' : ''; // wenig Platz: Zeit und Titel in einer Zeile
+    // wenig Platz: Titel und Zeit in einer Zeile. Großzügig, weil die Handy-Schrift größer eingestellt sein kann
+    // (sonst wird bei 1-Stunden-Blöcken der Titel abgeschnitten).
+    const short = y(it.e) - y(it.s) < 58 ? ' short' : '';
     const style = `top:${y(it.s)}px;height:${Math.max(18, y(it.e) - y(it.s) - 2)}px;left:calc(${it.col * w}% + 2px);width:calc(${w}% - 4px)`;
     if (it.kind === 'ev') {
       grid.append(h('div', { class: 'tl-item ev' + short, style, title: `${it.label} ${it.ev.title}${it.ev.location ? ' · ' + it.ev.location : ''}` },

@@ -456,7 +456,7 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
         } else msg.textContent = 'Das sieht nach derselben Kamera aus wie Foto 1. Tippe auf das kleine Foto zum Tauschen oder nimm es mit „Zurück“ neu auf.';
       }
       st.shots[side()] = shot;
-      if (myCam.app && !shot.side) console.info('DailyShot: Kamera nicht erkannt', shot.dbg);
+      if (myCam.app && !shot.side) console.info('SeiEcht: Kamera nicht erkannt', shot.dbg);
     } catch (e) {
       const m = String(e?.message || e);
       msg.textContent = /cancel/i.test(m) ? '' : 'Aufnahme fehlgeschlagen: ' + m; // Abbruch in der Kamera-App: still

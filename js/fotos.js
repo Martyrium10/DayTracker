@@ -71,7 +71,7 @@ export function fotosView(args = []) {
     const days = Object.keys(byDay).sort();
     if (!days.length) {
       body.replaceChildren(
-        h('h2', {}, 'DailyShot'),
+        h('h2', {}, 'SeiEcht'),
         h('div', { class: 'card placeholder', id: 'fotos-empty' },
           h('p', {}, 'Noch keine Fotos.'),
           h('p', { class: 'small' }, 'Alte BeReals holst du unter ', h('a', { href: '#einstellungen' }, 'Einstellungen → BeReal importieren'), ' (am PC).')));
@@ -86,10 +86,12 @@ export function fotosView(args = []) {
 
     const memory = h('div', { class: 'ph-memory', id: 'fotos-memory' });
     fillMemory(memory, today);
+    const refill = () => (memory.isConnected ? fillMemory(memory, logicalToday()) : window.removeEventListener('dt-photos', refill));
+    window.addEventListener('dt-photos', refill);
 
     body.replaceChildren(
       h('div', { class: 'thead' },
-        h('h2', {}, 'DailyShot', h('span', { class: 'day-sub', id: 'fotos-count' }, `${nf(list.length)} Aufnahmen an ${nf(days.length)} Tagen`)),
+        h('h2', {}, 'SeiEcht', h('span', { class: 'day-sub', id: 'fotos-count' }, `${nf(list.length)} Aufnahmen an ${nf(days.length)} Tagen`)),
         h('div', { class: 'row tight ph-years' }, years.map((y) =>
           h('button', { class: 'btn small', type: 'button', onclick: () => root.querySelector(`[data-year="${y}"]`)?.scrollIntoView({ behavior: 'smooth' }) }, y)))),
       memory,
@@ -125,18 +127,25 @@ function monthBlock(ym, byDay, days, today, firstOfYear) {
 }
 
 async function fillMemory(el, day) {
-  const list = await onThisDay(day);
-  if (!list.length) return el.remove();
+  const [list, own] = await Promise.all([onThisDay(day), photosOf(day)]);
+  // Ganz vorne das heutige Foto (das neueste, falls mehrere); fehlt es, ein Knopf zum Aufnehmen.
+  const todayTile = own.length
+    ? h('button', { class: 'ph-mem ph-today', type: 'button', id: 'fotos-today', 'data-day': day, onclick: () => openViewer(day, { index: own.length - 1 }) },
+      thumbPair(own[own.length - 1], { count: own.length }),
+      h('span', { class: 'ph-cap' }, 'Heute ' + clock(own[own.length - 1].takenAt)))
+    : h('button', { class: 'ph-mem ph-today ph-shoot', type: 'button', id: 'fotos-today', onclick: () => openCamera({ day }) },
+      h('span', { class: 'ph-pair ph-empty' }, h('span', {}, '📷'), h('span', { class: 'small' }, 'Aufnehmen')),
+      h('span', { class: 'ph-cap' }, 'Heute'));
   el.replaceChildren(
-    h('h3', { class: 'hand' }, 'An diesem Tag'),
-    h('div', { class: 'ph-strip' }, list.map(({ years, day: d, photos }) =>
+    h('h3', { class: 'hand' }, list.length ? 'Heute und an diesem Tag' : 'Heute'),
+    h('div', { class: 'ph-strip' }, todayTile, list.map(({ years, day: d, photos }) =>
       h('button', { class: 'ph-mem', type: 'button', 'data-day': d, onclick: () => openViewer(d) },
         thumbPair(photos[0], { count: photos.length }),
         h('span', { class: 'ph-cap' }, yearsText(years))))));
 }
 
 // ---------- Heute und Tracker ----------
-/** Karte für Heute: nur Tagesfoto aufnehmen / nachholen. Angesehen wird im Reiter DailyShot. */
+/** Karte für Heute: nur Tagesfoto aufnehmen / nachholen. Angesehen wird im Reiter SeiEcht. */
 export function photoCard(day) {
   const card = h('div', { class: 'card c-photo', id: 'photo-card' });
   const isToday = day === logicalToday();
@@ -154,7 +163,7 @@ export function photoCard(day) {
     const waiting = own.filter((p) => p.pending).length;
     const status = own.length
       ? h('p', { class: 'small', id: 'photo-status' }, `✓ ${own.length === 1 ? '1 Foto' : own.length + ' Fotos'} ${isToday ? 'heute' : 'an diesem Tag'}`,
-        waiting ? ` (${waiting} ⇡ wartet aufs Hochladen)` : '', ' · ', h('a', { href: `#fotos/${day.slice(0, 7)}` }, 'in DailyShot ansehen'))
+        waiting ? ` (${waiting} ⇡ wartet aufs Hochladen)` : '', ' · ', h('a', { href: `#fotos/${day.slice(0, 7)}` }, 'in SeiEcht ansehen'))
       : h('p', { class: 'small muted', id: 'photo-status' }, isToday ? 'Heute noch kein Foto.' : 'Kein Foto an diesem Tag.');
     card.replaceChildren(...[h('div', { class: 'ph-head' }, h('h3', { class: 'hand' }, 'Tagesfoto'), tools), status, form?.isConnected ? form : null].filter(Boolean));
   }).catch(() => {});
@@ -456,7 +465,7 @@ export function importCard() {
         out.push(h('p', { class: 'small' }, 'Angehalten.'), h('div', { class: 'row' },
           h('button', { class: 'btn primary', type: 'button', id: 'bereal-resume', onclick: () => startImport().catch((e) => msg.show(e.message, 'error')) }, 'Weiter')));
       } else if (imp.state === 'done') {
-        out.push(h('p', { class: 'small msg ok', id: 'bereal-done' }, `Fertig. ${nf(have)} Aufnahmen im `, h('a', { href: '#fotos' }, 'DailyShot'), '.'),
+        out.push(h('p', { class: 'small msg ok', id: 'bereal-done' }, `Fertig. ${nf(have)} Aufnahmen im `, h('a', { href: '#fotos' }, 'SeiEcht'), '.'),
           h('div', { class: 'row' }, pick('Anderen Ordner wählen')));
       } else if (imp.state === 'error') {
         out.push(h('p', { class: 'small msg error' }, imp.error), h('div', { class: 'row' },
