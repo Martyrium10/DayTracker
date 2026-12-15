@@ -71,7 +71,7 @@ export function fotosView(args = []) {
     const days = Object.keys(byDay).sort();
     if (!days.length) {
       body.replaceChildren(
-        h('h2', {}, 'SeiReal'),
+        h('h2', {}, 'SeiEcht'),
         h('div', { class: 'card placeholder', id: 'fotos-empty' },
           h('p', {}, 'Noch keine Fotos.'),
           h('p', { class: 'small' }, 'Alte BeReals holst du unter ', h('a', { href: '#einstellungen' }, 'Einstellungen → BeReal importieren'), ' (am PC).')));
@@ -91,7 +91,7 @@ export function fotosView(args = []) {
 
     body.replaceChildren(
       h('div', { class: 'thead' },
-        h('h2', {}, 'SeiReal', h('span', { class: 'day-sub', id: 'fotos-count' }, `${nf(list.length)} Aufnahmen an ${nf(days.length)} Tagen`)),
+        h('h2', {}, 'SeiEcht', h('span', { class: 'day-sub', id: 'fotos-count' }, `${nf(list.length)} Aufnahmen an ${nf(days.length)} Tagen`)),
         h('div', { class: 'row tight ph-years' }, years.map((y) =>
           h('button', { class: 'btn small', type: 'button', onclick: () => root.querySelector(`[data-year="${y}"]`)?.scrollIntoView({ behavior: 'smooth' }) }, y)))),
       memory,
@@ -145,7 +145,7 @@ async function fillMemory(el, day) {
 }
 
 // ---------- Heute und Tracker ----------
-/** Karte für Heute: nur Tagesfoto aufnehmen / nachholen. Angesehen wird im Reiter SeiReal. */
+/** Karte für Heute: nur Tagesfoto aufnehmen / nachholen. Angesehen wird im Reiter SeiEcht. */
 export function photoCard(day) {
   const card = h('div', { class: 'card c-photo', id: 'photo-card' });
   const isToday = day === logicalToday();
@@ -163,7 +163,7 @@ export function photoCard(day) {
     const waiting = own.filter((p) => p.pending).length;
     const status = own.length
       ? h('p', { class: 'small', id: 'photo-status' }, `✓ ${own.length === 1 ? '1 Foto' : own.length + ' Fotos'} ${isToday ? 'heute' : 'an diesem Tag'}`,
-        waiting ? ` (${waiting} ⇡ wartet aufs Hochladen)` : '', ' · ', h('a', { href: `#fotos/${day.slice(0, 7)}` }, 'in SeiReal ansehen'))
+        waiting ? ` (${waiting} ⇡ wartet aufs Hochladen)` : '', ' · ', h('a', { href: `#fotos/${day.slice(0, 7)}` }, 'in SeiEcht ansehen'))
       : h('p', { class: 'small muted', id: 'photo-status' }, isToday ? 'Heute noch kein Foto.' : 'Kein Foto an diesem Tag.');
     card.replaceChildren(...[h('div', { class: 'ph-head' }, h('h3', { class: 'hand' }, 'Tagesfoto'), tools), status, form?.isConnected ? form : null].filter(Boolean));
   }).catch(() => {});
@@ -465,7 +465,7 @@ export function importCard() {
         out.push(h('p', { class: 'small' }, 'Angehalten.'), h('div', { class: 'row' },
           h('button', { class: 'btn primary', type: 'button', id: 'bereal-resume', onclick: () => startImport().catch((e) => msg.show(e.message, 'error')) }, 'Weiter')));
       } else if (imp.state === 'done') {
-        out.push(h('p', { class: 'small msg ok', id: 'bereal-done' }, `Fertig. ${nf(have)} Aufnahmen im `, h('a', { href: '#fotos' }, 'SeiReal'), '.'),
+        out.push(h('p', { class: 'small msg ok', id: 'bereal-done' }, `Fertig. ${nf(have)} Aufnahmen im `, h('a', { href: '#fotos' }, 'SeiEcht'), '.'),
           h('div', { class: 'row' }, pick('Anderen Ordner wählen')));
       } else if (imp.state === 'error') {
         out.push(h('p', { class: 'small msg error' }, imp.error), h('div', { class: 'row' },
