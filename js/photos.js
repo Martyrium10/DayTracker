@@ -49,15 +49,34 @@ export async function photosOf(day) {
   return (await photosByDay())[day] || [];
 }
 
-/** Gleicher Kalendertag in früheren Jahren: [{ years, day, photos }], neueste zuerst. */
+/** Gleicher Kalendertag in früheren Jahren: [{ years, day, photos, exact }], neueste zuerst.
+ *  Fehlt an genau dem Tag ein Foto, kommt das zeitlich nächste in diesem Jahr (höchstens
+ *  NEAR_DAYS Tage entfernt, bei Gleichstand das frühere); exact ist dann false. */
+export const NEAR_DAYS = 30;
 export async function onThisDay(day) {
   const byDay = await photosByDay();
-  const [y, md] = [Number(day.slice(0, 4)), day.slice(5)];
+  const days = Object.keys(byDay).sort();
+  if (!days.length) return [];
+  const [y, m, d] = day.split('-').map(Number);
+  const iso = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  const firstYear = Number(days[0].slice(0, 4));
   const out = [];
-  for (let yy = y - 1; yy >= 2000; yy--) {
-    const d = `${yy}-${md}`;
-    if (byDay[d]) out.push({ years: y - yy, day: d, photos: byDay[d] });
-    if (yy < y - 30) break;
+  for (let yy = y - 1; yy >= Math.max(firstYear - 1, y - 31); yy--) {
+    const target = `${yy}-${day.slice(5)}`;
+    if (byDay[target]) {
+      out.push({ years: y - yy, day: target, photos: byDay[target], exact: true });
+      continue;
+    }
+    // 29. Februar in Nicht-Schaltjahren: Date rechnet auf den 1. März weiter, das passt als Mitte.
+    for (let k = 1; k <= NEAR_DAYS; k++) {
+      const before = iso(new Date(yy, m - 1, d - k));
+      const after = iso(new Date(yy, m - 1, d + k));
+      const hit = byDay[before] ? before : byDay[after] ? after : null;
+      if (hit) {
+        out.push({ years: y - yy, day: hit, photos: byDay[hit], exact: false });
+        break;
+      }
+    }
   }
   return out;
 }

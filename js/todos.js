@@ -351,6 +351,15 @@ export function todosView(args = []) {
     showTime = customRemind = false;
     draw();
   };
+  // Klick daneben (grauer Rand, leere Fläche) schließt das Bearbeiten. Knöpfe, Felder und
+  // Links behalten ihre eigene Wirkung; ein Klick auf eine andere Aufgabe schließt schon selbst.
+  const outside = (e) => {
+    if (!root.isConnected) return document.removeEventListener('click', outside);
+    if (!openId || !e.target.isConnected) return;
+    if (e.target.closest('li.todo.open, button, a, input, select, textarea, label, .toast, dialog, [role="dialog"]')) return;
+    closeEditor();
+  };
+  document.addEventListener('click', outside);
   window.addEventListener('hashchange', flush, { once: true });
   window.addEventListener('pagehide', flush, { once: true });
 
