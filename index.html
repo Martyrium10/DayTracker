@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#16171a" />
-    <title>DayTracker</title>
+    <title>Tagwerk</title>
     <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -17,7 +17,7 @@
       addEventListener('error', function (e) {
         var app = document.getElementById('app');
         if (!app || !app.querySelector('.loading')) return;
-        app.innerHTML = '<div class="loading load-error"><p><b>DayTracker konnte nicht laden.</b></p>' +
+        app.innerHTML = '<div class="loading load-error"><p><b>Tagwerk konnte nicht laden.</b></p>' +
           '<p>Meist hilft neu laden ohne Cache: am PC <b>Strg+F5</b>, am Handy Seite neu laden.</p>' +
           '<p class="small muted"></p></div>';
         app.querySelector('.small').textContent = 'Fehler: ' + (e.message || 'unbekannt');
@@ -27,6 +27,6 @@
   </head>
   <body>
     <div id="app"><p class="loading">Lade …</p></div>
-    <noscript>DayTracker braucht JavaScript.</noscript>
+    <noscript>Tagwerk braucht JavaScript.</noscript>
   </body>
 </html>

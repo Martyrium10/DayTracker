@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Grundfarbe der Tagwerk-Symbole (dunkelstes Lila des Verlaufs) -->
+    <color name="ic_tw_background">#030023</color>
+</resources>

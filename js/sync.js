@@ -124,7 +124,7 @@ async function syncKeys(files, m) {
   if (m.known[KEYS_FILE] === remoteInfo.modifiedTime && m.keysSyncedAt === local.updatedAt) return;
   const remote = await drive.readFile(remoteInfo.id);
   if (remote.keyId !== local.keyId) {
-    throw new Error('In Google Drive liegt ein anderer DayTracker-Schlüssel. Dieses Gerät wurde getrennt eingerichtet.');
+    throw new Error('In Google Drive liegt ein anderer Tagwerk-Schlüssel. Dieses Gerät wurde getrennt eingerichtet.');
   }
   let current = local;
   if (remote.updatedAt > local.updatedAt) {

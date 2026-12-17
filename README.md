@@ -1,4 +1,6 @@
-# DayTracker
+# Tagwerk
+
+Arbeitsname und Repo: DayTracker.
 
 Eigene App für Tagesplanung, Gewohnheits-Tracker, To-dos, Notizen und Tagesfoto.
 Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.

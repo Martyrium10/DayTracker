@@ -18,6 +18,7 @@ import * as notify from './notify.js';
 import * as widget from './widget.js';
 import { isApp } from './native.js';
 import { themeChoice, bgChoice } from './theme.js';
+import { symbolCard } from './symbol.js';
 import { PRIO_COLOR_KEY, prioColorOn, PRIO_LEVELS, prioMark, PRIO_STYLE_KEY, PRIO_STYLES, prioStyle } from './todos.js';
 import { placeOn, setPlaceOn } from './ort.js';
 import { demoOn, setDemoOn } from './demo.js';
@@ -51,6 +52,7 @@ function settingCards(id, onLock) {
           h('p', { class: 'small muted', style: 'margin:14px 0 6px' }, 'Hintergrund (nur im Dunkel-Modus)'), bgChoice()),
         prioCard(),
         todoMetaCard(),
+        symbolCard(),
         isApp() ? widgetCard() : null,
       ];
     case 'hinweise':
@@ -282,7 +284,7 @@ function notifyCard() {
       const btn = h('button', { class: 'btn primary', id: 'notify-allow' }, 'Erlauben');
       btn.onclick = () => busy(btn, msg, async () => {
         const r = await notify.requestPermission();
-        if (r !== 'granted') msg.show('Nicht erlaubt. Ändern in Android: Einstellungen → Apps → DayTracker → Benachrichtigungen.');
+        if (r !== 'granted') msg.show('Nicht erlaubt. Ändern in Android: Einstellungen → Apps → Tagwerk → Benachrichtigungen.');
         render();
       });
       children.push(h('p', { class: 'small' }, 'Status: nicht erlaubt'), h('div', { class: 'row' }, btn));

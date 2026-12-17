@@ -269,7 +269,7 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
       if (live === which) live = '';
       const m = String(e?.message || e);
       msg.textContent = e?.name === 'NotAllowedError' || /permission/i.test(m)
-        ? 'Kein Zugriff auf die Kamera. In Android: Einstellungen → Apps → DayTracker → Berechtigungen → Kamera.'
+        ? 'Kein Zugriff auf die Kamera. In Android: Einstellungen → Apps → Tagwerk → Berechtigungen → Kamera.'
         : 'Kamera nicht verfügbar: ' + m;
     }
   }

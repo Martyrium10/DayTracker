@@ -1111,3 +1111,12 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .settings-group { scroll-margin-top: 70px; }
 .settings-group-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .settings-group-h h3 { margin: 0; font-size: 1.15rem; color: var(--text); }
+
+/* App-Symbol wählen (Einstellungen → Design) */
+.symbol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; max-width: 420px; }
+.symbol-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 4px; border-radius: 14px;
+  border: 2px solid transparent; background: none; color: inherit; cursor: pointer; font: inherit; }
+.symbol-opt img { width: 56px; height: 56px; display: block; }
+.symbol-opt:hover { background: rgba(255, 255, 255, 0.06); }
+.symbol-opt.on { border-color: var(--accent, #a37bf5); background: rgba(163, 123, 245, 0.12); }
+.light .symbol-opt:hover { background: rgba(0, 0, 0, 0.05); }
