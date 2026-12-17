@@ -462,9 +462,15 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .tmeta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
 .m-list { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
 .m-prio { display: inline-flex; align-items: center; color: var(--muted); }
-.prio-bars { width: 17px; height: 11px; display: block; }
-.prio-bars rect { fill: color-mix(in srgb, var(--muted) 35%, transparent); }
-.prio-bars rect.lit { fill: currentColor; }
+.m-prio.ps-pfeile { font-weight: 700; letter-spacing: -1px; }
+.prio-ico { display: block; }
+.prio-ico.ico-balken { width: 17px; height: 11px; }
+.prio-ico.ico-punkte { width: 26px; height: 7px; }
+.prio-ico.ico-kreis { width: 13px; height: 13px; }
+.prio-ico :is(rect, circle) { fill: color-mix(in srgb, var(--muted) 35%, transparent); }
+.prio-ico :is(rect, circle).lit { fill: currentColor; }
+.prio-ico .ring { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.prio-ico .ring.strong { fill: color-mix(in srgb, currentColor 25%, transparent); stroke-width: 2; }
 .m-prio.p5 { color: var(--prio-5); }
 .m-prio.p4 { color: var(--prio-4); }
 .m-prio.p2 { color: var(--prio-2); }
@@ -1075,4 +1081,12 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 #ed-prio button { min-width: 2.6em; display: inline-flex; justify-content: center; align-items: center; }
 #ed-prio .on .m-prio { color: inherit; }
 #prio-card .m-prio { vertical-align: middle; }
-#ed-prio .prio-bars { width: 22px; height: 14px; }
+#ed-prio .ico-balken { width: 22px; height: 14px; }
+#ed-prio .ico-punkte { width: 30px; height: 8px; }
+#ed-prio .ico-kreis { width: 15px; height: 15px; }
+.prio-style-btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Variante „Farbiger Kreis“: der Abhakkreis trägt die Prio-Farbe */
+.todo.pk.prio-5 > .trow > .tcheck:not(.on) { color: var(--prio-5); }
+.todo.pk.prio-4 > .trow > .tcheck:not(.on) { color: var(--prio-4); }
+.todo.pk.prio-2 > .trow > .tcheck:not(.on) { color: var(--prio-2); }
+.todo.pk.prio-1 > .trow > .tcheck:not(.on) { color: var(--prio-1); opacity: 0.7; }
