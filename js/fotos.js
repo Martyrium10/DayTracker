@@ -74,7 +74,7 @@ export function fotosView(args = []) {
         h('h2', {}, 'SeiEcht'),
         h('div', { class: 'card placeholder', id: 'fotos-empty' },
           h('p', {}, 'Noch keine Fotos.'),
-          h('p', { class: 'small' }, 'Alte BeReals holst du unter ', h('a', { href: '#einstellungen' }, 'Einstellungen → BeReal importieren'), ' (am PC).')));
+          h('p', { class: 'small' }, 'Alte BeReals holst du unter ', h('a', { href: '#einstellungen/sync' }, 'Einstellungen → Sync → BeReal importieren'), ' (am PC).')));
       return;
     }
     const today = logicalToday();
@@ -138,10 +138,10 @@ async function fillMemory(el, day) {
       h('span', { class: 'ph-cap' }, 'Heute'));
   el.replaceChildren(
     h('h3', { class: 'hand' }, list.length ? 'Heute und an diesem Tag' : 'Heute'),
-    h('div', { class: 'ph-strip' }, todayTile, list.map(({ years, day: d, photos }) =>
-      h('button', { class: 'ph-mem', type: 'button', 'data-day': d, onclick: () => openViewer(d) },
+    h('div', { class: 'ph-strip' }, todayTile, list.map(({ years, day: d, photos, exact }) =>
+      h('button', { class: 'ph-mem' + (exact ? '' : ' near'), type: 'button', 'data-day': d, onclick: () => openViewer(d) },
         thumbPair(photos[0], { count: photos.length }),
-        h('span', { class: 'ph-cap' }, yearsText(years))))));
+        h('span', { class: 'ph-cap' }, yearsText(years) + (exact ? '' : ` · ${fmtDay(d, { day: 'numeric', month: 'numeric' })}`))))));
 }
 
 // ---------- Heute und Tracker ----------

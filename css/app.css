@@ -456,12 +456,25 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .drag:hover { opacity: 1; }
 .tmain { flex: 1; cursor: pointer; min-width: 0; padding-top: 3px; }
 .ttitle { overflow-wrap: anywhere; }
-.todo.prio-hoch .ttitle { font-weight: 600; }
+.todo.prio-5 .ttitle { font-weight: 600; }
 .todo.done .ttitle, .todo.leaving .ttitle { text-decoration: line-through; color: var(--muted); }
 .todo.leaving { transition: opacity 0.4s 0.2s; opacity: 0.45; }
 .tmeta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
 .m-list { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
-.m-prio.hoch { color: var(--accent); font-weight: 600; }
+.m-prio { display: inline-flex; align-items: center; color: var(--muted); }
+.m-prio.ps-pfeile { font-weight: 700; letter-spacing: -1px; }
+.prio-ico { display: block; }
+.prio-ico.ico-balken { width: 17px; height: 11px; }
+.prio-ico.ico-punkte { width: 26px; height: 7px; }
+.prio-ico.ico-kreis { width: 13px; height: 13px; }
+.prio-ico :is(rect, circle) { fill: color-mix(in srgb, var(--muted) 35%, transparent); }
+.prio-ico :is(rect, circle).lit { fill: currentColor; }
+.prio-ico .ring { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.prio-ico .ring.strong { fill: color-mix(in srgb, currentColor 25%, transparent); stroke-width: 2; }
+.m-prio.p5 { color: var(--prio-5); }
+.m-prio.p4 { color: var(--prio-4); }
+.m-prio.p2 { color: var(--prio-2); }
+.m-prio.p1 { color: var(--prio-1); }
 .m-due.soon { color: var(--accent); font-weight: 600; }
 .m-due.overdue { color: var(--overdue); font-weight: 600; }
 .m-due.missed { font-style: italic; }
@@ -1001,3 +1014,100 @@ body.pv-open { overflow: hidden; }
 .cam-shutter:active { background: #fff; }
 .pv-info button.btn.danger { color: var(--danger); border-color: #553; }
 .cam-shutter:disabled { opacity: 0.35; cursor: default; }
+
+
+/* ---------- Hintergründe (nur dunkel; Klasse bg-… auf <html>, gesetzt in theme.js) ----------
+   Radialer Verlauf, beginnt unten rechts und wird nach oben links dunkler. Panels werden leicht
+   durchscheinend, damit der Verlauf durchkommt. Symbole der Handy-Leiste und der aktive Reiter
+   bekommen einen helleren Verlauf (wie die App-Symbole in Fokus-Tube). */
+html.bg-fokus { --bg: #030023; --g1: #2e0364; --g2: #1c0150; --g3: #0e0034; --i1: #4a0c9a; }
+html.bg-nachtblau { --bg: #010814; --g1: #0b3a5c; --g2: #072a46; --g3: #04182e; --i1: #155d8f; }
+html.bg-wald { --bg: #020c08; --g1: #0f3d2e; --g2: #0a2c21; --g3: #072019; --i1: #1b6a4c; }
+html.bg-fokus, html.bg-nachtblau, html.bg-wald {
+  --panel: rgba(255, 255, 255, 0.055);
+  --line: rgba(255, 255, 255, 0.11);
+  background: var(--bg);
+}
+html.bg-fokus body, html.bg-nachtblau body, html.bg-wald body { background: transparent; }
+html.bg-fokus body::before, html.bg-nachtblau body::before, html.bg-wald body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(farthest-corner at 100% 100%, var(--g1) 0%, var(--g2) 35%, var(--g3) 70%, var(--bg) 100%);
+}
+html.bg-fokus header.top, html.bg-nachtblau header.top, html.bg-wald header.top { background: var(--bg); }
+/* Unschärfe nur am PC: am Handy liegt die Leiste (position: fixed) im Kopf, und backdrop-filter
+   würde sie an den Kopf binden statt an den unteren Bildschirmrand. */
+@media (min-width: 641px) {
+  html.bg-fokus header.top, html.bg-nachtblau header.top, html.bg-wald header.top {
+    background: color-mix(in srgb, var(--bg) 70%, transparent);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+}
+/* Fenster, Menüs und Hinweise brauchen einen deckenden Grund */
+:is(html.bg-fokus, html.bg-nachtblau, html.bg-wald) :is(.combo-list, select option) { background-color: color-mix(in srgb, var(--g2) 60%, var(--bg)); }
+:is(html.bg-fokus, html.bg-nachtblau, html.bg-wald) nav.tabs a.active {
+  background: linear-gradient(315deg, var(--i1), var(--bg)); color: #fff;
+}
+@media (max-width: 640px) {
+  :is(html.bg-fokus, html.bg-nachtblau, html.bg-wald) nav.tabs {
+    background: color-mix(in srgb, var(--bg) 75%, transparent);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  :is(html.bg-fokus, html.bg-nachtblau, html.bg-wald) nav.tabs a.active { background: none; color: #fff; }
+  :is(html.bg-fokus, html.bg-nachtblau, html.bg-wald) nav.tabs .ticon {
+    padding: 4px; border-radius: 9px; margin-bottom: 1px; width: 24px; height: 24px;
+    background: linear-gradient(315deg, var(--i1), var(--bg)); border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  :is(html.bg-fokus, html.bg-nachtblau, html.bg-wald) nav.tabs a.active .ticon {
+    background: linear-gradient(315deg, color-mix(in srgb, var(--i1) 70%, #fff), var(--i1));
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+}
+.bg-choice .bg-opt { display: inline-flex; align-items: center; gap: 6px; }
+.bg-swatch { width: 16px; height: 16px; border-radius: 5px; border: 1px solid rgba(127, 127, 127, 0.4); display: inline-block; }
+.sw-standard { background: #16171a; }
+.sw-fokus { background: radial-gradient(farthest-corner at 100% 100%, #2e0364, #1c0150 35%, #0e0034 70%, #030023); }
+.sw-nachtblau { background: radial-gradient(farthest-corner at 100% 100%, #0b3a5c, #072a46 35%, #04182e 70%, #010814); }
+.sw-wald { background: radial-gradient(farthest-corner at 100% 100%, #0f3d2e, #0a2c21 35%, #072019 70%, #020c08); }
+
+/* Trendkurve im Tracker-Monat */
+.curve-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.curve-mode { font-size: 0.8rem; }
+.curve .trend { stroke-width: 2.6; stroke-linecap: round; }
+.curve .faint { opacity: 0.35; }
+.smooth-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.smooth-row[hidden] { display: none; }
+.smooth-row input[type='range'] { width: 140px; accent-color: var(--p-accent, var(--accent)); }
+
+/* Priorität 1–5: Farben (Zeichen immer, Hinterlegung nur mit Einstellung „farbig hinterlegen“) */
+:root { --prio-5: #e5484d; --prio-4: #f2994a; --prio-3: #e2b93b; --prio-2: #7c8aa5; --prio-1: #8a8d96; }
+html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: #8a8d96; }
+.todo.pc:is(.prio-5, .prio-4, .prio-2, .prio-1) { --pcol: var(--prio-2); background: color-mix(in srgb, var(--pcol) 10%, transparent); box-shadow: inset 3px 0 0 var(--pcol); border-radius: 8px; }
+.todo.pc.prio-5 { --pcol: var(--prio-5); }
+.todo.pc.prio-4 { --pcol: var(--prio-4); }
+.todo.pc.prio-1 { --pcol: var(--prio-1); background: color-mix(in srgb, var(--pcol) 7%, transparent); }
+.todo.pc.open { background: color-mix(in srgb, var(--pcol, transparent) 5%, var(--panel)); }
+.todo.prio-1:not(.open) .ttitle { opacity: 0.75; }
+#ed-prio button { min-width: 2.6em; display: inline-flex; justify-content: center; align-items: center; }
+#ed-prio .on .m-prio { color: inherit; }
+#prio-card .m-prio { vertical-align: middle; }
+#ed-prio .ico-balken { width: 22px; height: 14px; }
+#ed-prio .ico-punkte { width: 30px; height: 8px; }
+#ed-prio .ico-kreis { width: 15px; height: 15px; }
+.prio-style-btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Variante „Farbiger Kreis“: der Abhakkreis trägt die Prio-Farbe */
+.todo.pk.prio-5 > .trow > .tcheck:not(.on) { color: var(--prio-5); }
+.todo.pk.prio-4 > .trow > .tcheck:not(.on) { color: var(--prio-4); }
+.todo.pk.prio-2 > .trow > .tcheck:not(.on) { color: var(--prio-2); }
+.todo.pk.prio-1 > .trow > .tcheck:not(.on) { color: var(--prio-1); opacity: 0.7; }
+
+/* Einstellungen: Bereiche als Reiter oben, darunter Bereichs-Überschriften */
+.settings-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.settings-tabs a {
+  white-space: nowrap; text-decoration: none; color: var(--muted); padding: 6px 14px; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.settings-tabs a:hover { color: var(--text); }
+.settings-tabs a.on { background: var(--accent); border-color: var(--accent); color: #170d27; font-weight: 600; }
+.settings-group { scroll-margin-top: 70px; }
+.settings-group-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.settings-group-h h3 { margin: 0; font-size: 1.15rem; color: var(--text); }

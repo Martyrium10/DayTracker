@@ -9,7 +9,7 @@ import * as sync from './sync.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './tracker.js';
-import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown } from './todos.js';
+import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown, prioLevel, prioMark, prioClass } from './todos.js';
 import { isApp } from './native.js';
 import { photoCard } from './fotos.js';
 import {
@@ -146,7 +146,7 @@ function todayPage(day) {
       draw();
     } }, blk.open ? 'Fertig' : '＋ Block');
     const calLine = calStatus === 'off' && gcal.configured() && !isDemo()
-      ? h('p', { class: 'muted small cal-hint' }, isApp() ? 'Termine aus dem Handy-Kalender: ' : 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen' }, 'Kalender verbinden'))
+      ? h('p', { class: 'muted small cal-hint' }, isApp() ? 'Termine aus dem Handy-Kalender: ' : 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen/sync' }, 'Kalender verbinden'))
       : calStatus === 'auth'
         ? h('p', { class: 'muted small cal-hint' }, 'Kalender-Anmeldung abgelaufen. ',
           h('button', { type: 'button', class: 'link', id: 'cal-relogin', onclick: async () => {
@@ -174,7 +174,7 @@ function todayPage(day) {
     const list = plannedFor(tasks, day).sort((a, b) => Number(doneOn(a, day)) - Number(doneOn(b, day)) || a.order - b.order);
     const items = list.map((t) => {
       const done = doneOn(t, day);
-      const li = h('li', { class: 'todo' + (done ? ' done' : ''), 'data-id': t.id });
+      const li = h('li', { class: `todo ${prioClass(t)}` + (done ? ' done' : ''), 'data-id': t.id });
       const check = h('button', { class: 'tcheck' + (done ? ' on' : ''), type: 'button', 'aria-label': done ? 'Wieder öffnen' : 'Erledigt', 'aria-pressed': String(done),
         onclick: async () => {
           if (!done) {
@@ -191,7 +191,7 @@ function todayPage(day) {
       const meta = [];
       if (t.deadline && !done && metaShown('deadline')) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline)));
       if (t.due && !done && metaShown('due')) meta.push(h('span', { class: 'm-due' + (t.due < day ? ' missed' : '') }, '📅 ' + fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
-      if (t.prio === 'hoch' && !done && metaShown('prio')) meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
+      if (!done && metaShown('prio')) meta.push(...[prioMark(prioLevel(t))].filter(Boolean));
       if (t.repeat?.type) meta.push(h('span', {}, '↻'));
       li.append(h('div', { class: 'trow' }, check,
         h('a', { class: 'tmain', href: `#todos/aktiv/alle/${t.id}` }, h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), meta.length ? h('div', { class: 'tmeta' }, meta) : null),

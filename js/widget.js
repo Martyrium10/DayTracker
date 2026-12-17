@@ -6,7 +6,7 @@
 
 import { onChange } from './store.js';
 import { isApp, plugin } from './native.js';
-import { applyDone, plannedFor, doneOn, compare, logicalToday, addDays } from './todos.js';
+import { applyDone, plannedFor, doneOn, compare, logicalToday, addDays, prioLevel } from './todos.js';
 import { getTasks, saveTask, getPlan, savePlan, getDay, updateDay, loadEvents, isDemo } from './plan.js';
 import * as gcal from './gcal.js';
 import { COLL as DAY_COLL } from './tracker.js';
@@ -46,7 +46,7 @@ export function dayPart(day, plan, tasks, events = [], tag = null) {
     .map((b) => ({ title: b.title || '(ohne Titel)', from: b.from, to: b.to }))
     .sort((a, b) => toMin(a.from) - toMin(b.from));
   const todos = plannedFor(tasks, day)
-    .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', done: doneOn(t, day), prio: t.prio, due: t.due || '' }))
+    .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', done: doneOn(t, day), prio: prioLevel(t), due: t.due || '' }))
     .sort((a, b) => Number(a.done) - Number(b.done));
   return {
     day,
@@ -63,7 +63,7 @@ export function dayPart(day, plan, tasks, events = [], tag = null) {
 export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = 'hand', demo = false, now = Date.now() }) {
   const tomorrow = addDays(today, 1);
   const all = tasks.filter((t) => t.horizon === 'aktiv' && !t.done).sort(compare(sort)).slice(0, MAX_ALL)
-    .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', prio: t.prio, due: t.due || '', deadline: t.deadline || '', dueTime: t.dueTime || '', repeat: !!t.repeat?.type, planned: t.planned === today }));
+    .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', prio: prioLevel(t), due: t.due || '', deadline: t.deadline || '', dueTime: t.dueTime || '', repeat: !!t.repeat?.type, planned: t.planned === today }));
   return {
     v: 1,
     at: now,

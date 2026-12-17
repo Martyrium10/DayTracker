@@ -25,8 +25,80 @@ const TABS = [['aktiv', 'Aktiv'], ['irgendwann', 'Irgendwann'], ['erledigt', 'Er
 // neben Aktiv/Irgendwann/Erledigt (Adresse #todos/einkauf).
 export const SHOP_LIST = 'einkauf';
 const SHOP_KEEP_DAYS = 14; // so lange stehen abgehakte Einkäufe unter „Zuletzt gekauft“
-const PRIOS = [['hoch', 'Hoch'], ['normal', 'Normal'], ['niedrig', 'Niedrig']];
-const PRIO_RANK = { hoch: 0, normal: 1, niedrig: 2 };
+// Priorität 1–5 (5 = am wichtigsten, 3 = Standard ohne Zeichen). Feld prio ist eine Zahl;
+// alte Werte (hoch/normal/niedrig) werden beim Lesen umgerechnet.
+export const PRIO_DEFAULT = 3;
+export const PRIO_LEVELS = [
+  [1, 'Sehr niedrig'],
+  [2, 'Niedrig'],
+  [3, 'Normal'],
+  [4, 'Erhöht'],
+  [5, 'Hoch'],
+];
+const OLD_PRIO = { hoch: 5, normal: 3, niedrig: 2 };
+/** Stufe 1–5 einer Aufgabe (auch für alte Werte). */
+export function prioLevel(t) {
+  const p = t?.prio;
+  if (typeof p === 'string' && p in OLD_PRIO) return OLD_PRIO[p];
+  const n = Math.round(Number(p));
+  return n >= 1 && n <= 5 ? n : PRIO_DEFAULT;
+}
+/** Priorität eine Stufe hoch (höchstens 5). Speichert nicht selbst. */
+export function prioUp(t) {
+  t.prio = Math.min(5, prioLevel(t) + 1);
+  return t.prio;
+}
+// Darstellung der Stufe (Einstellung pro Gerät): Balken wie beim Handy-Empfang, Pfeile,
+// Punkte oder nur ein farbiger Abhakkreis.
+export const PRIO_STYLE_KEY = 'dt_prioStyle';
+export const PRIO_STYLES = [['balken', 'Balken'], ['pfeile', 'Pfeile'], ['punkte', 'Punkte'], ['kreis', 'Farbiger Kreis']];
+export const prioStyle = () => {
+  const v = localStorage.getItem(PRIO_STYLE_KEY);
+  return PRIO_STYLES.some(([id]) => id === v) ? v : 'balken';
+};
+const ARROWS = ['', '↓↓', '↓', '–', '↑', '↑↑'];
+
+/** Symbol der Stufe. In der Meta-Zeile hat Stufe 3 kein Symbol und die Variante „Kreis“
+ *  keins (dort färbt sich der Abhakkreis); always = true zeigt es trotzdem (Auswahl, Einstellungen). */
+export function prioMark(level, always = false, style = prioStyle()) {
+  if (!always && (level === PRIO_DEFAULT || style === 'kreis')) return null;
+  const label = PRIO_LEVELS[level - 1][1];
+  const wrap = h('span', { class: `m-prio p${level} ps-${style}`, title: `Priorität ${level}: ${label}`, role: 'img', 'aria-label': `Priorität ${level}: ${label}` });
+  if (style === 'pfeile') {
+    wrap.textContent = ARROWS[level];
+    return wrap;
+  }
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  const shapes = [];
+  if (style === 'kreis') {
+    svg.setAttribute('viewBox', '0 0 14 14');
+    shapes.push(['circle', { cx: 7, cy: 7, r: 5.5, class: 'ring' + (level >= 4 ? ' strong' : '') }]);
+  } else if (style === 'punkte') {
+    svg.setAttribute('viewBox', '0 0 34 8');
+    for (let i = 1; i <= 5; i++) shapes.push(['circle', { cx: 3.5 + (i - 1) * 6.75, cy: 4, r: 2.8, class: i <= level ? 'lit' : '' }]);
+  } else {
+    svg.setAttribute('viewBox', '0 0 24 14');
+    for (let i = 1; i <= 5; i++) {
+      const hgt = 2 + i * 2.4;
+      shapes.push(['rect', { x: (i - 1) * 5, y: 14 - hgt, width: 3.4, height: hgt, rx: 0.8, class: i <= level ? 'lit' : '' }]);
+    }
+  }
+  svg.setAttribute('class', `prio-ico ico-${style}`);
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of shapes) {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) if (v !== '') el.setAttribute(k, v);
+    svg.append(el);
+  }
+  wrap.append(svg);
+  return wrap;
+}
+
+// Einstellung: Aufgaben nach Priorität leicht farbig hinterlegen (pro Gerät, Standard aus).
+export const PRIO_COLOR_KEY = 'dt_prioColor';
+export const prioColorOn = () => localStorage.getItem(PRIO_COLOR_KEY) === '1';
+export const prioClass = (t) => `prio-${prioLevel(t)}${prioColorOn() ? ' pc' : ''}${prioStyle() === 'kreis' ? ' pk' : ''}`;
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 export const REMIND_HOUR = '10:00'; // Erinnerung „x Tage vorher“ kommt um diese Uhrzeit
 const REMIND_BEFORE = [['0', 'Am Tag'], ['1', '1'], ['2', '2'], ['3', '3'], ['7', '7']];
@@ -155,7 +227,7 @@ export const fmtDeadline = (s) => {
 export function newTask(over = {}) {
   const now = Date.now();
   return {
-    title: '', note: '', list: '', horizon: 'aktiv', prio: 'normal',
+    title: '', note: '', list: '', horizon: 'aktiv', prio: PRIO_DEFAULT,
     due: '', dueTime: '', remind: '', remindSeen: false, repeat: null, // due = „Vorgenommen für“
     deadline: '', // Frist (nur Datum, ohne Erinnerung)
     remindBefore: null, // Zahl x: Erinnerung x Tage vor der Fälligkeit um REMIND_HOUR (wandert mit der Fälligkeit)
@@ -164,9 +236,10 @@ export function newTask(over = {}) {
     createdAt: now, touchedAt: now,
     planned: '', // Auswahl „für heute/morgen“ (Etappe ④)
     ...over,
+    prio: prioLevel({ prio: over.prio }),
   };
 }
-const norm = (id, d) => ({ ...newTask(), ...d, id, steps: (d.steps || []).map((s) => ({ ...s })), doneLog: [...(d.doneLog || [])], repeat: d.repeat ? { ...d.repeat } : null });
+const norm = (id, d) => ({ ...newTask(), ...d, prio: prioLevel(d), id, steps: (d.steps || []).map((s) => ({ ...s })), doneLog: [...(d.doneLog || [])], repeat: d.repeat ? { ...d.repeat } : null });
 const clone = (t) => JSON.parse(JSON.stringify(t));
 export const dataOf = ({ id, ...d }) => d;
 
@@ -225,7 +298,7 @@ export function compare(sort) {
   const byOrder = (a, b) => a.order - b.order;
   const byDue = (a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') ||
     (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
-  const byPrio = (a, b) => PRIO_RANK[a.prio] - PRIO_RANK[b.prio];
+  const byPrio = (a, b) => prioLevel(b) - prioLevel(a);
   if (sort === 'faellig') return (a, b) => byDue(a, b) || byPrio(a, b) || byOrder(a, b);
   if (sort === 'prio') return (a, b) => byPrio(a, b) || byDue(a, b) || byOrder(a, b);
   return byOrder;
@@ -252,11 +325,6 @@ export function applyDone(t, doing) {
   return doing ? 'Erledigt' : 'Wieder offen';
 }
 
-/** Priorität eine Stufe hoch (niedrig → normal → hoch). Speichert nicht selbst. */
-export function prioUp(t) {
-  t.prio = t.prio === 'niedrig' ? 'normal' : 'hoch';
-}
-
 /**
  * Vorschlag für die Auswahl „für Tag D“ (Abendroutine bzw. Heute):
  * übrig (geplant, nicht erledigt) → für D vorgenommen → vorgenommen, aber verpasst → Rest.
@@ -269,7 +337,7 @@ export function suggestFor(tasks, D) {
   const ref = logicalToday();
   const active = tasks.filter((t) => !t.done && t.horizon === 'aktiv');
   const open = active.filter((t) => t.planned !== D);
-  const rank = (t) => PRIO_RANK[t.prio] ?? 1;
+  const rank = (t) => -prioLevel(t);
   const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || rank(a) - rank(b) || a.order - b.order;
   const groups = [
     [D > ref ? 'Übrig von heute' : 'Übrig von gestern', (t) => t.planned && t.planned < D],
@@ -414,6 +482,15 @@ export function todosView(args = []) {
     showTime = false;
     draw();
   };
+  // Klick daneben (grauer Rand, leere Fläche) schließt das Bearbeiten. Knöpfe, Felder und
+  // Links behalten ihre eigene Wirkung; ein Klick auf eine andere Aufgabe schließt schon selbst.
+  const outside = (e) => {
+    if (!root.isConnected) return document.removeEventListener('click', outside);
+    if (!openId || !e.target.isConnected) return;
+    if (e.target.closest('li.todo.open, button, a, input, select, textarea, label, .toast, dialog, [role="dialog"]')) return;
+    closeEditor();
+  };
+  document.addEventListener('click', outside);
   window.addEventListener('hashchange', flush, { once: true });
   window.addEventListener('pagehide', flush, { once: true });
 
@@ -636,7 +713,10 @@ export function todosView(args = []) {
     if (t.horizon === 'aktiv' && !t.done) {
       const pl = t.planned === logicalToday() ? 'heute' : t.planned === addDays(logicalToday(), 1) ? 'morgen' : '';
       if (pl) bits.push(h('span', { class: 'm-plan', title: `Für ${pl} geplant` }, '★ für ' + pl));
-      if (t.prio !== 'normal' && metaShown('prio')) bits.push(h('span', { class: `m-prio ${t.prio}` }, t.prio === 'hoch' ? '!! Hoch' : 'Niedrig'));
+      if (metaShown('prio')) {
+        const pm = prioMark(prioLevel(t));
+        if (pm) bits.push(pm);
+      }
       if (t.deadline && metaShown('deadline')) bits.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}`, title: 'Deadline' }, fmtDeadline(t.deadline)));
       if (t.due && metaShown('due')) bits.push(h('span', { class: `m-due ${dueClass(t.due)}`, title: 'Vorgenommen für' }, '📅 ' + fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
       if (t.repeat?.type) bits.push(h('span', { title: 'Wiederholt sich' }, '↻'));
@@ -679,7 +759,7 @@ export function todosView(args = []) {
   }
 
   function item(t, draggable) {
-    const li = h('li', { class: `todo prio-${t.prio}${t.done ? ' done' : ''}${openId === t.id ? ' open' : ''}`, 'data-id': t.id });
+    const li = h('li', { class: `todo ${prioClass(t)}${t.done ? ' done' : ''}${openId === t.id ? ' open' : ''}`, 'data-id': t.id });
     const check = h('button', {
       class: 'tcheck' + (t.done ? ' on' : ''), type: 'button',
       'aria-label': t.done ? 'Wieder öffnen' : 'Erledigt', 'aria-pressed': String(!!t.done),
@@ -748,9 +828,9 @@ export function todosView(args = []) {
     return handle;
   }
 
-  function seg(opts, value, onPick, id) {
-    return h('div', { class: 'tseg small', id }, opts.map(([v, l]) =>
-      h('button', { type: 'button', class: v === value ? 'on' : '', onclick: () => onPick(v) }, l)));
+  function seg(opts, value, onPick, id, titles = []) {
+    return h('div', { class: 'tseg small', id }, opts.map(([v, l], i) =>
+      h('button', { type: 'button', class: v === value ? 'on' : '', title: titles[i] || null, 'aria-label': titles[i] || null, onclick: () => onPick(v) }, l)));
   }
 
   function editor(t) {
@@ -847,7 +927,8 @@ export function todosView(args = []) {
       }
       parts.push(
         h('div', { class: 'fgrid' },
-          field('Priorität', seg(PRIOS, t.prio, (v) => set(() => (t.prio = v)), 'ed-prio')),
+          field('Priorität', seg(PRIO_LEVELS.map(([v]) => [v, prioMark(v, true)]), prioLevel(t), (v) => set(() => (t.prio = v)), 'ed-prio',
+            PRIO_LEVELS.map(([v, label]) => `${v} – ${label}`))),
           field('Vorgenommen für', due, ...timeBits, t.due ? clearBtn(() => ((t.due = ''), (t.dueTime = ''), syncRemind(t))) : null),
           field('Erinnerung', ...remindBits),
           field('Wiederholung', rep, ...repExtra),
@@ -952,20 +1033,20 @@ export function demoData() {
   const steps = (...xs) => xs.map(([text, done]) => ({ text, done: !!done }));
   const lists = TODO_LISTS.map((l, i) => ({ id: l.id, name: l.name, order: i }));
   const tasks = [
-    T('Steuererklärung abgeben', 'privat', { prio: 'hoch', due: d(-2), deadline: d(9), steps: steps(['Belege sammeln', 1], ['Elster ausfüllen'], ['Abschicken']), note: 'Frist verlängert bis Ende des Monats.' }),
-    T('Geburtstagsgeschenk kaufen', 'privat', { prio: 'hoch', due: d(3), deadline: d(5), remindBefore: 2, remind: d(1) + 'T' + REMIND_HOUR }),
+    T('Steuererklärung abgeben', 'privat', { prio: 5, due: d(-2), deadline: d(9), steps: steps(['Belege sammeln', 1], ['Elster ausfüllen'], ['Abschicken']), note: 'Frist verlängert bis Ende des Monats.' }),
+    T('Geburtstagsgeschenk kaufen', 'privat', { prio: 4, due: d(3), deadline: d(5), remindBefore: 2, remind: d(1) + 'T' + REMIND_HOUR }),
     T('Paket zur Post bringen', 'privat', { due: d(2), deadline: d(2) }),
     T('Zahnarzttermin vereinbaren', 'privat', { due: t0, dueTime: '10:00' }),
     T('Joggen', 'privat', { due: t0, repeat: { type: 'wochentage', days: [0, 2, 4] }, doneLog: [d(-5), d(-3), d(-1)] }),
-    T('Bewerbung überarbeiten', 'privat', { prio: 'niedrig', due: d(5), deadline: d(6) }),
+    T('Bewerbung überarbeiten', 'privat', { prio: 2, due: d(5), deadline: d(6) }),
     T('Kfz-Versicherung kündigen', 'privat', { deadline: d(-1) }),
     T('Altes Fotoalbum digitalisieren', 'privat', { createdAt: now - 50 * DAY, touchedAt: now - 40 * DAY }),
     T('Pflanzen gießen', 'haushalt', { due: t0, repeat: { type: 'taeglich' }, doneLog: [d(-2), d(-1)] }),
     T('Bad putzen', 'haushalt', { due: d(2), repeat: { type: 'nach', n: 7 }, steps: steps(['Spiegel'], ['Waschbecken'], ['Boden']) }),
     T('Glühbirne im Flur tauschen', 'haushalt', { due: d(-1) }),
-    T('Miete überweisen', 'haushalt', { prio: 'hoch', due: d(4), repeat: { type: 'monatlich' } }),
+    T('Miete überweisen', 'haushalt', { prio: 5, due: d(4), repeat: { type: 'monatlich' } }),
     T('Wocheneinkauf', 'einkauf', { due: d(1), steps: steps(['Milch', 1], ['Brot'], ['Äpfel'], ['Kaffee']) }),
-    T('Winterjacke kaufen', 'einkauf', { prio: 'niedrig', due: d(10) }),
+    T('Winterjacke kaufen', 'einkauf', { prio: 1, due: d(10) }),
     T('Japanisch lernen', 'privat', { horizon: 'irgendwann', createdAt: now - 45 * DAY }),
     T('Keller ausmisten', 'haushalt', { horizon: 'irgendwann' }),
     T('Neues Fahrrad', 'einkauf', { horizon: 'irgendwann', note: 'Gravelbike, max. 1.000 €' }),

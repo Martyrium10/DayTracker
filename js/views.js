@@ -17,7 +17,8 @@ import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
 import * as widget from './widget.js';
 import { isApp } from './native.js';
-import { themeChoice } from './theme.js';
+import { themeChoice, bgChoice } from './theme.js';
+import { PRIO_COLOR_KEY, prioColorOn, PRIO_LEVELS, prioMark, PRIO_STYLE_KEY, PRIO_STYLES, prioStyle } from './todos.js';
 import { placeOn, setPlaceOn } from './ort.js';
 import { demoOn, setDemoOn } from './demo.js';
 
@@ -31,35 +32,100 @@ export const views = {
   einstellungen: (ctx) => settings(ctx),
 };
 
-function settings({ onLock }) {
-  return h('section', {},
+// Einstellungen nach Bereichen. Adresse #einstellungen/<bereich> zeigt nur diesen Bereich,
+// #einstellungen alle Bereiche untereinander mit Überschrift.
+const SETTING_GROUPS = [
+  ['design', 'Design', 'Aussehen der App auf diesem Gerät'],
+  ['hinweise', 'Benachrichtigungen', 'Abendroutine, Tagesfoto-Erinnerung und Tagesübersicht'],
+  ['sync', 'Sync', 'Google-Abgleich, Kalender und BeReal-Import'],
+  ['sicherheit', 'Sicherheit', 'Passwort und Gerät sperren'],
+  ['sonstiges', 'Sonstiges', 'Weitere Einstellungen'],
+  ['test', 'Test', 'Zum Ausprobieren'],
+];
+
+function settingCards(id, onLock) {
+  switch (id) {
+    case 'design':
+      return [
+        h('div', { class: 'card', id: 'theme-card' }, h('h3', {}, 'Hell / Dunkel und Hintergrund'), h('p', { class: 'small muted' }, 'Gilt pro Gerät.'), themeChoice(),
+          h('p', { class: 'small muted', style: 'margin:14px 0 6px' }, 'Hintergrund (nur im Dunkel-Modus)'), bgChoice()),
+        prioCard(),
+        todoMetaCard(),
+        isApp() ? widgetCard() : null,
+      ];
+    case 'hinweise':
+      return [isApp() ? notifyCard() : null, eveningCard(), isApp() ? photoRemindCard() : null, isApp() ? ongoingCard() : null];
+    case 'sync':
+      return [syncCard(), calendarCard(), isApp() ? null : importCard()];
+    case 'sicherheit':
+      return [passwordCard(), deviceCard(onLock)];
+    case 'sonstiges':
+      return [photoPlaceCard()];
+    case 'test':
+      return [demoCard()];
+    default:
+      return [];
+  }
+}
+
+function settings({ onLock, args = [] }) {
+  // Karten nur für die gezeigten Bereiche bauen (manche laden beim Bauen Daten).
+  const groups = SETTING_GROUPS.map(([id, label, hint]) => ({ id, label, hint }));
+  const sel = groups.some((g) => g.id === args[0]) ? args[0] : 'alle';
+  const tabs = h('nav', { class: 'settings-tabs', id: 'settings-tabs', 'aria-label': 'Bereiche' },
+    [['alle', 'Alle'], ...groups.map((g) => [g.id, g.label])].map(([id, label]) =>
+      h('a', { href: id === 'alle' ? '#einstellungen' : `#einstellungen/${id}`, class: sel === id ? 'on' : '', 'aria-current': sel === id ? 'page' : null, 'data-group': id }, label)));
+  const shown = sel === 'alle' ? groups : groups.filter((g) => g.id === sel);
+  return h('section', { class: 'settings' },
     h('h2', {}, 'Einstellungen'),
-    h('div', { class: 'card', id: 'theme-card' }, h('h3', {}, 'Darstellung'), h('p', { class: 'small muted' }, 'Gilt pro Gerät.'), themeChoice()),
-    syncCard(),
-    calendarCard(),
-    eveningCard(),
-    todoMetaCard(),
-    isApp() ? notifyCard() : null,
-    isApp() ? widgetCard() : null,
-    isApp() ? photoRemindCard() : null,
-    photoPlaceCard(),
-    isApp() ? null : importCard(),
-    passwordCard(),
-    demoCard(),
-    h('div', { class: 'card' },
-      h('h3', {}, 'Gerät'),
-      h('p', { class: 'small muted' }, 'Sperren entfernt den Schlüssel von diesem Gerät. Deine Daten bleiben verschlüsselt gespeichert; zum Öffnen brauchst du wieder das Passwort.'),
-      h('div', { class: 'row' },
-        h('button', {
-          class: 'btn danger',
-          onclick: async () => {
-            await keyring.forget();
-            onLock();
-          },
-        }, 'Auf diesem Gerät sperren')),
-      h('p', { class: 'small muted' }, `Version ${APP_VERSION}`)
-    )
-  );
+    tabs,
+    ...shown.map((g) => h('div', { class: 'settings-group', id: `set-${g.id}` },
+      h('div', { class: 'settings-group-h' }, h('h3', {}, g.label), h('span', { class: 'small muted' }, g.hint)),
+      ...settingCards(g.id, onLock))));
+}
+
+function deviceCard(onLock) {
+  return h('div', { class: 'card', id: 'device-card' },
+    h('h3', {}, 'Gerät'),
+    h('p', { class: 'small muted' }, 'Sperren entfernt den Schlüssel von diesem Gerät. Deine Daten bleiben verschlüsselt gespeichert; zum Öffnen brauchst du wieder das Passwort.'),
+    h('div', { class: 'row' },
+      h('button', {
+        class: 'btn danger',
+        onclick: async () => {
+          await keyring.forget();
+          onLock();
+        },
+      }, 'Auf diesem Gerät sperren')),
+    h('p', { class: 'small muted' }, `Version ${APP_VERSION}`));
+}
+
+function prioCard() {
+  const box = h('input', { type: 'checkbox', id: 'prio-color', checked: prioColorOn() });
+  box.onchange = () => (box.checked ? localStorage.setItem(PRIO_COLOR_KEY, '1') : localStorage.removeItem(PRIO_COLOR_KEY));
+  const preview = h('p', { class: 'small muted prio-preview', id: 'prio-preview' });
+  const fill = () => preview.replaceChildren('Stufen: ',
+    ...PRIO_LEVELS.slice().reverse().flatMap(([v, label], i) => [i ? ' · ' : '', prioMark(v, true), ` ${label}`]));
+  const styles = h('div', { class: 'row tight', id: 'prio-style' }, PRIO_STYLES.map(([id, label]) => {
+    const b = h('button', { class: 'btn small prio-style-btn' + (prioStyle() === id ? ' on' : ''), type: 'button', 'data-style': id, 'aria-pressed': String(prioStyle() === id) },
+      prioMark(4, true, id), label);
+    b.onclick = () => {
+      localStorage.setItem(PRIO_STYLE_KEY, id);
+      styles.querySelectorAll('button').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      fill();
+    };
+    return b;
+  }));
+  fill();
+  return h('div', { class: 'card', id: 'prio-card' },
+    h('h3', {}, 'To-dos: Priorität'),
+    h('p', { class: 'small muted', style: 'margin-bottom:6px' }, 'Darstellung (5 = am wichtigsten, 3 = Normal ohne Zeichen)'),
+    styles,
+    preview,
+    h('label', { class: 'check', for: 'prio-color' }, box, 'Aufgaben nach Priorität farbig hinterlegen'),
+    h('p', { class: 'small muted' }, 'Leichter Farbton und Streifen links, Normal bleibt ohne Farbe. Gilt pro Gerät.'));
 }
 
 function demoCard() {
@@ -210,7 +276,7 @@ function notifyCard() {
   const render = async () => {
     const perm = await notify.permission();
     const exact = await notify.exactAllowed();
-    const children = [h('h3', {}, 'Benachrichtigungen (Handy)'),
+    const children = [h('h3', {}, 'Benachrichtigungen erlauben'),
       h('p', { class: 'small muted' }, 'To-do-Erinnerungen und Abendroutine. Werden auf dem Handy geplant, auch wenn die App zu ist.')];
     if (perm !== 'granted') {
       const btn = h('button', { class: 'btn primary', id: 'notify-allow' }, 'Erlauben');
@@ -247,15 +313,20 @@ function widgetCard() {
   sel.onchange = () => widget.setWidgetLook({ theme: sel.value });
   alpha.oninput = () => (val.textContent = `${alpha.value} %`);
   alpha.onchange = () => widget.setWidgetLook({ alpha: Number(alpha.value) });
-  const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
-  ong.onchange = () => widget.setOngoing(ong.checked);
   return h('div', { class: 'card', id: 'widget-card' },
-    h('h3', {}, 'Tagesübersicht und Widgets (Handy)'),
-    h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft in den Benachrichtigungen')),
-    h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, offene Tagesziele und To-dos. Weggewischt erscheint sie gleich wieder; ausschalten geht nur hier.'),
+    h('h3', {}, 'Widgets'),
     h('p', { class: 'small muted' }, 'Farben und Hintergrund der Widgets „Heute“ und „To-dos“. 0 % = ganz durchsichtig.'),
     h('div', { class: 'row' }, h('label', { for: 'widget-theme' }, 'Farbthema'), sel),
     h('div', { class: 'row' }, h('label', { for: 'widget-alpha' }, 'Hintergrund'), alpha, val));
+}
+
+function ongoingCard() {
+  const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
+  ong.onchange = () => widget.setOngoing(ong.checked);
+  return h('div', { class: 'card', id: 'ongoing-card' },
+    h('h3', {}, 'Tagesübersicht'),
+    h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft in den Benachrichtigungen')),
+    h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, offene Tagesziele und To-dos. Weggewischt erscheint sie gleich wieder; ausschalten geht nur hier.'));
 }
 
 function photoRemindCard() {
