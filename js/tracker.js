@@ -778,9 +778,11 @@ function moodCurve(moods, energies, sleepQ = [], sleepMin = [], trend = 0) {
 // ---------- Trendkurve (Glättung) ----------
 export const SMOOTH_KEY = 'dt_smooth'; // Stärke 1–5 (Einstellungen, pro Gerät)
 const CURVE_MODE_KEY = 'dt_curveMode'; // 'echt' | 'trend' (Umschalter am Graphen)
+// Stufe 1–5 → Breite der Glättung in Tagen (Sigma). Bewusst mild: Stufe 1 folgt den Tagen fast.
+const SMOOTH_SIGMA = [0, 0.6, 0.9, 1.3, 1.8, 2.5];
 export const getSmooth = () => {
   const n = Number(localStorage.getItem(SMOOTH_KEY));
-  return n >= 1 && n <= 5 ? Math.round(n) : 3;
+  return n >= 1 && n <= 5 ? Math.round(n) : 2;
 };
 
 /** Gauß-Glättung über die Tage: Stärke = Breite in Tagen. Fehlende Tage zählen nicht mit,
@@ -790,7 +792,7 @@ export function smooth(vals, strength) {
   const idx = vals.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0);
   if (!idx.length) return vals.map(() => null);
   const [lo, hi] = [idx[0], idx[idx.length - 1]];
-  const sigma = strength;
+  const sigma = SMOOTH_SIGMA[strength] || strength;
   const reach = Math.ceil(sigma * 3);
   return vals.map((_, i) => {
     if (i < lo || i > hi) return null;
@@ -815,20 +817,6 @@ function smoothPath(pts) {
     d += ` C${c1[0].toFixed(2)},${c1[1].toFixed(2)} ${c2[0].toFixed(2)},${c2[1].toFixed(2)} ${p2[0]},${p2[1].toFixed(2)}`;
   }
   return d;
-}
-
-/** Einstellung „Glättung“ (Stufe 1–5) für die Einstellungen-Seite. */
-export function smoothSetting() {
-  const out = h('span', { class: 'hand', id: 'smooth-val' }, String(getSmooth()));
-  const range = h('input', { type: 'range', min: 1, max: 5, step: 1, value: getSmooth(), id: 'smooth-range', 'aria-label': 'Stärke der Glättung' });
-  range.oninput = () => {
-    localStorage.setItem(SMOOTH_KEY, range.value);
-    out.textContent = range.value;
-  };
-  return h('div', { class: 'card', id: 'smooth-card' },
-    h('h3', {}, 'Tracker: Trendkurve'),
-    h('p', { class: 'small muted' }, 'Wie stark die Trendkurve im Monatsgraphen glättet. 1 = leicht (folgt den Tagen eng), 5 = stark (zeigt nur die große Richtung). Gilt pro Gerät.'),
-    h('div', { class: 'row tight smooth-row' }, h('span', { class: 'small muted' }, 'leicht'), range, h('span', { class: 'small muted' }, 'stark'), out));
 }
 
 const CURVE_KEY = 'dt_curveShow';
@@ -856,6 +844,14 @@ function curveBlock(moods, energies, sleepQ, sleepMin) {
     apply();
   };
   build();
+  // Stärke der Glättung direkt unter der Legende, nur im Trend sichtbar (Wahl pro Gerät).
+  const range = h('input', { type: 'range', min: 1, max: 5, step: 1, value: getSmooth(), id: 'smooth-range', 'aria-label': 'Stärke der Glättung' });
+  range.oninput = () => {
+    localStorage.setItem(SMOOTH_KEY, range.value);
+    build();
+  };
+  const smoothRow = h('div', { class: 'small smooth-row', id: 'smooth-row', hidden: mode !== 'trend' },
+    h('span', { class: 'pmuted' }, 'Glättung: leicht'), range, h('span', { class: 'pmuted' }, 'stark'));
   const modeBtns = h('div', { class: 'tseg curve-mode', id: 'curve-mode', role: 'group', 'aria-label': 'Echte Daten oder Trend' },
     [['echt', 'Echt'], ['trend', 'Trend']].map(([v, label]) => {
       const b = h('button', { type: 'button', 'data-mode': v, class: mode === v ? 'on' : '', 'aria-pressed': String(mode === v),
@@ -867,6 +863,7 @@ function curveBlock(moods, energies, sleepQ, sleepMin) {
           x.classList.toggle('on', x === b);
           x.setAttribute('aria-pressed', String(x === b));
         });
+        smoothRow.hidden = v !== 'trend';
         build();
       };
       return b;
@@ -892,5 +889,6 @@ function curveBlock(moods, energies, sleepQ, sleepMin) {
     toggles,
     svg,
     h('div', { class: 'legend small sleep-legend' }, 'Schlaf: ',
-      h('i', { class: 'sq gut' }), 'gut ', h('i', { class: 'sq mittel' }), 'mittel ', h('i', { class: 'sq schlecht' }), 'schlecht'));
+      h('i', { class: 'sq gut' }), 'gut ', h('i', { class: 'sq mittel' }), 'mittel ', h('i', { class: 'sq schlecht' }), 'schlecht'),
+    smoothRow);
 }

@@ -1066,8 +1066,9 @@ html.bg-fokus header.top, html.bg-nachtblau header.top, html.bg-wald header.top 
 .curve-mode { font-size: 0.8rem; }
 .curve .trend { stroke-width: 2.6; stroke-linecap: round; }
 .curve .faint { opacity: 0.35; }
-.smooth-row input[type='range'] { flex: 1; max-width: 260px; accent-color: var(--accent); }
-.smooth-row #smooth-val { font-size: 1.3rem; color: var(--accent); min-width: 1.2em; text-align: center; }
+.smooth-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.smooth-row[hidden] { display: none; }
+.smooth-row input[type='range'] { width: 140px; accent-color: var(--p-accent, var(--accent)); }
 
 /* Priorität 1–5: Farben (Zeichen immer, Hinterlegung nur mit Einstellung „farbig hinterlegen“) */
 :root { --prio-5: #e5484d; --prio-4: #f2994a; --prio-3: #e2b93b; --prio-2: #7c8aa5; --prio-1: #8a8d96; }
