@@ -297,16 +297,23 @@ export const dueReminders = (tasks) =>
 /** Bei Sortierung nach Datum: Feld, ohne das eine Aufgabe unten abgetrennt steht. */
 const SORT_FIELD = { faellig: ['due', 'Ohne Datum'], deadline: ['deadline', 'Ohne Deadline'] };
 
-export function compare(sort) {
+// Sortierung: erste Stufe `sort`, zweite Stufe `then` (einstellbar), danach die übrigen, zuletzt von Hand.
+// 'faellig' (alter Name, bleibt für gespeicherte Auswahl) = nach „Vorgenommen für“.
+const SORT_THEN_KEY = 'dt_todoSortThen';
+const SORT_KEYS = ['faellig', 'deadline', 'prio'];
+const THEN_DEFAULT = { faellig: 'prio', deadline: 'prio', prio: 'faellig' };
+const validThen = (sort, then) => (SORT_KEYS.includes(then) && then !== sort ? then : THEN_DEFAULT[sort]);
+export function compare(sort, then = THEN_DEFAULT[sort]) {
   const byOrder = (a, b) => a.order - b.order;
-  const byDl = (a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999');
-  const byPlan = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
-  const byPrio = (a, b) => prioLevel(b) - prioLevel(a);
-  // 'faellig' (alter Name, bleibt für gespeicherte Auswahl) = nach „Vorgenommen für“
-  if (sort === 'faellig') return (a, b) => byPlan(a, b) || byDl(a, b) || byPrio(a, b) || byOrder(a, b);
-  if (sort === 'deadline') return (a, b) => byDl(a, b) || byPlan(a, b) || byPrio(a, b) || byOrder(a, b);
-  if (sort === 'prio') return (a, b) => byPrio(a, b) || byDl(a, b) || byPlan(a, b) || byOrder(a, b);
-  return byOrder;
+  const by = {
+    deadline: (a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'),
+    faellig: (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99'),
+    prio: (a, b) => prioLevel(b) - prioLevel(a),
+  };
+  if (!by[sort]) return byOrder;
+  then = validThen(sort, then);
+  const chain = [sort, then, ...SORT_KEYS.filter((k) => k !== sort && k !== then)].map((k) => by[k]);
+  return (a, b) => chain.reduce((r, f) => r || f(a, b), 0) || byOrder(a, b);
 }
 
 /** Abhaken (doing = true) oder wieder öffnen. Wiederholungen springen weiter. Gibt den Hinweistext zurück. */
@@ -440,6 +447,7 @@ export function todosView(args = []) {
   let flashId = args[2]?.startsWith('!') ? args[2].slice(1) : null;
   let openId = flashId ? null : args[2] || null;
   let sort = localStorage.getItem(SORT_KEY) || 'hand';
+  let sortThen = localStorage.getItem(SORT_THEN_KEY) || ''; // leer = Standard je nach erster Stufe
   let tasks = [];
   let lists = [];
   let review = null;
@@ -579,7 +587,7 @@ export function todosView(args = []) {
     let shown = tasks.filter((t) => keep(t) || (shop ? isShop(t) : !isShop(t) && (listSel === 'alle' || t.list === listSel)));
     if (shop) shown = shown.filter((t) => keep(t) || !t.done).sort(compare('hand'));
     else if (tab === 'erledigt') shown = shown.filter((t) => keep(t) || t.done).sort((a, b) => b.doneAt - a.doneAt);
-    else shown = shown.filter((t) => keep(t) || (!t.done && t.horizon === tab)).sort(compare(tab === 'aktiv' ? sort : 'hand'));
+    else shown = shown.filter((t) => keep(t) || (!t.done && t.horizon === tab)).sort(compare(tab === 'aktiv' ? sort : 'hand', sortThen));
     if (openId && frozen) {
       const pos = new Map(frozen.map((id, i) => [id, i]));
       shown.sort((a, b) => (pos.get(a.id) ?? -1) - (pos.get(b.id) ?? -1));
@@ -627,7 +635,18 @@ export function todosView(args = []) {
       localStorage.setItem(SORT_KEY, sort);
       draw();
     };
-    return h('div', { class: 'sortbar' }, h('span', { class: 'muted small' }, 'Sortieren:'), sel);
+    // Zweite Stufe: nur wenn nach Datum oder Priorität sortiert wird
+    const labels = { faellig: 'Vorgenommen für', deadline: 'Deadline', prio: 'Priorität' };
+    const then = SORT_KEYS.includes(sort) ? validThen(sort, sortThen) : null;
+    const sel2 = then && h('select', { id: 'sort-then', 'aria-label': 'Danach sortieren' },
+      SORT_KEYS.filter((k) => k !== sort).map((k) => h('option', { value: k, selected: k === then }, labels[k])));
+    if (sel2) sel2.onchange = () => {
+      sortThen = sel2.value;
+      localStorage.setItem(SORT_THEN_KEY, sortThen);
+      draw();
+    };
+    return h('div', { class: 'sortbar' }, h('span', { class: 'muted small' }, 'Sortieren:'), sel,
+      sel2 ? h('span', { class: 'muted small' }, 'dann:') : null, sel2);
   }
 
   function addForm() {
@@ -727,8 +746,6 @@ export function todosView(args = []) {
     const bits = [];
     if (listSel === 'alle') bits.push(h('span', { class: 'm-list' }, listName(t.list)));
     if (t.horizon === 'aktiv' && !t.done) {
-      const pl = t.planned === logicalToday() ? 'heute' : t.planned === addDays(logicalToday(), 1) ? 'morgen' : '';
-      if (pl) bits.push(h('span', { class: 'm-plan', title: `Für ${pl} geplant` }, '★ für ' + pl));
       if (metaShown('prio')) {
         const pm = prioMark(prioLevel(t));
         if (pm) bits.push(pm);

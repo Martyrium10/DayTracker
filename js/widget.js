@@ -60,9 +60,9 @@ export function dayPart(day, plan, tasks, events = [], tag = null) {
 }
 
 /** Ganze Kurzfassung (ohne Plugin, damit testbar). */
-export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = 'hand', demo = false, now = Date.now() }) {
+export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = 'hand', sortThen = '', demo = false, now = Date.now() }) {
   const tomorrow = addDays(today, 1);
-  const all = tasks.filter((t) => t.horizon === 'aktiv' && !t.done).sort(compare(sort)).slice(0, MAX_ALL)
+  const all = tasks.filter((t) => t.horizon === 'aktiv' && !t.done).sort(compare(sort, sortThen)).slice(0, MAX_ALL)
     .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', prio: prioLevel(t), due: t.due || '', deadline: t.deadline || '', dueTime: t.dueTime || '', repeat: !!t.repeat?.type, planned: t.planned === today }));
   return {
     v: 1,
@@ -154,7 +154,7 @@ export async function refresh() {
       ]);
       const snap = snapshot({
         tasks, plans: { [today]: p1, [tomorrow]: p2 }, events: { [today]: e1, [tomorrow]: e2 }, tags: { [today]: d1 },
-        today, sort: localStorage.getItem('dt_todoSort') || 'hand', demo: isDemo(),
+        today, sort: localStorage.getItem('dt_todoSort') || 'hand', sortThen: localStorage.getItem('dt_todoSortThen') || '', demo: isDemo(),
       });
       await W().update({ data: JSON.stringify(snap), ongoing: ongoingOn(), theme: widgetTheme(), appTheme: getTheme(), alpha: widgetAlpha() });
     } catch (e) {

@@ -436,7 +436,7 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .addform { display: flex; gap: 8px; margin-bottom: 10px; }
 .addform input { flex: 1; }
 .addform .btn { font-size: 1.1rem; padding: 6px 14px; }
-.sortbar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-bottom: 6px; }
+.sortbar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-bottom: 6px; flex-wrap: wrap; }
 .sortbar select { padding: 4px 8px; font-size: 0.9rem; }
 .empty { text-align: center; padding: 30px 0; }
 
@@ -571,7 +571,6 @@ html.light button.btn.primary, html.light .tseg .on, html.light .wdays button.on
 .theme-btn:hover { color: var(--text); border-color: var(--muted); }
 
 /* To-do: für heute/morgen geplant */
-.m-plan { color: var(--accent); font-weight: 600; }
 
 /* ---------- Heute ---------- */
 .today { --p-ink: var(--text); --p-muted: var(--muted); --p-pen: var(--pen); --p-accent: var(--accent); --overdue: var(--mood); }
