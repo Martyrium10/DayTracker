@@ -36,10 +36,9 @@ export const views = {
 // #einstellungen alle Bereiche untereinander mit Überschrift.
 const SETTING_GROUPS = [
   ['design', 'Design', 'Aussehen der App auf diesem Gerät'],
-  ['planung', 'Planung', 'Abendroutine und Kalender'],
-  ['foto', 'Tagesfoto', 'Erinnerung, Ort und Import'],
-  ['handy', 'Handy', 'Benachrichtigungen, Tagesübersicht und Widgets'],
-  ['sync', 'Sync', 'Abgleich, Passwort und Gerät sperren'],
+  ['hinweise', 'Benachrichtigungen', 'Abendroutine, Tagesfoto-Erinnerung und Tagesübersicht'],
+  ['sync', 'Sync', 'Google-Abgleich, Kalender und BeReal-Import'],
+  ['sicherheit', 'Sicherheit', 'Passwort, Ort und Gerät sperren'],
   ['test', 'Test', 'Zum Ausprobieren'],
 ];
 
@@ -50,15 +49,14 @@ function settingCards(id, onLock) {
         h('div', { class: 'card', id: 'theme-card' }, h('h3', {}, 'Hell / Dunkel und Hintergrund'), h('p', { class: 'small muted' }, 'Gilt pro Gerät.'), themeChoice(),
           h('p', { class: 'small muted', style: 'margin:14px 0 6px' }, 'Hintergrund (nur im Dunkel-Modus)'), bgChoice()),
         prioCard(),
+        isApp() ? widgetCard() : null,
       ];
-    case 'planung':
-      return [eveningCard(), calendarCard()];
-    case 'foto':
-      return [isApp() ? photoRemindCard() : null, photoPlaceCard(), isApp() ? null : importCard()];
-    case 'handy':
-      return isApp() ? [notifyCard(), widgetCard()] : [];
+    case 'hinweise':
+      return [isApp() ? notifyCard() : null, eveningCard(), isApp() ? photoRemindCard() : null, isApp() ? ongoingCard() : null];
     case 'sync':
-      return [syncCard(), passwordCard(), deviceCard(onLock)];
+      return [syncCard(), calendarCard(), isApp() ? null : importCard()];
+    case 'sicherheit':
+      return [passwordCard(), photoPlaceCard(), deviceCard(onLock)];
     case 'test':
       return [demoCard()];
     default:
@@ -67,8 +65,8 @@ function settingCards(id, onLock) {
 }
 
 function settings({ onLock, args = [] }) {
-  // Karten nur für die gezeigten Bereiche bauen (manche laden beim Bauen Daten); „Handy“ gibt es nur in der App.
-  const groups = SETTING_GROUPS.filter(([id]) => id !== 'handy' || isApp()).map(([id, label, hint]) => ({ id, label, hint }));
+  // Karten nur für die gezeigten Bereiche bauen (manche laden beim Bauen Daten).
+  const groups = SETTING_GROUPS.map(([id, label, hint]) => ({ id, label, hint }));
   const sel = groups.some((g) => g.id === args[0]) ? args[0] : 'alle';
   const tabs = h('nav', { class: 'settings-tabs', id: 'settings-tabs', 'aria-label': 'Bereiche' },
     [['alle', 'Alle'], ...groups.map((g) => [g.id, g.label])].map(([id, label]) =>
@@ -262,7 +260,7 @@ function notifyCard() {
   const render = async () => {
     const perm = await notify.permission();
     const exact = await notify.exactAllowed();
-    const children = [h('h3', {}, 'Benachrichtigungen'),
+    const children = [h('h3', {}, 'Benachrichtigungen erlauben'),
       h('p', { class: 'small muted' }, 'To-do-Erinnerungen und Abendroutine. Werden auf dem Handy geplant, auch wenn die App zu ist.')];
     if (perm !== 'granted') {
       const btn = h('button', { class: 'btn primary', id: 'notify-allow' }, 'Erlauben');
@@ -299,15 +297,20 @@ function widgetCard() {
   sel.onchange = () => widget.setWidgetLook({ theme: sel.value });
   alpha.oninput = () => (val.textContent = `${alpha.value} %`);
   alpha.onchange = () => widget.setWidgetLook({ alpha: Number(alpha.value) });
-  const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
-  ong.onchange = () => widget.setOngoing(ong.checked);
   return h('div', { class: 'card', id: 'widget-card' },
-    h('h3', {}, 'Tagesübersicht und Widgets'),
-    h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft in den Benachrichtigungen')),
-    h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, offene Tagesziele und To-dos. Weggewischt erscheint sie gleich wieder; ausschalten geht nur hier.'),
+    h('h3', {}, 'Widgets'),
     h('p', { class: 'small muted' }, 'Farben und Hintergrund der Widgets „Heute“ und „To-dos“. 0 % = ganz durchsichtig.'),
     h('div', { class: 'row' }, h('label', { for: 'widget-theme' }, 'Farbthema'), sel),
     h('div', { class: 'row' }, h('label', { for: 'widget-alpha' }, 'Hintergrund'), alpha, val));
+}
+
+function ongoingCard() {
+  const ong = h('input', { type: 'checkbox', id: 'ongoing-on', checked: widget.ongoingOn() });
+  ong.onchange = () => widget.setOngoing(ong.checked);
+  return h('div', { class: 'card', id: 'ongoing-card' },
+    h('h3', {}, 'Tagesübersicht'),
+    h('label', { class: 'check', for: 'ongoing-on' }, ong, h('span', {}, 'Tagesübersicht dauerhaft in den Benachrichtigungen')),
+    h('p', { class: 'small muted' }, 'Jetziger und nächster Zeitblock, offene Tagesziele und To-dos. Weggewischt erscheint sie gleich wieder; ausschalten geht nur hier.'));
 }
 
 function photoRemindCard() {
@@ -332,7 +335,7 @@ function photoRemindCard() {
   [on, mode, at, from, to].forEach((x) => (x.onchange = save));
   show();
   return h('div', { class: 'card', id: 'photo-remind-card' },
-    h('h3', {}, 'Erinnerung'),
+    h('h3', {}, 'Tagesfoto-Erinnerung'),
     h('p', { class: 'small muted' }, 'Eine Benachrichtigung pro Tag, solange es noch kein Tagesfoto gibt. Bei „zufällig“ ist die Uhrzeit jeden Tag anders. Gilt pro Gerät.'),
     h('div', { class: 'row' }, h('label', { class: 'check', for: 'pr-on' }, on, h('span', {}, 'Erinnern')), mode, at, range));
 }
@@ -340,7 +343,7 @@ function photoRemindCard() {
 function photoPlaceCard() {
   const on = h('input', { type: 'checkbox', id: 'pp-on', checked: placeOn(), onchange: () => setPlaceOn(on.checked) });
   return h('div', { class: 'card', id: 'photo-place-card' },
-    h('h3', {}, 'Ort'),
+    h('h3', {}, 'Tagesfoto: Ort'),
     h('p', { class: 'small muted' }, 'Speichert zu neuen Fotos den ungefähren Ort (Stadtteil, Stadt, Land), verschlüsselt wie alles andere. Die Namen kommen von OpenStreetMap; dorthin geht nur die auf etwa 100 m gerundete Position. Gilt pro Gerät.'),
     h('label', { class: 'check', for: 'pp-on' }, on, h('span', {}, 'Ort speichern')));
 }
