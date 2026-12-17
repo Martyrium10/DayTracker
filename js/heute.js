@@ -146,7 +146,7 @@ function todayPage(day) {
       draw();
     } }, blk.open ? 'Fertig' : '＋ Block');
     const calLine = calStatus === 'off' && gcal.configured() && !isDemo()
-      ? h('p', { class: 'muted small cal-hint' }, isApp() ? 'Termine aus dem Handy-Kalender: ' : 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen' }, 'Kalender verbinden'))
+      ? h('p', { class: 'muted small cal-hint' }, isApp() ? 'Termine aus dem Handy-Kalender: ' : 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen/sync' }, 'Kalender verbinden'))
       : calStatus === 'auth'
         ? h('p', { class: 'muted small cal-hint' }, 'Kalender-Anmeldung abgelaufen. ',
           h('button', { type: 'button', class: 'link', id: 'cal-relogin', onclick: async () => {

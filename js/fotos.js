@@ -74,7 +74,7 @@ export function fotosView(args = []) {
         h('h2', {}, 'SeiEcht'),
         h('div', { class: 'card placeholder', id: 'fotos-empty' },
           h('p', {}, 'Noch keine Fotos.'),
-          h('p', { class: 'small' }, 'Alte BeReals holst du unter ', h('a', { href: '#einstellungen' }, 'Einstellungen → BeReal importieren'), ' (am PC).')));
+          h('p', { class: 'small' }, 'Alte BeReals holst du unter ', h('a', { href: '#einstellungen/sync' }, 'Einstellungen → Sync → BeReal importieren'), ' (am PC).')));
       return;
     }
     const today = logicalToday();

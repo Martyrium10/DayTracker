@@ -1091,3 +1091,15 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .todo.pk.prio-4 > .trow > .tcheck:not(.on) { color: var(--prio-4); }
 .todo.pk.prio-2 > .trow > .tcheck:not(.on) { color: var(--prio-2); }
 .todo.pk.prio-1 > .trow > .tcheck:not(.on) { color: var(--prio-1); opacity: 0.7; }
+
+/* Einstellungen: Bereiche als Reiter oben, darunter Bereichs-Überschriften */
+.settings-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.settings-tabs a {
+  white-space: nowrap; text-decoration: none; color: var(--muted); padding: 6px 14px; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.settings-tabs a:hover { color: var(--text); }
+.settings-tabs a.on { background: var(--accent); border-color: var(--accent); color: #170d27; font-weight: 600; }
+.settings-group { scroll-margin-top: 70px; }
+.settings-group-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.settings-group-h h3 { margin: 0; font-size: 1.15rem; color: var(--text); }
