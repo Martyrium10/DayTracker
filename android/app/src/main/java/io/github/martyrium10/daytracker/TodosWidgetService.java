@@ -68,10 +68,15 @@ public class TodosWidgetService extends RemoteViewsService {
             return r;
         }
 
-        /** „!! · Fällig morgen · ↻ · heute geplant“ (Priorität 1–5, 3 ohne Zeichen) */
+        /** „!! · ⚑ 20.12. · 📅 morgen · ↻ · heute geplant“ (Priorität 1–5, 3 ohne Zeichen; ⚑ Deadline, 📅 vorgenommen für) */
         private String meta(JSONObject t) {
             StringBuilder sb = new StringBuilder();
             sb.append(prioMark(t.opt("prio")));
+            String dl = t.optString("deadline");
+            if (!dl.isEmpty()) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(deadlineText(dl));
+            }
             String due = t.optString("due");
             if (!due.isEmpty()) {
                 if (sb.length() > 0) sb.append(" · ");
@@ -102,12 +107,25 @@ public class TodosWidgetService extends RemoteViewsService {
                 LocalDate d = LocalDate.parse(due);
                 LocalDate today = LocalDate.now();
                 long diff = java.time.temporal.ChronoUnit.DAYS.between(today, d);
-                if (diff < 0) return "überfällig";
-                if (diff == 0) return "heute fällig";
-                if (diff == 1) return "morgen fällig";
-                return "fällig " + d.getDayOfMonth() + "." + d.getMonthValue() + ".";
+                if (diff < 0) return "📅 verpasst";
+                if (diff == 0) return "📅 heute";
+                if (diff == 1) return "📅 morgen";
+                return "📅 " + d.getDayOfMonth() + "." + d.getMonthValue() + ".";
             } catch (Exception e) {
                 return due;
+            }
+        }
+
+        private String deadlineText(String dl) {
+            try {
+                LocalDate d = LocalDate.parse(dl);
+                long diff = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), d);
+                if (diff < 0) return "⚑ drüber";
+                if (diff == 0) return "⚑ heute";
+                if (diff == 1) return "⚑ morgen";
+                return "⚑ " + d.getDayOfMonth() + "." + d.getMonthValue() + ".";
+            } catch (Exception e) {
+                return dl;
             }
         }
 

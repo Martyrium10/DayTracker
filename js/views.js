@@ -4,7 +4,7 @@ import { h, msgLine, busy, checkNewPassword, formatTime } from './ui.js';
 import { meta } from './db.js';
 import { keyring } from './store.js';
 import { trackerView } from './tracker.js';
-import { todosView } from './todos.js';
+import { todosView, DEADLINE_DAYS_KEY, deadlineDays, todoMetaCard } from './todos.js';
 import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
 import { kalenderView } from './kalender.js';
 import { notizenView } from './notizen.js';
@@ -51,6 +51,7 @@ function settingCards(id, onLock) {
         h('div', { class: 'card', id: 'theme-card' }, h('h3', {}, 'Hell / Dunkel und Hintergrund'), h('p', { class: 'small muted' }, 'Gilt pro Gerät.'), themeChoice(),
           h('p', { class: 'small muted', style: 'margin:14px 0 6px' }, 'Hintergrund (nur im Dunkel-Modus)'), bgChoice()),
         prioCard(),
+        todoMetaCard(),
         symbolCard(),
         isApp() ? widgetCard() : null,
       ];
@@ -256,7 +257,19 @@ function eveningCard() {
   return h('div', { class: 'card', id: 'evening-card' },
     h('h3', {}, 'Abendroutine'),
     h('p', { class: 'small muted' }, isApp() ? 'Zu dieser Uhrzeit kommt eine Benachrichtigung, und oben erscheint ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät.' : 'Ab dieser Uhrzeit erscheint oben ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät; in der Handy-App kommt zusätzlich eine Benachrichtigung.'),
-    h('div', { class: 'row' }, h('label', { class: 'check', for: 'evening-on' }, on, h('span', {}, 'Hinweis ab')), time));
+    h('div', { class: 'row' }, h('label', { class: 'check', for: 'evening-on' }, on, h('span', {}, 'Hinweis ab')), time),
+    deadlineRow());
+}
+
+// „Deadline naht“ in der Abendroutine: Aufgaben mit Deadline in so vielen Tagen (pro Gerät).
+function deadlineRow() {
+  const n = h('input', { type: 'number', id: 'deadline-days', min: 1, max: 60, value: deadlineDays(), class: 'num' });
+  n.onchange = () => {
+    const v = Math.max(1, Math.min(60, Math.round(Number(n.value)) || 7));
+    n.value = v;
+    localStorage.setItem(DEADLINE_DAYS_KEY, String(v));
+  };
+  return h('div', { class: 'row' }, h('label', { for: 'deadline-days' }, '„Deadline naht“ zeigen ab'), n, h('span', {}, 'Tage vorher'));
 }
 
 function notifyCard() {
