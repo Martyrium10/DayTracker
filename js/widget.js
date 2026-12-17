@@ -63,7 +63,7 @@ export function dayPart(day, plan, tasks, events = [], tag = null) {
 export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = 'hand', demo = false, now = Date.now() }) {
   const tomorrow = addDays(today, 1);
   const all = tasks.filter((t) => t.horizon === 'aktiv' && !t.done).sort(compare(sort)).slice(0, MAX_ALL)
-    .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', prio: t.prio, due: t.due || '', dueTime: t.dueTime || '', repeat: !!t.repeat?.type, planned: t.planned === today }));
+    .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', prio: t.prio, due: t.due || '', deadline: t.deadline || '', dueTime: t.dueTime || '', repeat: !!t.repeat?.type, planned: t.planned === today }));
   return {
     v: 1,
     at: now,

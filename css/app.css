@@ -464,6 +464,9 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .m-prio.hoch { color: var(--accent); font-weight: 600; }
 .m-due.soon { color: var(--accent); font-weight: 600; }
 .m-due.overdue { color: var(--overdue); font-weight: 600; }
+.m-due.missed { font-style: italic; }
+.m-deadline.soon { color: var(--accent); font-weight: 600; }
+.m-deadline.overdue { color: var(--overdue); font-weight: 600; }
 
 /* Abhak-Kreis mit Stift-Häkchen */
 .tcheck { flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--muted); }
@@ -603,6 +606,7 @@ a.btn.evening-btn { color: var(--accent); border-color: color-mix(in srgb, var(-
 .today .tmain { text-decoration: none; color: inherit; }
 .today .m-due.overdue { color: var(--mood); font-weight: 600; }
 .today .m-due { color: var(--accent); }
+.today .m-due.missed { color: var(--muted); }
 
 /* Auswahl */
 .picker { margin-top: 6px; }
@@ -619,6 +623,10 @@ a.btn.evening-btn { color: var(--accent); border-color: color-mix(in srgb, var(-
 .pick .ptitle-t { flex: 1; min-width: 40%; }
 .pick .tmeta { margin: 0; }
 .pick .tcheck { color: var(--muted); }
+.pgroup li.has-up { display: flex; align-items: center; gap: 6px; }
+.pgroup li.has-up .pick { flex: 1; min-width: 0; }
+.prio-up { flex: none; font-weight: 700; }
+.pg-hint { margin: 0 0 4px; }
 .pick.on .tcheck { color: var(--pen); }
 
 /* Gewohnheiten auf Heute */

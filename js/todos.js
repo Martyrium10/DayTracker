@@ -1,5 +1,6 @@
-// To-dos: Listen, Horizont Aktiv/Irgendwann, Priorität, Fälligkeit, Erinnerung,
-// Wiederholung, Teilschritte, Notiz, Sortieren (von Hand / Fälligkeit / Priorität).
+// To-dos: Listen, Horizont Aktiv/Irgendwann, Priorität, „Vorgenommen für“ (Feld `due`) mit
+// Erinnerung und Wiederholung, Deadline, Teilschritte, Notiz, Sortieren (von Hand / Datum / Priorität).
+// „Geplant für“ (Feld `planned`) setzt nur die Abendroutine bzw. die Auswahl auf Heute.
 // Bereiche: „todo“ (ein verschlüsselter Eintrag pro Aufgabe), „todoliste“ (Listen),
 // „todometa“ (ID „review“: letzte Durchsicht der Irgendwann-Liste).
 // Startlisten stehen in js/config.js und werden erst gespeichert, wenn man sie ändert.
@@ -29,6 +30,13 @@ const PRIO_RANK = { hoch: 0, normal: 1, niedrig: 2 };
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 export const REMIND_HOUR = '10:00'; // Erinnerung „x Tage vorher“ kommt um diese Uhrzeit
 const REMIND_BEFORE = [['0', 'Am Tag'], ['1', '1'], ['2', '2'], ['3', '3'], ['7', '7']];
+// Abendroutine: Aufgaben mit Deadline in so vielen Tagen stehen unter „Deadline naht“ (Einstellung pro Gerät).
+export const DEADLINE_DAYS_KEY = 'dt_deadlineDays';
+export const DEADLINE_DAYS_DEFAULT = 7;
+export const deadlineDays = () => {
+  const n = Number(localStorage.getItem(DEADLINE_DAYS_KEY));
+  return n >= 1 && n <= 60 ? Math.round(n) : DEADLINE_DAYS_DEFAULT;
+};
 const REPEATS = [['', 'Keine'], ['taeglich', 'Täglich'], ['wochentage', 'An Wochentagen'], ['monatlich', 'Monatlich'], ['nach', 'X Tage nach Erledigen']];
 
 // ---------- Datum ----------
@@ -95,10 +103,22 @@ export function fmtDue(s) {
   const sameYear = s.slice(0, 4) === today().slice(0, 4);
   return parseDay(s).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
 }
+// Vorgenommen für: heute/morgen lila, verpasst grau-kursiv (keine Frist, nur ein Vorhaben).
 const dueClass = (s) => {
   if (!s) return '';
   const diff = dayDiff(today(), s);
-  return diff < 0 ? 'overdue' : diff <= 1 ? 'soon' : '';
+  return diff < 0 ? 'missed' : diff <= 1 ? 'soon' : '';
+};
+// Deadline: überschritten rot, in den nächsten Tagen (Einstellung „Deadline naht“) lila.
+export const deadlineClass = (s) => {
+  if (!s) return '';
+  const diff = dayDiff(today(), s);
+  return diff < 0 ? 'overdue' : diff <= deadlineDays() ? 'soon' : '';
+};
+/** Kurztext der Deadline: „⚑ Fr“, „⚑ 3 Tage drüber“ … */
+export const fmtDeadline = (s) => {
+  const diff = dayDiff(today(), s);
+  return '⚑ ' + (diff < -1 ? `${-diff} Tage drüber` : fmtDue(s));
 };
 
 // ---------- Daten ----------
@@ -106,7 +126,8 @@ export function newTask(over = {}) {
   const now = Date.now();
   return {
     title: '', note: '', list: '', horizon: 'aktiv', prio: 'normal',
-    due: '', dueTime: '', remind: '', remindSeen: false, repeat: null,
+    due: '', dueTime: '', remind: '', remindSeen: false, repeat: null, // due = „Vorgenommen für“
+    deadline: '', // Frist (nur Datum, ohne Erinnerung)
     remindBefore: null, // Zahl x: Erinnerung x Tage vor der Fälligkeit um REMIND_HOUR (wandert mit der Fälligkeit)
     steps: [], stepsHidden: false, done: false, doneAt: null, doneLog: [],
     order: -now, // neue Aufgaben oben
@@ -140,7 +161,8 @@ const db = {
   remove: (coll, id) => (todoDemo() ? Promise.resolve() : store.remove(coll, id)),
 };
 
-/** Erinnerung aus „x Tage vorher“ neu berechnen (nach Änderung von Fälligkeit oder x). */
+/** Erinnerung aus „x Tage vorher“ neu berechnen (nach Änderung von Datum, Uhrzeit oder x).
+ *  Uhrzeit: die von „Vorgenommen für“, sonst REMIND_HOUR. */
 export function syncRemind(t) {
   if (t.remindBefore == null) return;
   if (!t.due) {
@@ -148,7 +170,7 @@ export function syncRemind(t) {
     t.remind = '';
     return;
   }
-  const r = `${addDays(t.due, -t.remindBefore)}T${REMIND_HOUR}`;
+  const r = `${addDays(t.due, -t.remindBefore)}T${t.dueTime || REMIND_HOUR}`;
   if (r !== t.remind) {
     t.remind = r;
     t.remindSeen = false;
@@ -162,7 +184,7 @@ const saveTask = (t, touch = true) => {
 
 /** Aktive Aufgabe ist lange unberührt (ohne Wiederholung, nicht in Zukunft fällig). */
 export const isStale = (t) =>
-  t.horizon === 'aktiv' && !t.done && !t.repeat?.type && !(t.due && t.due >= today()) && Date.now() - t.touchedAt > STALE_DAYS * DAY;
+  t.horizon === 'aktiv' && !t.done && !t.repeat?.type && !(t.due && t.due >= today()) && !(t.deadline && t.deadline >= today()) && Date.now() - t.touchedAt > STALE_DAYS * DAY;
 
 /** Erinnerungen, die jetzt fällig und noch nicht bestätigt sind. */
 export const dueReminders = (tasks) =>
@@ -171,7 +193,8 @@ export const dueReminders = (tasks) =>
 
 export function compare(sort) {
   const byOrder = (a, b) => a.order - b.order;
-  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
+  const byDue = (a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') ||
+    (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
   const byPrio = (a, b) => PRIO_RANK[a.prio] - PRIO_RANK[b.prio];
   if (sort === 'faellig') return (a, b) => byDue(a, b) || byPrio(a, b) || byOrder(a, b);
   if (sort === 'prio') return (a, b) => byPrio(a, b) || byDue(a, b) || byOrder(a, b);
@@ -199,31 +222,42 @@ export function applyDone(t, doing) {
   return doing ? 'Erledigt' : 'Wieder offen';
 }
 
+/** Priorität eine Stufe hoch (niedrig → normal → hoch). Speichert nicht selbst. */
+export function prioUp(t) {
+  t.prio = t.prio === 'niedrig' ? 'normal' : 'hoch';
+}
+
 /**
- * Vorschlag für die Auswahl „für Tag D“ (Abendplanung bzw. Heute):
- * übrig (geplant, nicht erledigt) → überfällig → an D fällig → am Tag nach D fällig → Hoch → in 7 Tagen fällig → Rest.
- * Gibt [[Titel, Aufgaben], …] ohne leere Gruppen zurück; schon für D geplante Aufgaben fehlen.
+ * Vorschlag für die Auswahl „für Tag D“ (Abendroutine bzw. Heute):
+ * übrig (geplant, nicht erledigt) → für D vorgenommen → vorgenommen, aber verpasst → Rest.
+ * Daneben „Deadline naht“: alle offenen Aufgaben mit Deadline bis D + deadlineDays() (auch
+ * überschrittene), auch wenn sie schon in einer anderen Gruppe stehen oder ausgewählt sind;
+ * dort gibt es den Knopf ↑ für die Priorität.
+ * Gibt [[Titel, Aufgaben, Art], …] ohne leere Gruppen zurück (Art 'deadline' oder 'rest' oder '').
  */
 export function suggestFor(tasks, D) {
   const ref = logicalToday();
-  const open = tasks.filter((t) => !t.done && t.horizon === 'aktiv' && t.planned !== D);
-  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio] || a.order - b.order;
+  const active = tasks.filter((t) => !t.done && t.horizon === 'aktiv');
+  const open = active.filter((t) => t.planned !== D);
+  const rank = (t) => PRIO_RANK[t.prio] ?? 1;
+  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || rank(a) - rank(b) || a.order - b.order;
   const groups = [
     [D > ref ? 'Übrig von heute' : 'Übrig von gestern', (t) => t.planned && t.planned < D],
-    [D > ref ? 'Überfällig oder heute fällig' : 'Überfällig', (t) => t.due && t.due < D],
-    [D > ref ? 'Morgen fällig' : 'Heute fällig', (t) => t.due === D],
-    // Am Folgetag fällig → schon am Vortag erledigen (Mi fällig → für Di vorgeschlagen)
-    [D > ref ? 'Übermorgen fällig' : 'Morgen fällig', (t) => t.due === addDays(D, 1)],
-    ['Hoch', (t) => t.prio === 'hoch'],
-    ['In 7 Tagen fällig', (t) => t.due && t.due <= addDays(D, 7)],
-    ['Rest', () => true],
+    [D > ref ? 'Für morgen vorgenommen' : 'Für heute vorgenommen', (t) => t.due === D],
+    ['Vorgenommen, aber verpasst', (t) => t.due && t.due < D],
   ];
   const used = new Set();
-  return groups.map(([title, test]) => {
+  const out = groups.map(([title, test]) => {
     const list = open.filter((t) => !used.has(t.id) && test(t)).sort(byDue);
     list.forEach((t) => used.add(t.id));
-    return [title, list];
-  }).filter(([, list]) => list.length);
+    return [title, list, ''];
+  });
+  const until = addDays(D, deadlineDays());
+  out.push(['Deadline naht', active.filter((t) => t.deadline && t.deadline <= until)
+    .sort((a, b) => a.deadline.localeCompare(b.deadline) || rank(a) - rank(b) || a.order - b.order), 'deadline']);
+  out.push(['Rest', open.filter((t) => !used.has(t.id))
+    .sort((a, b) => rank(a) - rank(b) || (a.deadline || '9999').localeCompare(b.deadline || '9999') || byDue(a, b)), 'rest']);
+  return out.filter(([, list]) => list.length);
 }
 
 /** Für Tag D geplante Aufgaben (offene und an D erledigte). */
@@ -272,7 +306,7 @@ async function refreshBar() {
     h('div', { class: 'remind-item' },
       h('span', { class: 'remind-ico', 'aria-hidden': 'true' }, '⏰'),
       h('a', { href: `#todos/aktiv/alle/${t.id}`, class: 'remind-title' }, t.title || '(ohne Titel)'),
-      h('span', { class: 'muted small' }, t.due ? `fällig ${fmtDue(t.due)}` : ''),
+      h('span', { class: 'muted small' }, t.due ? `vorgenommen ${fmtDue(t.due)}` : ''),
       h('button', {
         class: 'btn small', type: 'button',
         onclick: async () => {
@@ -313,7 +347,6 @@ export function todosView(args = []) {
   // (z. B. beim Ändern der Priorität); neu sortiert wird erst nach dem Schließen.
   let frozen = null;
   let showTime = false; // „+ Uhrzeit“ gedrückt (offene Aufgabe)
-  let customRemind = false; // „eigene…“ Erinnerung gewählt, noch ohne Zeitpunkt
 
   const root = h('section', { class: 'todos', id: 'todos' });
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
@@ -348,7 +381,7 @@ export function todosView(args = []) {
     commitOpen = null;
     openId = null;
     frozen = null;
-    showTime = customRemind = false;
+    showTime = false;
     draw();
   };
   window.addEventListener('hashchange', flush, { once: true });
@@ -465,7 +498,7 @@ export function todosView(args = []) {
 
   function sortBar() {
     const sel = h('select', { id: 'sort', 'aria-label': 'Sortieren' },
-      [['hand', 'Von Hand'], ['faellig', 'Nach Fälligkeit'], ['prio', 'Nach Priorität']].map(([v, l]) => h('option', { value: v, selected: v === sort }, l)));
+      [['hand', 'Von Hand'], ['faellig', 'Nach Datum'], ['prio', 'Nach Priorität']].map(([v, l]) => h('option', { value: v, selected: v === sort }, l)));
     sel.onchange = () => {
       sort = sel.value;
       localStorage.setItem(SORT_KEY, sort);
@@ -574,7 +607,8 @@ export function todosView(args = []) {
       const pl = t.planned === logicalToday() ? 'heute' : t.planned === addDays(logicalToday(), 1) ? 'morgen' : '';
       if (pl) bits.push(h('span', { class: 'm-plan', title: `Für ${pl} geplant` }, '★ für ' + pl));
       if (t.prio !== 'normal') bits.push(h('span', { class: `m-prio ${t.prio}` }, t.prio === 'hoch' ? '!! Hoch' : 'Niedrig'));
-      if (t.due) bits.push(h('span', { class: `m-due ${dueClass(t.due)}` }, fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
+      if (t.deadline) bits.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}`, title: 'Deadline' }, fmtDeadline(t.deadline)));
+      if (t.due) bits.push(h('span', { class: `m-due ${dueClass(t.due)}`, title: 'Vorgenommen für' }, '📅 ' + fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
       if (t.repeat?.type) bits.push(h('span', { title: 'Wiederholt sich' }, '↻'));
       if (t.remind) bits.push(h('span', { title: 'Erinnerung' }, `⏰ ${fmtDue(t.remind.slice(0, 10))} ${t.remind.slice(11)}`));
     }
@@ -625,7 +659,7 @@ export function todosView(args = []) {
     const main = h('div', { class: 'tmain', onclick: () => {
       if (openId) return closeEditor();
       openId = t.id;
-      showTime = customRemind = false;
+      showTime = false;
       draw();
     } },
       h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), metaLine(t), openId === t.id ? null : miniSteps(t));
@@ -724,37 +758,43 @@ export function todosView(args = []) {
         syncRemind(t);
       });
       const dueTime = h('input', { type: 'time', id: 'ed-due-time', value: t.dueTime });
-      dueTime.onchange = () => set(() => (t.dueTime = dueTime.value));
+      dueTime.onchange = () => set(() => {
+        t.dueTime = dueTime.value;
+        syncRemind(t);
+      });
       const timeBits = !t.due ? [] : t.dueTime || showTime
         ? [dueTime, h('button', { class: 'btn small', type: 'button', id: 'ed-due-time-clear', 'aria-label': 'Uhrzeit entfernen', title: 'Uhrzeit entfernen',
-          onclick: () => set(() => ((t.dueTime = ''), (showTime = false))) }, '× Uhrzeit')]
+          onclick: () => set(() => ((t.dueTime = ''), (showTime = false), syncRemind(t))) }, '× Uhrzeit')]
         : [h('button', { class: 'btn small', type: 'button', id: 'ed-due-time-add', onclick: () => {
           showTime = true;
           draw();
           document.getElementById('ed-due-time')?.focus();
         } }, '+ Uhrzeit')];
 
-      // Erinnerung: x Tage vor der Fälligkeit um 10 Uhr, oder eigener Zeitpunkt.
+      // Erinnerung: am Tag oder x Tage vor „Vorgenommen für“, um dessen Uhrzeit bzw. 10 Uhr.
+      // Ein eigener Zeitpunkt (aus älteren Versionen) bleibt sichtbar, bis man ihn ändert.
+      const legacy = t.remind && t.remindBefore == null;
       const remind = h('input', { type: 'datetime-local', id: 'ed-remind', value: t.remind });
       remind.onchange = () => set(() => {
-        t.remindBefore = null;
         t.remind = remind.value;
         t.remindSeen = false;
       });
-      const mode = t.remindBefore != null ? String(t.remindBefore) : t.remind || customRemind ? 'eigene' : '';
+      const mode = t.remindBefore != null ? String(t.remindBefore) : legacy ? 'eigene' : '';
       const remindBits = !t.due
-        ? [remind, t.remind ? clearBtn(() => (t.remind = '')) : null]
-        : [seg([['', 'Keine'], ...REMIND_BEFORE, ['eigene', 'eigene…']], mode, (v) => set(() => {
-            customRemind = v === 'eigene';
+        ? legacy ? [remind, clearBtn(() => (t.remind = ''))] : [h('span', { class: 'muted small', id: 'ed-remind-info' }, 'erst „Vorgenommen für“ wählen')]
+        : [seg([['', 'Keine'], ...REMIND_BEFORE, ...(legacy ? [['eigene', 'eigene']] : [])], mode, (v) => set(() => {
             if (v === '') ((t.remindBefore = null), (t.remind = ''));
-            else if (v === 'eigene') t.remindBefore = null;
-            else {
+            else if (v !== 'eigene') {
               t.remindBefore = Number(v);
               syncRemind(t);
             }
           }), 'ed-remind-before'),
           mode === 'eigene' ? remind : mode !== '' ? h('span', { class: 'muted small', id: 'ed-remind-info' },
-            `${t.remindBefore === 0 ? 'am Fälligkeitstag' : t.remindBefore === 1 ? '1 Tag vorher' : `${t.remindBefore} Tage vorher`}: ⏰ ${fmtDue(t.remind.slice(0, 10))} ${t.remind.slice(11)}`) : null];
+            `${t.remindBefore === 0 ? 'am Tag' : t.remindBefore === 1 ? '1 Tag vorher' : `${t.remindBefore} Tage vorher`}: ⏰ ${fmtDue(t.remind.slice(0, 10))} ${t.remind.slice(11)}`) : null];
+
+      // Deadline: nur ein Datum, ohne Erinnerung (die Abendroutine zeigt nahende Deadlines).
+      const dl = h('input', { type: 'date', id: 'ed-deadline', value: t.deadline });
+      dl.onchange = () => set(() => (t.deadline = dl.value));
 
       const rep = h('select', { id: 'ed-repeat' }, REPEATS.map(([v, l]) => h('option', { value: v, selected: v === (t.repeat?.type || '') }, l)));
       rep.onchange = () => set(() => {
@@ -778,11 +818,11 @@ export function todosView(args = []) {
       parts.push(
         h('div', { class: 'fgrid' },
           field('Priorität', seg(PRIOS, t.prio, (v) => set(() => (t.prio = v)), 'ed-prio')),
-          field('Fällig', due, ...timeBits, t.due ? clearBtn(() => ((t.due = ''), (t.dueTime = ''), syncRemind(t))) : null),
+          field('Vorgenommen für', due, ...timeBits, t.due ? clearBtn(() => ((t.due = ''), (t.dueTime = ''), syncRemind(t))) : null),
           field('Erinnerung', ...remindBits),
           field('Wiederholung', rep, ...repExtra),
-          field('Geplant für', seg([['', '–'], [logicalToday(), 'Heute'], [addDays(logicalToday(), 1), 'Morgen']],
-            [logicalToday(), addDays(logicalToday(), 1)].includes(t.planned) ? t.planned : '', (v) => set(() => (t.planned = v)), 'ed-planned'))),
+          field('Deadline', dl, t.deadline ? clearBtn(() => (t.deadline = '')) : null,
+            t.deadline ? h('span', { class: `m-deadline small ${deadlineClass(t.deadline)}`, id: 'ed-deadline-info' }, fmtDeadline(t.deadline)) : null)),
         t.remind ? h('p', { class: 'muted small' }, 'Erinnerung als Hinweis oben in der App; in der Handy-App zusätzlich als Benachrichtigung.') : null
       );
     }
@@ -882,12 +922,13 @@ export function demoData() {
   const steps = (...xs) => xs.map(([text, done]) => ({ text, done: !!done }));
   const lists = TODO_LISTS.map((l, i) => ({ id: l.id, name: l.name, order: i }));
   const tasks = [
-    T('Steuererklärung abgeben', 'privat', { prio: 'hoch', due: d(-2), steps: steps(['Belege sammeln', 1], ['Elster ausfüllen'], ['Abschicken']), note: 'Frist verlängert bis Ende des Monats.' }),
-    T('Geburtstagsgeschenk kaufen', 'privat', { prio: 'hoch', due: d(3), remindBefore: 2, remind: d(1) + 'T' + REMIND_HOUR }),
-    T('Paket zur Post bringen', 'privat', { due: d(2) }),
+    T('Steuererklärung abgeben', 'privat', { prio: 'hoch', due: d(-2), deadline: d(9), steps: steps(['Belege sammeln', 1], ['Elster ausfüllen'], ['Abschicken']), note: 'Frist verlängert bis Ende des Monats.' }),
+    T('Geburtstagsgeschenk kaufen', 'privat', { prio: 'hoch', due: d(3), deadline: d(5), remindBefore: 2, remind: d(1) + 'T' + REMIND_HOUR }),
+    T('Paket zur Post bringen', 'privat', { due: d(2), deadline: d(2) }),
     T('Zahnarzttermin vereinbaren', 'privat', { due: t0, dueTime: '10:00' }),
     T('Joggen', 'privat', { due: t0, repeat: { type: 'wochentage', days: [0, 2, 4] }, doneLog: [d(-5), d(-3), d(-1)] }),
-    T('Bewerbung überarbeiten', 'privat', { prio: 'niedrig', due: d(5) }),
+    T('Bewerbung überarbeiten', 'privat', { prio: 'niedrig', due: d(5), deadline: d(6) }),
+    T('Kfz-Versicherung kündigen', 'privat', { deadline: d(-1) }),
     T('Altes Fotoalbum digitalisieren', 'privat', { createdAt: now - 50 * DAY, touchedAt: now - 40 * DAY }),
     T('Pflanzen gießen', 'haushalt', { due: t0, repeat: { type: 'taeglich' }, doneLog: [d(-2), d(-1)] }),
     T('Bad putzen', 'haushalt', { due: d(2), repeat: { type: 'nach', n: 7 }, steps: steps(['Spiegel'], ['Waschbecken'], ['Boden']) }),
