@@ -727,8 +727,6 @@ export function todosView(args = []) {
     const bits = [];
     if (listSel === 'alle') bits.push(h('span', { class: 'm-list' }, listName(t.list)));
     if (t.horizon === 'aktiv' && !t.done) {
-      const pl = t.planned === logicalToday() ? 'heute' : t.planned === addDays(logicalToday(), 1) ? 'morgen' : '';
-      if (pl) bits.push(h('span', { class: 'm-plan', title: `Für ${pl} geplant` }, '★ für ' + pl));
       if (metaShown('prio')) {
         const pm = prioMark(prioLevel(t));
         if (pm) bits.push(pm);

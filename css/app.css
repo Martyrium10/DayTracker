@@ -571,7 +571,6 @@ html.light button.btn.primary, html.light .tseg .on, html.light .wdays button.on
 .theme-btn:hover { color: var(--text); border-color: var(--muted); }
 
 /* To-do: für heute/morgen geplant */
-.m-plan { color: var(--accent); font-weight: 600; }
 
 /* ---------- Heute ---------- */
 .today { --p-ink: var(--text); --p-muted: var(--muted); --p-pen: var(--pen); --p-accent: var(--accent); --overdue: var(--mood); }
