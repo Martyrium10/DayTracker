@@ -6,7 +6,7 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
-import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, todoDemo, addDays, logicalToday } from './todos.js';
+import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, metaShown, todoDemo, addDays, logicalToday } from './todos.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { demoOn, demoState } from './demo.js';
@@ -411,9 +411,9 @@ export function todoPicker(D, tasks, { onChange } = {}) {
   const row = (t, up = false) => {
     const on = t.planned === D;
     const meta = [];
-    if (t.deadline) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline)));
-    if (t.due) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' missed' : '') }, '📅 ' + fmtDue(t.due)));
-    if (t.prio === 'hoch') meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
+    if (t.deadline && metaShown('deadline')) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline)));
+    if (t.due && metaShown('due')) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' missed' : '') }, '📅 ' + fmtDue(t.due)));
+    if (t.prio === 'hoch' && metaShown('prio')) meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
     if (t.repeat?.type) meta.push(h('span', {}, '↻'));
     const top = t.prio === 'hoch';
     return h('li', { class: up ? 'has-up' : '' },

@@ -4,7 +4,7 @@ import { h, msgLine, busy, checkNewPassword, formatTime } from './ui.js';
 import { meta } from './db.js';
 import { keyring } from './store.js';
 import { trackerView } from './tracker.js';
-import { todosView, DEADLINE_DAYS_KEY, deadlineDays } from './todos.js';
+import { todosView, DEADLINE_DAYS_KEY, deadlineDays, todoMetaCard } from './todos.js';
 import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
 import { kalenderView } from './kalender.js';
 import { notizenView } from './notizen.js';
@@ -38,6 +38,7 @@ function settings({ onLock }) {
     syncCard(),
     calendarCard(),
     eveningCard(),
+    todoMetaCard(),
     isApp() ? notifyCard() : null,
     isApp() ? widgetCard() : null,
     isApp() ? photoRemindCard() : null,

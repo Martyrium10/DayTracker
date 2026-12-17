@@ -37,6 +37,36 @@ export const deadlineDays = () => {
   const n = Number(localStorage.getItem(DEADLINE_DAYS_KEY));
   return n >= 1 && n <= 60 ? Math.round(n) : DEADLINE_DAYS_DEFAULT;
 };
+// Was klein unter einer Aufgabe steht (To-dos, Heute, Abendroutine). Einstellung pro Gerät;
+// gespeichert sind nur die ausgeschalteten Teile, damit neue Teile standardmäßig sichtbar sind.
+const META_KEY = 'dt_todoMetaOff';
+const META_PARTS = [['prio', 'Priorität'], ['deadline', 'Deadline'], ['due', 'Vorgenommen für'], ['remind', 'Erinnerung']];
+const metaOff = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(META_KEY) || '[]'));
+  } catch {
+    return new Set();
+  }
+};
+/** Zeigt die Zeile unter der Aufgabe diesen Teil ('prio', 'deadline', 'due', 'remind')? */
+export const metaShown = (part) => !metaOff().has(part);
+
+/** Karte für die Einstellungen: welche Angaben unter einer Aufgabe stehen. */
+export function todoMetaCard() {
+  const off = metaOff();
+  return h('div', { class: 'card', id: 'todo-meta-card' },
+    h('h3', {}, 'To-dos: Angaben unter der Aufgabe'),
+    h('p', { class: 'small muted' }, 'Was klein unter jeder Aufgabe steht (To-dos, Heute, Abendroutine). Gilt pro Gerät.'),
+    h('div', { class: 'row' }, META_PARTS.map(([id, label]) => {
+      const box = h('input', { type: 'checkbox', id: `meta-${id}`, checked: !off.has(id) });
+      box.onchange = () => {
+        const cur = metaOff();
+        box.checked ? cur.delete(id) : cur.add(id);
+        localStorage.setItem(META_KEY, JSON.stringify([...cur]));
+      };
+      return h('label', { class: 'check', for: `meta-${id}` }, box, h('span', {}, label));
+    })));
+}
 const REPEATS = [['', 'Keine'], ['taeglich', 'Täglich'], ['wochentage', 'An Wochentagen'], ['monatlich', 'Monatlich'], ['nach', 'X Tage nach Erledigen']];
 
 // ---------- Datum ----------
@@ -606,11 +636,11 @@ export function todosView(args = []) {
     if (t.horizon === 'aktiv' && !t.done) {
       const pl = t.planned === logicalToday() ? 'heute' : t.planned === addDays(logicalToday(), 1) ? 'morgen' : '';
       if (pl) bits.push(h('span', { class: 'm-plan', title: `Für ${pl} geplant` }, '★ für ' + pl));
-      if (t.prio !== 'normal') bits.push(h('span', { class: `m-prio ${t.prio}` }, t.prio === 'hoch' ? '!! Hoch' : 'Niedrig'));
-      if (t.deadline) bits.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}`, title: 'Deadline' }, fmtDeadline(t.deadline)));
-      if (t.due) bits.push(h('span', { class: `m-due ${dueClass(t.due)}`, title: 'Vorgenommen für' }, '📅 ' + fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
+      if (t.prio !== 'normal' && metaShown('prio')) bits.push(h('span', { class: `m-prio ${t.prio}` }, t.prio === 'hoch' ? '!! Hoch' : 'Niedrig'));
+      if (t.deadline && metaShown('deadline')) bits.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}`, title: 'Deadline' }, fmtDeadline(t.deadline)));
+      if (t.due && metaShown('due')) bits.push(h('span', { class: `m-due ${dueClass(t.due)}`, title: 'Vorgenommen für' }, '📅 ' + fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
       if (t.repeat?.type) bits.push(h('span', { title: 'Wiederholt sich' }, '↻'));
-      if (t.remind) bits.push(h('span', { title: 'Erinnerung' }, `⏰ ${fmtDue(t.remind.slice(0, 10))} ${t.remind.slice(11)}`));
+      if (t.remind && metaShown('remind')) bits.push(h('span', { title: 'Erinnerung' }, `⏰ ${fmtDue(t.remind.slice(0, 10))} ${t.remind.slice(11)}`));
     }
     if (t.done && t.doneAt) bits.push(h('span', {}, 'erledigt ' + fmtDue(isoDay(new Date(t.doneAt)))));
     if (t.steps.length) bits.push(h('span', {}, `☑ ${t.steps.filter((s) => s.done).length}/${t.steps.length}`));

@@ -9,7 +9,7 @@ import * as sync from './sync.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './tracker.js';
-import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass } from './todos.js';
+import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown } from './todos.js';
 import { isApp } from './native.js';
 import { photoCard } from './fotos.js';
 import {
@@ -189,9 +189,9 @@ function todayPage(day) {
           draw();
         } }, checkSvg(t.id, done));
       const meta = [];
-      if (t.deadline && !done) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline)));
-      if (t.due && !done) meta.push(h('span', { class: 'm-due' + (t.due < day ? ' missed' : '') }, '📅 ' + fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
-      if (t.prio === 'hoch' && !done) meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
+      if (t.deadline && !done && metaShown('deadline')) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline)));
+      if (t.due && !done && metaShown('due')) meta.push(h('span', { class: 'm-due' + (t.due < day ? ' missed' : '') }, '📅 ' + fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
+      if (t.prio === 'hoch' && !done && metaShown('prio')) meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
       if (t.repeat?.type) meta.push(h('span', {}, '↻'));
       li.append(h('div', { class: 'trow' }, check,
         h('a', { class: 'tmain', href: `#todos/aktiv/alle/${t.id}` }, h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), meta.length ? h('div', { class: 'tmeta' }, meta) : null),
