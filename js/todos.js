@@ -294,13 +294,18 @@ export const dueReminders = (tasks) =>
   tasks.filter((t) => t.horizon === 'aktiv' && !t.done && t.remind && !t.remindSeen && t.remind <= nowLocal())
     .sort((a, b) => a.remind.localeCompare(b.remind));
 
+/** Bei Sortierung nach Datum: Feld, ohne das eine Aufgabe unten abgetrennt steht. */
+const SORT_FIELD = { faellig: ['due', 'Ohne Datum'], deadline: ['deadline', 'Ohne Deadline'] };
+
 export function compare(sort) {
   const byOrder = (a, b) => a.order - b.order;
-  const byDue = (a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') ||
-    (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
+  const byDl = (a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999');
+  const byPlan = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99');
   const byPrio = (a, b) => prioLevel(b) - prioLevel(a);
-  if (sort === 'faellig') return (a, b) => byDue(a, b) || byPrio(a, b) || byOrder(a, b);
-  if (sort === 'prio') return (a, b) => byPrio(a, b) || byDue(a, b) || byOrder(a, b);
+  // 'faellig' (alter Name, bleibt für gespeicherte Auswahl) = nach „Vorgenommen für“
+  if (sort === 'faellig') return (a, b) => byPlan(a, b) || byDl(a, b) || byPrio(a, b) || byOrder(a, b);
+  if (sort === 'deadline') return (a, b) => byDl(a, b) || byPlan(a, b) || byPrio(a, b) || byOrder(a, b);
+  if (sort === 'prio') return (a, b) => byPrio(a, b) || byDl(a, b) || byPlan(a, b) || byOrder(a, b);
   return byOrder;
 }
 
@@ -444,6 +449,7 @@ export function todosView(args = []) {
   // Reihenfolge beim Öffnen des Bearbeitens (IDs). Solange bearbeitet wird, springt nichts
   // (z. B. beim Ändern der Priorität); neu sortiert wird erst nach dem Schließen.
   let frozen = null;
+  let frozenLow = null; // IDs unten („Ohne Datum“/„Ohne Deadline“), fest solange bearbeitet wird
   let showTime = false; // „+ Uhrzeit“ gedrückt (offene Aufgabe)
 
   const root = h('section', { class: 'todos', id: 'todos' });
@@ -579,8 +585,18 @@ export function todosView(args = []) {
       shown.sort((a, b) => (pos.get(a.id) ?? -1) - (pos.get(b.id) ?? -1));
     }
     frozen = openId ? shown.map((t) => t.id) : null;
-    const ul = h('ul', { class: 'tlist', id: 'tlist' }, shown.map((t) => item(t, tab !== 'erledigt' && (tab !== 'aktiv' || sort === 'hand'))));
-    parts.push(shown.length ? ul : h('p', { class: 'muted empty' }, { aktiv: 'Keine offenen Aufgaben.', irgendwann: 'Noch nichts für irgendwann.', erledigt: 'Noch nichts erledigt.', einkauf: 'Einkaufsliste ist leer.' }[tab]));
+    // Nach Datum sortiert: Aufgaben ohne dieses Datum unten, mit kleinem Abstand und Überschrift.
+    // Während eine Aufgabe offen ist, bleibt die Aufteilung vom Öffnen (nichts springt).
+    const split = tab === 'aktiv' && SORT_FIELD[sort];
+    if (split && !(openId && frozenLow)) frozenLow = new Set(shown.filter((t) => !t[split[0]]).map((t) => t.id));
+    const low = split ? shown.filter((t) => frozenLow.has(t.id)) : [];
+    const top = split ? shown.filter((t) => !frozenLow.has(t.id)) : shown;
+    if (!openId) frozenLow = null;
+    const drag = tab !== 'erledigt' && (tab !== 'aktiv' || sort === 'hand');
+    const ul = h('ul', { class: 'tlist', id: 'tlist' }, top.map((t) => item(t, drag)));
+    if (top.length && low.length) parts.push(ul, h('h3', { class: 'tlist-sep muted small', id: 'tlist-sep' }, split[1]), h('ul', { class: 'tlist', id: 'tlist-low' }, low.map((t) => item(t, drag))));
+    else if (low.length) parts.push(h('ul', { class: 'tlist', id: 'tlist-low' }, low.map((t) => item(t, drag))));
+    else parts.push(shown.length ? ul : h('p', { class: 'muted empty' }, { aktiv: 'Keine offenen Aufgaben.', irgendwann: 'Noch nichts für irgendwann.', erledigt: 'Noch nichts erledigt.', einkauf: 'Einkaufsliste ist leer.' }[tab]));
     if (shop) {
       // Abgehakte Einkäufe noch eine Weile zeigen: zum Wiederholen einfach wieder öffnen.
       const since = Date.now() - SHOP_KEEP_DAYS * DAY;
@@ -605,7 +621,7 @@ export function todosView(args = []) {
 
   function sortBar() {
     const sel = h('select', { id: 'sort', 'aria-label': 'Sortieren' },
-      [['hand', 'Von Hand'], ['faellig', 'Nach Datum'], ['prio', 'Nach Priorität']].map(([v, l]) => h('option', { value: v, selected: v === sort }, l)));
+      [['hand', 'Von Hand'], ['faellig', 'Nach Vorgenommen für'], ['deadline', 'Nach Deadline'], ['prio', 'Nach Priorität']].map(([v, l]) => h('option', { value: v, selected: v === sort }, l)));
     sel.onchange = () => {
       sort = sel.value;
       localStorage.setItem(SORT_KEY, sort);

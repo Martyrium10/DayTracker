@@ -415,6 +415,7 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .tshop .cnt { font-size: 0.8rem; opacity: 0.8; }
 .chips-gap { height: 12px; }
 .shop-done-h { margin: 18px 0 6px; font-weight: 600; }
+.tlist-sep { margin: 22px 0 6px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.75rem; }
 .chip {
   font: inherit; font-size: 0.9rem; color: var(--muted); text-decoration: none; padding: 4px 12px; border-radius: 999px;
   border: 1px solid var(--line); background: none; cursor: pointer;
