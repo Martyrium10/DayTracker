@@ -6,7 +6,7 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
-import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, todoDemo, addDays, logicalToday, prioLevel, prioMark } from './todos.js';
+import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, metaShown, todoDemo, addDays, logicalToday, prioLevel, prioMark } from './todos.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { demoOn, demoState } from './demo.js';
@@ -407,17 +407,28 @@ export function todoPicker(D, tasks, { onChange } = {}) {
     draw();
     onChange?.();
   };
-  const row = (t) => {
+  // In „Deadline naht“ (up = true) gibt es rechts den Knopf ↑: Priorität eine Stufe hoch.
+  const row = (t, up = false) => {
     const on = t.planned === D;
     const meta = [];
-    if (t.due) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' overdue' : '') }, fmtDue(t.due)));
-    meta.push(...[prioMark(prioLevel(t))].filter(Boolean));
+    if (t.deadline && metaShown('deadline')) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline)));
+    if (t.due && metaShown('due')) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' missed' : '') }, '📅 ' + fmtDue(t.due)));
+    if (metaShown('prio')) meta.push(...[prioMark(prioLevel(t))].filter(Boolean));
     if (t.repeat?.type) meta.push(h('span', {}, '↻'));
-    return h('li', {},
+    const top = prioLevel(t) >= 5;
+    return h('li', { class: up ? 'has-up' : '' },
       h('button', { type: 'button', class: 'pick' + (on ? ' on' : ''), 'data-id': t.id, 'aria-pressed': String(on), onclick: () => toggle(t) },
         h('span', { class: 'tcheck mini' + (on ? ' on' : '') }, checkSvg('p' + t.id, on)),
         h('span', { class: 'ptitle-t' }, t.title || '(ohne Titel)'),
-        meta.length ? h('span', { class: 'tmeta' }, meta) : null));
+        meta.length ? h('span', { class: 'tmeta' }, meta) : null),
+      up ? h('button', { type: 'button', class: 'btn small prio-up', 'data-id': t.id, disabled: top,
+        title: top ? 'Höchste Priorität' : 'Priorität erhöhen', 'aria-label': 'Priorität erhöhen',
+        onclick: async () => {
+          prioUp(t);
+          await saveTask(t);
+          draw();
+          onChange?.();
+        } }, '↑') : null);
   };
   const draw = () => {
     const chosen = tasks.filter((t) => t.planned === D && !t.done);
@@ -425,12 +436,13 @@ export function todoPicker(D, tasks, { onChange } = {}) {
     const parts = [h('div', { class: 'pgroup', id: 'picker-chosen' },
       h('div', { class: 'pg-title' }, `Ausgewählt (${chosen.length})`),
       chosen.length ? h('ul', {}, chosen.map(row)) : h('p', { class: 'muted small' }, 'Noch nichts ausgewählt. Tippe unten Aufgaben an.'))];
-    for (const [title, list] of groups) {
-      const rest = title === 'Rest';
-      parts.push(h('div', { class: 'pgroup', 'data-group': title },
+    for (const [title, list, kind] of groups) {
+      const rest = kind === 'rest';
+      parts.push(h('div', { class: 'pgroup' + (kind ? ` pg-${kind}` : ''), 'data-group': title },
         h('div', { class: 'pg-title' }, `${title} (${list.length})`,
           rest ? h('button', { type: 'button', class: 'link small', id: 'picker-rest', onclick: () => ((showRest = !showRest), draw()) }, showRest ? 'ausblenden' : 'anzeigen') : null),
-        !rest || showRest ? h('ul', {}, list.map(row)) : null));
+        kind === 'deadline' ? h('p', { class: 'muted small pg-hint' }, 'Deadline in den nächsten Tagen oder schon drüber. ↑ erhöht die Priorität.') : null,
+        !rest || showRest ? h('ul', {}, list.map((t) => row(t, kind === 'deadline'))) : null));
     }
     const inp = h('input', { type: 'text', id: 'picker-new', placeholder: 'Neue Aufgabe direkt einplanen …' });
     parts.push(h('form', { class: 'addform', onsubmit: async (e) => {
