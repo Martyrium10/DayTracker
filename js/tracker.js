@@ -709,7 +709,7 @@ export function sleepBand(min) {
   return 1;
 }
 
-function moodCurve(moods, energies, sleepQ = [], sleepMin = []) {
+function moodCurve(moods, energies, sleepQ = [], sleepMin = [], trend = 0) {
   const n = moods.length;
   const W = 30 + n * 20, H = 128, top = 10, bottom = 108, left = 24;
   const x = (i) => left + i * 20 + 10;
@@ -754,9 +754,69 @@ function moodCurve(moods, energies, sleepQ = [], sleepMin = []) {
     });
     svg.append(g);
   };
-  series(energies, 'ln-e', 'pt-e', 'g-energy');
-  series(moods, 'ln', 'pt', 'g-mood');
+  if (!trend) {
+    series(energies, 'ln-e', 'pt-e', 'g-energy');
+    series(moods, 'ln', 'pt', 'g-mood');
+    return svg;
+  }
+  // Trend: echte Punkte blass, darüber die geglättete Kurve als weiche Linie.
+  const trendLine = (vals, lineCls, ptCls, group) => {
+    const g = el('g', { class: group + ' is-trend' });
+    vals.forEach((v, i) => {
+      if (v != null) g.append(el('circle', { cx: x(i), cy: yv(v), r: 2.6, class: ptCls + ' faint' }));
+    });
+    const sm = smooth(vals, trend);
+    const pts = sm.map((v, i) => (v == null ? null : [x(i), yv(v)])).filter(Boolean);
+    if (pts.length > 1) g.append(el('path', { d: smoothPath(pts), class: lineCls + ' trend' }));
+    svg.append(g);
+  };
+  trendLine(energies, 'ln-e', 'pt-e', 'g-energy');
+  trendLine(moods, 'ln', 'pt', 'g-mood');
   return svg;
+}
+
+// ---------- Trendkurve (Glättung) ----------
+export const SMOOTH_KEY = 'dt_smooth'; // Stärke 1–5 (Einstellungen, pro Gerät)
+const CURVE_MODE_KEY = 'dt_curveMode'; // 'echt' | 'trend' (Umschalter am Graphen)
+// Stufe 1–5 → Breite der Glättung in Tagen (Sigma). Bewusst mild: Stufe 1 folgt den Tagen fast.
+const SMOOTH_SIGMA = [0, 0.35, 0.5, 0.7, 0.95, 1.3];
+export const getSmooth = () => {
+  const n = Number(localStorage.getItem(SMOOTH_KEY));
+  return n >= 1 && n <= 5 ? Math.round(n) : 2;
+};
+
+/** Gauß-Glättung über die Tage: Stärke = Breite in Tagen. Fehlende Tage zählen nicht mit,
+ *  werden aber zwischen zwei eingetragenen Tagen überbrückt. Außerhalb des ersten und letzten
+ *  Eintrags bleibt die Kurve leer. */
+export function smooth(vals, strength) {
+  const idx = vals.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0);
+  if (!idx.length) return vals.map(() => null);
+  const [lo, hi] = [idx[0], idx[idx.length - 1]];
+  const sigma = SMOOTH_SIGMA[strength] || strength;
+  const reach = Math.ceil(sigma * 3);
+  return vals.map((_, i) => {
+    if (i < lo || i > hi) return null;
+    let sw = 0, sv = 0;
+    for (let j = Math.max(0, i - reach); j <= Math.min(vals.length - 1, i + reach); j++) {
+      if (vals[j] == null) continue;
+      const w = Math.exp(-((i - j) ** 2) / (2 * sigma * sigma));
+      sw += w;
+      sv += w * vals[j];
+    }
+    return sw ? sv / sw : null;
+  });
+}
+
+/** Weiche Linie durch die Punkte (Catmull-Rom als kubische Bézier-Kurven). */
+function smoothPath(pts) {
+  let d = `M${pts[0][0]},${pts[0][1].toFixed(2)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(2)},${c1[1].toFixed(2)} ${c2[0].toFixed(2)},${c2[1].toFixed(2)} ${p2[0]},${p2[1].toFixed(2)}`;
+  }
+  return d;
 }
 
 const CURVE_KEY = 'dt_curveShow';
@@ -774,8 +834,40 @@ function curveBlock(moods, energies, sleepQ, sleepMin) {
   } catch {
     show = { mood: true, energy: true, sleep: true };
   }
-  const svg = moodCurve(moods, energies, sleepQ, sleepMin);
+  let mode = localStorage.getItem(CURVE_MODE_KEY) === 'trend' ? 'trend' : 'echt';
+  let svg = null;
   const apply = () => CURVE_PARTS.forEach(([k]) => svg.classList.toggle(`hide-${k}`, !show[k]));
+  const build = () => {
+    const next = moodCurve(moods, energies, sleepQ, sleepMin, mode === 'trend' ? getSmooth() : 0);
+    svg?.replaceWith(next);
+    svg = next;
+    apply();
+  };
+  build();
+  // Stärke der Glättung direkt unter der Legende, nur im Trend sichtbar (Wahl pro Gerät).
+  const range = h('input', { type: 'range', min: 1, max: 5, step: 1, value: getSmooth(), id: 'smooth-range', 'aria-label': 'Stärke der Glättung' });
+  range.oninput = () => {
+    localStorage.setItem(SMOOTH_KEY, range.value);
+    build();
+  };
+  const smoothRow = h('div', { class: 'small smooth-row', id: 'smooth-row', hidden: mode !== 'trend' },
+    h('span', { class: 'pmuted' }, 'Glättung: leicht'), range, h('span', { class: 'pmuted' }, 'stark'));
+  const modeBtns = h('div', { class: 'tseg curve-mode', id: 'curve-mode', role: 'group', 'aria-label': 'Echte Daten oder Trend' },
+    [['echt', 'Echt'], ['trend', 'Trend']].map(([v, label]) => {
+      const b = h('button', { type: 'button', 'data-mode': v, class: mode === v ? 'on' : '', 'aria-pressed': String(mode === v),
+        title: v === 'trend' ? 'Geglättete Kurve (Stärke unter Einstellungen)' : 'Echte Tageswerte' }, label);
+      b.onclick = () => {
+        mode = v;
+        localStorage.setItem(CURVE_MODE_KEY, v);
+        modeBtns.querySelectorAll('button').forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
+        });
+        smoothRow.hidden = v !== 'trend';
+        build();
+      };
+      return b;
+    }));
   const toggles = h('div', { class: 'curve-toggles', role: 'group', 'aria-label': 'Im Graphen zeigen' },
     CURVE_PARTS.map(([k, label]) => {
       const btn = h('button', { type: 'button', class: `ctoggle c-${k}`, 'data-part': k }, h('span', { class: 'swatch' }), label);
@@ -792,11 +884,11 @@ function curveBlock(moods, energies, sleepQ, sleepMin) {
       draw();
       return btn;
     }));
-  apply();
   return h('div', { class: 'pblock curve-block' },
-    h('h3', { class: 'hand' }, 'Verlauf'),
+    h('div', { class: 'curve-head' }, h('h3', { class: 'hand' }, 'Verlauf'), modeBtns),
     toggles,
     svg,
     h('div', { class: 'legend small sleep-legend' }, 'Schlaf: ',
-      h('i', { class: 'sq gut' }), 'gut ', h('i', { class: 'sq mittel' }), 'mittel ', h('i', { class: 'sq schlecht' }), 'schlecht'));
+      h('i', { class: 'sq gut' }), 'gut ', h('i', { class: 'sq mittel' }), 'mittel ', h('i', { class: 'sq schlecht' }), 'schlecht'),
+    smoothRow);
 }

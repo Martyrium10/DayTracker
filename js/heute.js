@@ -9,7 +9,7 @@ import * as sync from './sync.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './tracker.js';
-import { checkSvg, applyDone, plannedFor, doneOn, fmtDue } from './todos.js';
+import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, prioLevel, prioMark, prioClass } from './todos.js';
 import { isApp } from './native.js';
 import { photoCard } from './fotos.js';
 import {
@@ -174,7 +174,7 @@ function todayPage(day) {
     const list = plannedFor(tasks, day).sort((a, b) => Number(doneOn(a, day)) - Number(doneOn(b, day)) || a.order - b.order);
     const items = list.map((t) => {
       const done = doneOn(t, day);
-      const li = h('li', { class: 'todo' + (done ? ' done' : ''), 'data-id': t.id });
+      const li = h('li', { class: `todo ${prioClass(t)}` + (done ? ' done' : ''), 'data-id': t.id });
       const check = h('button', { class: 'tcheck' + (done ? ' on' : ''), type: 'button', 'aria-label': done ? 'Wieder öffnen' : 'Erledigt', 'aria-pressed': String(done),
         onclick: async () => {
           if (!done) {
@@ -190,7 +190,7 @@ function todayPage(day) {
         } }, checkSvg(t.id, done));
       const meta = [];
       if (t.due && !done) meta.push(h('span', { class: 'm-due' + (t.due < day ? ' overdue' : '') }, fmtDue(t.due) + (t.dueTime ? ` ${t.dueTime}` : '')));
-      if (t.prio === 'hoch' && !done) meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
+      if (!done) meta.push(...[prioMark(prioLevel(t))].filter(Boolean));
       if (t.repeat?.type) meta.push(h('span', {}, '↻'));
       li.append(h('div', { class: 'trow' }, check,
         h('a', { class: 'tmain', href: `#todos/aktiv/alle/${t.id}` }, h('div', { class: 'ttitle' }, t.title || '(ohne Titel)'), meta.length ? h('div', { class: 'tmeta' }, meta) : null),

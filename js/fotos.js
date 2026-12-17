@@ -138,10 +138,10 @@ async function fillMemory(el, day) {
       h('span', { class: 'ph-cap' }, 'Heute'));
   el.replaceChildren(
     h('h3', { class: 'hand' }, list.length ? 'Heute und an diesem Tag' : 'Heute'),
-    h('div', { class: 'ph-strip' }, todayTile, list.map(({ years, day: d, photos }) =>
-      h('button', { class: 'ph-mem', type: 'button', 'data-day': d, onclick: () => openViewer(d) },
+    h('div', { class: 'ph-strip' }, todayTile, list.map(({ years, day: d, photos, exact }) =>
+      h('button', { class: 'ph-mem' + (exact ? '' : ' near'), type: 'button', 'data-day': d, onclick: () => openViewer(d) },
         thumbPair(photos[0], { count: photos.length }),
-        h('span', { class: 'ph-cap' }, yearsText(years))))));
+        h('span', { class: 'ph-cap' }, yearsText(years) + (exact ? '' : ` · ${fmtDay(d, { day: 'numeric', month: 'numeric' })}`))))));
 }
 
 // ---------- Heute und Tracker ----------

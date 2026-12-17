@@ -68,10 +68,10 @@ public class TodosWidgetService extends RemoteViewsService {
             return r;
         }
 
-        /** „!! Hoch · Fällig morgen · ↻ · heute geplant“ */
+        /** „!! · Fällig morgen · ↻ · heute geplant“ (Priorität 1–5, 3 ohne Zeichen) */
         private String meta(JSONObject t) {
             StringBuilder sb = new StringBuilder();
-            if ("hoch".equals(t.optString("prio"))) sb.append("!! Hoch");
+            sb.append(prioMark(t.opt("prio")));
             String due = t.optString("due");
             if (!due.isEmpty()) {
                 if (sb.length() > 0) sb.append(" · ");
@@ -81,6 +81,20 @@ public class TodosWidgetService extends RemoteViewsService {
             if (t.optBoolean("repeat")) sb.append(sb.length() > 0 ? " · ↻" : "↻");
             if (t.optBoolean("planned")) sb.append(sb.length() > 0 ? " · heute" : "heute");
             return sb.toString();
+        }
+
+        private String prioMark(Object p) {
+            int n = 3;
+            if (p instanceof Number) n = ((Number) p).intValue();
+            else if ("hoch".equals(p)) n = 5;
+            else if ("niedrig".equals(p)) n = 2;
+            switch (n) {
+                case 5: return "!!";
+                case 4: return "!";
+                case 2: return "↓";
+                case 1: return "↓↓";
+                default: return "";
+            }
         }
 
         private String dueText(String due) {
