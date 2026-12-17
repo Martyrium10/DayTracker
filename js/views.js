@@ -18,7 +18,6 @@ import * as notify from './notify.js';
 import * as widget from './widget.js';
 import { isApp } from './native.js';
 import { themeChoice, bgChoice } from './theme.js';
-import { smoothSetting } from './tracker.js';
 import { PRIO_COLOR_KEY, prioColorOn, PRIO_LEVELS, prioMark, PRIO_STYLE_KEY, PRIO_STYLES, prioStyle } from './todos.js';
 import { placeOn, setPlaceOn } from './ort.js';
 import { demoOn, setDemoOn } from './demo.js';
@@ -38,7 +37,6 @@ function settings({ onLock }) {
     h('h2', {}, 'Einstellungen'),
     h('div', { class: 'card', id: 'theme-card' }, h('h3', {}, 'Darstellung'), h('p', { class: 'small muted' }, 'Gilt pro Gerät.'), themeChoice(),
       h('p', { class: 'small muted', style: 'margin:14px 0 6px' }, 'Hintergrund (nur im Dunkel-Modus)'), bgChoice()),
-    smoothSetting(),
     prioCard(),
     syncCard(),
     calendarCard(),
