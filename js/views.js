@@ -38,7 +38,8 @@ const SETTING_GROUPS = [
   ['design', 'Design', 'Aussehen der App auf diesem Gerät'],
   ['hinweise', 'Benachrichtigungen', 'Abendroutine, Tagesfoto-Erinnerung und Tagesübersicht'],
   ['sync', 'Sync', 'Google-Abgleich, Kalender und BeReal-Import'],
-  ['sicherheit', 'Sicherheit', 'Passwort, Ort und Gerät sperren'],
+  ['sicherheit', 'Sicherheit', 'Passwort und Gerät sperren'],
+  ['sonstiges', 'Sonstiges', 'Weitere Einstellungen'],
   ['test', 'Test', 'Zum Ausprobieren'],
 ];
 
@@ -56,7 +57,9 @@ function settingCards(id, onLock) {
     case 'sync':
       return [syncCard(), calendarCard(), isApp() ? null : importCard()];
     case 'sicherheit':
-      return [passwordCard(), photoPlaceCard(), deviceCard(onLock)];
+      return [passwordCard(), deviceCard(onLock)];
+    case 'sonstiges':
+      return [photoPlaceCard()];
     case 'test':
       return [demoCard()];
     default:
