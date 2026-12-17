@@ -779,7 +779,7 @@ function moodCurve(moods, energies, sleepQ = [], sleepMin = [], trend = 0) {
 export const SMOOTH_KEY = 'dt_smooth'; // Stärke 1–5 (Einstellungen, pro Gerät)
 const CURVE_MODE_KEY = 'dt_curveMode'; // 'echt' | 'trend' (Umschalter am Graphen)
 // Stufe 1–5 → Breite der Glättung in Tagen (Sigma). Bewusst mild: Stufe 1 folgt den Tagen fast.
-const SMOOTH_SIGMA = [0, 0.6, 0.9, 1.3, 1.8, 2.5];
+const SMOOTH_SIGMA = [0, 0.35, 0.5, 0.7, 0.95, 1.3];
 export const getSmooth = () => {
   const n = Number(localStorage.getItem(SMOOTH_KEY));
   return n >= 1 && n <= 5 ? Math.round(n) : 2;
