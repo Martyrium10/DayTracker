@@ -6,7 +6,7 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
-import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, todoDemo, addDays, logicalToday } from './todos.js';
+import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, todoDemo, addDays, logicalToday, prioLevel, prioMark } from './todos.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { demoOn, demoState } from './demo.js';
@@ -411,7 +411,7 @@ export function todoPicker(D, tasks, { onChange } = {}) {
     const on = t.planned === D;
     const meta = [];
     if (t.due) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' overdue' : '') }, fmtDue(t.due)));
-    if (t.prio === 'hoch') meta.push(h('span', { class: 'm-prio hoch' }, '!! Hoch'));
+    meta.push(...[prioMark(prioLevel(t))].filter(Boolean));
     if (t.repeat?.type) meta.push(h('span', {}, '↻'));
     return h('li', {},
       h('button', { type: 'button', class: 'pick' + (on ? ' on' : ''), 'data-id': t.id, 'aria-pressed': String(on), onclick: () => toggle(t) },

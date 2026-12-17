@@ -17,7 +17,9 @@ import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
 import * as widget from './widget.js';
 import { isApp } from './native.js';
-import { themeChoice } from './theme.js';
+import { themeChoice, bgChoice } from './theme.js';
+import { smoothSetting } from './tracker.js';
+import { PRIO_COLOR_KEY, prioColorOn, PRIO_LEVELS, prioMark } from './todos.js';
 import { placeOn, setPlaceOn } from './ort.js';
 import { demoOn, setDemoOn } from './demo.js';
 
@@ -34,7 +36,10 @@ export const views = {
 function settings({ onLock }) {
   return h('section', {},
     h('h2', {}, 'Einstellungen'),
-    h('div', { class: 'card', id: 'theme-card' }, h('h3', {}, 'Darstellung'), h('p', { class: 'small muted' }, 'Gilt pro Gerät.'), themeChoice()),
+    h('div', { class: 'card', id: 'theme-card' }, h('h3', {}, 'Darstellung'), h('p', { class: 'small muted' }, 'Gilt pro Gerät.'), themeChoice(),
+      h('p', { class: 'small muted', style: 'margin:14px 0 6px' }, 'Hintergrund (nur im Dunkel-Modus)'), bgChoice()),
+    smoothSetting(),
+    prioCard(),
     syncCard(),
     calendarCard(),
     eveningCard(),
@@ -59,6 +64,17 @@ function settings({ onLock }) {
       h('p', { class: 'small muted' }, `Version ${APP_VERSION}`)
     )
   );
+}
+
+function prioCard() {
+  const box = h('input', { type: 'checkbox', id: 'prio-color', checked: prioColorOn() });
+  box.onchange = () => (box.checked ? localStorage.setItem(PRIO_COLOR_KEY, '1') : localStorage.removeItem(PRIO_COLOR_KEY));
+  return h('div', { class: 'card', id: 'prio-card' },
+    h('h3', {}, 'To-dos: Priorität'),
+    h('p', { class: 'small muted' }, 'Stufen: ',
+      PRIO_LEVELS.slice().reverse().flatMap(([v, label], i) => [i ? ' · ' : '', prioMark(v, true), ` ${label}`])),
+    h('label', { class: 'check', for: 'prio-color' }, box, 'Aufgaben nach Priorität farbig hinterlegen'),
+    h('p', { class: 'small muted' }, 'Leichter Farbton und Streifen links, Normal bleibt ohne Farbe. Gilt pro Gerät.'));
 }
 
 function demoCard() {

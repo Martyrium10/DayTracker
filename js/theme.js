@@ -5,6 +5,18 @@ import { h } from './ui.js';
 import { systemBars } from './native.js';
 
 const KEY = 'dt_theme';
+const BG_KEY = 'dt_bg';
+// Hintergründe (nur im Dunkel-Modus). base = Grundfarbe unter dem Verlauf (auch Statusleiste).
+export const BACKGROUNDS = [
+  ['standard', 'Standard', '#16171a'],
+  ['fokus', 'Fokus', '#030023'],
+  ['nachtblau', 'Nachtblau', '#010814'],
+  ['wald', 'Wald', '#020c08'],
+];
+export const getBg = () => {
+  const v = localStorage.getItem(BG_KEY);
+  return BACKGROUNDS.some(([id]) => id === v) ? v : 'standard';
+};
 const OLD_KEY = 'dt_trackerTheme';
 
 export const getTheme = () => ((localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY)) === 'light' ? 'light' : 'dark');
@@ -18,9 +30,12 @@ export function paperTheme(paper) {
 
 export function applyTheme() {
   const light = getTheme() === 'light';
-  document.documentElement.classList.toggle('light', light);
+  const bg = getBg();
+  const root = document.documentElement;
+  root.classList.toggle('light', light);
+  for (const [id] of BACKGROUNDS) root.classList.toggle(`bg-${id}`, !light && id === bg && id !== 'standard');
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', light ? 'light' : 'dark');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f3ef' : '#16171a');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f3ef' : BACKGROUNDS.find(([id]) => id === bg)[2]);
   document.querySelectorAll('.paper').forEach(paperTheme);
   systemBars(light);
 }
@@ -37,6 +52,25 @@ export function themeChoice() {
     return b;
   };
   const wrap = h('div', { class: 'row tight' }, mk('dark', '☾ Dunkel'), mk('light', '☀ Hell'));
+  return wrap;
+}
+
+/** Auswahl Hintergrund für die Einstellungen (Vorschau als kleines Feld). */
+export function bgChoice() {
+  const wrap = h('div', { class: 'row tight bg-choice', id: 'bg-choice' });
+  for (const [id, label] of BACKGROUNDS) {
+    const b = h('button', { class: 'btn small bg-opt' + (getBg() === id ? ' on' : ''), type: 'button', id: `bg-${id}`, 'aria-pressed': String(getBg() === id) },
+      h('span', { class: `bg-swatch sw-${id}` }), label);
+    b.onclick = () => {
+      localStorage.setItem(BG_KEY, id);
+      applyTheme();
+      wrap.querySelectorAll('button').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+    };
+    wrap.append(b);
+  }
   return wrap;
 }
 
