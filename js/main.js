@@ -8,6 +8,7 @@ import { views } from './views.js';
 import { reminderBar } from './todos.js';
 import { eveningBar } from './heute.js';
 import { applyTheme } from './theme.js';
+import { applySymbol, syncAppSymbol } from './symbol.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
 import { initNotify, listenTaps } from './notify.js';
@@ -47,6 +48,8 @@ let started = false;
 
 async function boot() {
   applyTheme();
+  applySymbol();
+  syncAppSymbol();
   listenTaps();
   listenOpen();
   if (!crypto.subtle) {
@@ -124,7 +127,7 @@ function render() {
   const gearTop = h('a', { href: '#einstellungen', class: 'gear-top' + (name === 'einstellungen' ? ' active' : ''), 'aria-label': 'Einstellungen', id: 'gear-top' }, icon('einstellungen'));
   mount(
     h('div', {},
-      h('header', { class: 'top' }, h('h1', {}, 'Day', h('span', {}, 'Tracker')), nav, syncPill(), gearTop),
+      h('header', { class: 'top' }, h('h1', {}, 'Tag', h('span', {}, 'werk')), nav, syncPill(), gearTop),
       reminderBar(),
       eveningBar(),
       demoBar(),

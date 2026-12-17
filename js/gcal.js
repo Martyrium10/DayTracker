@@ -65,7 +65,7 @@ async function connectDevice() {
   if (!Cal()) throw new Error('Kalender-Baustein fehlt in dieser App-Version.');
   const r = await Cal().requestPermissions({ permissions: ['readCalendar'] });
   if (r.readCalendar !== 'granted') {
-    throw new Error('Kalender-Zugriff nicht erlaubt. Ändern in Android: Einstellungen → Apps → DayTracker → Berechtigungen → Kalender.');
+    throw new Error('Kalender-Zugriff nicht erlaubt. Ändern in Android: Einstellungen → Apps → Tagwerk → Berechtigungen → Kalender.');
   }
   localStorage.setItem(ON_KEY, '1');
   cache.clear();

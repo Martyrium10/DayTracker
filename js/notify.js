@@ -187,7 +187,7 @@ export async function reschedule() {
 export async function test() {
   await channels();
   await LN().schedule({ notifications: [{
-    id: TEST_ID, title: 'DayTracker', body: 'So sehen Benachrichtigungen aus.', channelId: 'erinnerungen',
+    id: TEST_ID, title: 'Tagwerk', body: 'So sehen Benachrichtigungen aus.', channelId: 'erinnerungen',
     schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, extra: { hash: '#einstellungen' }, ...STYLE,
   }] });
 }

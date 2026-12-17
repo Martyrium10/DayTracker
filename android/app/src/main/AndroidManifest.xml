@@ -4,9 +4,9 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_tw_10"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@mipmap/ic_tw_10"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
@@ -17,13 +17,130 @@
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true">
+        </activity>
 
+        <!-- App-Symbol wählbar (Einstellungen → Design): pro Symbol ein Startbildschirm-Eintrag,
+             immer genau einer eingeschaltet (AppSymbolPlugin). Standard: Symbol 10. -->
+        <activity-alias
+            android:name=".Symbol1"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_1"
+            android:roundIcon="@mipmap/ic_tw_1"
+            android:enabled="false"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol2"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_2"
+            android:roundIcon="@mipmap/ic_tw_2"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol3"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_3"
+            android:roundIcon="@mipmap/ic_tw_3"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol4"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_4"
+            android:roundIcon="@mipmap/ic_tw_4"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol5"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_5"
+            android:roundIcon="@mipmap/ic_tw_5"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol6"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_6"
+            android:roundIcon="@mipmap/ic_tw_6"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol7"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_7"
+            android:roundIcon="@mipmap/ic_tw_7"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol8"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_8"
+            android:roundIcon="@mipmap/ic_tw_8"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol9"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_9"
+            android:roundIcon="@mipmap/ic_tw_9"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Symbol10"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_tw_10"
+            android:roundIcon="@mipmap/ic_tw_10"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Widgets „Heute“ und „To-dos“, Tagesübersicht (eigener Baustein, siehe DayWidgetPlugin) -->
         <receiver

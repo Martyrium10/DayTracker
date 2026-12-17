@@ -1,6 +1,6 @@
 {
-  "name": "DayTracker",
-  "short_name": "DayTracker",
+  "name": "Tagwerk",
+  "short_name": "Tagwerk",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

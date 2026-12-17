@@ -1,6 +1,6 @@
 {
   "appId": "io.github.martyrium10.daytracker",
-  "appName": "DayTracker",
+  "appName": "Tagwerk",
   "webDir": "www",
   "android": {
     "backgroundColor": "#16171a"

@@ -8,7 +8,7 @@ import * as drive from './drive.js';
 import * as sync from './sync.js';
 import { isApp } from './native.js';
 
-const logo = () => h('div', { class: 'logo' }, 'Day', h('span', {}, 'Tracker'));
+const logo = () => h('div', { class: 'logo' }, 'Tag', h('span', {}, 'werk'));
 
 /** Zeigt den passenden Bildschirm; ruft onReady() auf, sobald entsperrt. */
 export async function showGate(onReady) {
@@ -81,8 +81,8 @@ function showRecovery(recoveryKey, onDone) {
   const go = h('button', { class: 'btn primary', disabled: true, onclick: onDone }, 'Fertig');
   ok.addEventListener('change', () => (go.disabled = !ok.checked));
   const download = () => {
-    const text = `DayTracker – Notfallschlüssel\n\n${shown}\n\nErstellt am ${new Date().toLocaleDateString('de-DE')}.\nSicher aufbewahren (ausdrucken oder Passwort-Manager). Nicht in die Cloud legen.\n`;
-    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: 'DayTracker-Notfallschluessel.txt' });
+    const text = `Tagwerk – Notfallschlüssel\n\n${shown}\n\nErstellt am ${new Date().toLocaleDateString('de-DE')}.\nSicher aufbewahren (ausdrucken oder Passwort-Manager). Nicht in die Cloud legen.\n`;
+    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: 'Tagwerk-Notfallschluessel.txt' });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
@@ -181,7 +181,7 @@ async function join(onReady) {
   const msg = msgLine();
   const signBtn = h('button', { class: 'btn primary' }, 'Mit Google anmelden');
   const card = h('div', { class: 'card' },
-    h('h3', {}, 'Mit bestehendem DayTracker verbinden'),
+    h('h3', {}, 'Mit bestehendem Tagwerk verbinden'),
     h('p', { class: 'small muted' }, 'Melde dich mit demselben Google-Konto an wie auf dem anderen Gerät.'),
     h('div', { class: 'row' }, signBtn, h('button', { class: 'btn', onclick: () => welcome(onReady) }, 'Zurück')),
     msg
@@ -192,7 +192,7 @@ async function join(onReady) {
       await drive.signIn({ consent: true });
       msg.show('Suche Daten in Google Drive …');
       const keyfile = await sync.fetchRemoteKeyfile();
-      if (!keyfile) throw new Error('In diesem Google-Konto ist noch kein DayTracker eingerichtet.');
+      if (!keyfile) throw new Error('In diesem Google-Konto ist noch kein Tagwerk eingerichtet.');
       askPassword(keyfile);
     })
   );
