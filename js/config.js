@@ -64,6 +64,9 @@ export function allHabits(day) {
   return ordered(both);
 }
 
+// Überschriften im Monatstracker: Umschalter oben, der zweite Name auch als Spalte für alle kleinen zusammen.
+export const MONTH_NAMES = { gross: 'Gewohnheiten', klein: 'Routinen' };
+
 // Höchstpunktzahl pro Tag (voll = 1, halb = 0,5). Man muss nicht alles machen:
 // Mehr Punkte als das Maximum werden nicht gezählt. Feste Zahl (nicht an die Anzahl gekoppelt).
 export const MAX_POINTS = 7;

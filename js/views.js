@@ -10,7 +10,6 @@ import { kalenderView } from './kalender.js';
 import { mehrView } from './mehr.js';
 import { packlisteView } from './packliste.js';
 import { miniView } from './mini.js';
-import { miniMonth } from './minimonat.js';
 import { habitOrderCard } from './reihenfolge.js';
 import { notizenView } from './notizen.js';
 import { fotosView, importCard } from './fotos.js';
@@ -33,7 +32,7 @@ export const views = {
   kalender: ({ args }) => kalenderView(args),
   mehr: () => mehrView(),
   packliste: ({ args }) => packlisteView(args),
-  mini: ({ args }) => (args[0] === 'monat' ? miniMonth(args[1]) : miniView(args)),
+  mini: ({ args }) => miniView(args),
   tracker: ({ args }) => trackerView(args),
   todos: ({ args }) => todosView(args),
   notizen: ({ args }) => notizenView(args),

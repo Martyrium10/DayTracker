@@ -7,14 +7,14 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import * as sync from './sync.js';
-import { habitsFor, MAX_POINTS } from './config.js';
+import { habitsFor, MAX_POINTS, MONTH_NAMES } from './config.js';
 import { hatch, seeded } from './pen.js';
 import { paperTheme } from './theme.js';
 import { trackerPhotos } from './fotos.js';
 import { demoOn } from './demo.js';
 import { demoTags } from './plan.js';
 import { loadMini, miniShare, miniDot } from './mini.js';
-import { monthQuota } from './minimonat.js';
+import { monthQuota, miniMonth } from './minimonat.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
@@ -100,10 +100,17 @@ export function sleepMinutes(prevSleep, wake) {
 export const fmtDuration = (m) => (m == null ? '' : `${Math.floor(m / 60)}:${pad(m % 60)} h`);
 
 // ---------- Darstellung ----------
-function modeSwitch(mode, day, month) {
+export function modeSwitch(mode, day, month) {
   return h('div', { class: 'seg' },
     h('a', { href: `#tracker/tag/${day}`, class: mode === 'tag' ? 'on' : '' }, 'Tag'),
     h('a', { href: `#tracker/monat/${month}`, class: mode === 'monat' ? 'on' : '' }, 'Monat'));
+}
+
+/** Umschalter im Monat: große Gewohnheiten ↔ kleine (eigener Monatstracker, js/minimonat.js). */
+export function kindSwitch(kind, month) {
+  return h('div', { class: 'seg', id: 'kind-switch' },
+    h('a', { href: `#tracker/monat/${month}`, class: kind === 'gross' ? 'on' : '' }, MONTH_NAMES.gross),
+    h('a', { href: `#tracker/klein/${month}`, class: kind === 'klein' ? 'on' : '' }, MONTH_NAMES.klein));
 }
 
 /** Kästchen; voll/halb mit Stift-Schraffur. seed = Datum + Gewohnheit (gleiche Striche bei jedem Zeichnen). */
@@ -140,6 +147,7 @@ function onSynced(el, fn) {
 // ---------- Einstieg ----------
 export function trackerView(args = []) {
   const [mode, param] = args;
+  if (mode === 'klein') return miniMonth(param);
   if (mode !== 'tag') { // Reiter öffnet mit dem aktuellen Monat
     const ym = validMonth(param) ? param : today().slice(0, 7);
     return monthPage(ym);
@@ -428,7 +436,7 @@ function monthPage(ym) {
   const dayLink = t.startsWith(ym) ? t : `${ym}-01`;
 
   paper.append(
-    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym)),
+    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym), kindSwitch('gross', ym)),
     h('div', { class: 'pnav' },
       h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, -1)}`, 'aria-label': 'Vorheriger Monat', id: 'prev-month' }, '‹'),
       h('h2', { class: 'hand ptitle month-title' }, h('span', { class: 'accent' }, monthName.toUpperCase()), ' ', h('span', {}, String(y).slice(2))),
@@ -464,7 +472,7 @@ function monthPage(ym) {
     const shares = dayIds.map((id) => miniShare(minis, id));
     const openMini = (e) => {
       e.stopPropagation(); // nicht zusätzlich die Tagesseite öffnen
-      location.hash = `#mini/monat/${ym}`;
+      location.hash = `#tracker/klein/${ym}`;
     };
     const hasMini = shares.some(Boolean);
     const rows = [];
@@ -497,7 +505,7 @@ function monthPage(ym) {
           weekCell(date, d, daysIn, ratings))
       );
     }
-    const miniFoot = monthQuota(ym, minis, dayIds, 'Kleine');
+    const miniFoot = monthQuota(ym, minis, dayIds, MONTH_NAMES.klein);
     miniFoot.classList.add('mcell');
     miniFoot.onclick = openMini;
     const table = h('table', { class: 'month', id: 'month-table' },
@@ -506,7 +514,7 @@ function monthPage(ym) {
           h('th', {}, ''),
           h('th', { class: 'dtext' }, ''),
           habits.map((hb) => h('th', { class: 'vhead', title: hb.hint ? `${hb.label}: ${hb.hint}` : hb.label }, h('span', {}, hb.label))),
-          hasMini ? h('th', { class: 'vhead mcell', title: 'Kleine Gewohnheiten (zählen nicht zu den Punkten)', onclick: openMini }, h('span', {}, h('a', { href: `#mini/monat/${ym}` }, 'Kleine'))) : null,
+          hasMini ? h('th', { class: 'vhead mcell', title: 'Kleine Gewohnheiten (zählen nicht zu den Punkten)', onclick: openMini }, h('span', {}, h('a', { href: `#tracker/klein/${ym}` }, MONTH_NAMES.klein))) : null,
           h('th', { class: 'arrowhead', title: 'Aufstehzeit' }, '↑'),
           h('th', { class: 'arrowhead', title: 'Schlafenszeit' }, '↓'),
           h('th', { class: 'arrowhead', title: 'Schlafdauer (Stunden:Minuten)' }, '☾'),

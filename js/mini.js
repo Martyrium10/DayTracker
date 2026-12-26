@@ -5,8 +5,8 @@
 // Änderungen (andere Wochentage) alte Tage nicht verfälschen.
 // Bereich „minigruppe“: selbst angelegte Kategorien { name, order, gone }; part = ID der Kategorie. Die Startkategorien
 // (GROUPS) gelten, bis ein Eintrag mit ihrer ID gespeichert ist.
-// Erinnerungen am Handy: Java-Baustein MiniReminder. Adressen: #mini, #mini/neu, #mini/kategorien, #mini/<id>,
-// #mini/monat/<JJJJ-MM> (minimonat.js).
+// Erinnerungen am Handy: Java-Baustein MiniReminder. Adressen: #mini, #mini/neu, #mini/kategorien, #mini/<id>;
+// Monat: #tracker/klein/<JJJJ-MM> (minimonat.js).
 
 import { h } from './ui.js';
 import { store, onChange } from './store.js';
@@ -332,7 +332,7 @@ function overview(root, { habits, days, groups }) {
   root.replaceChildren(...[
     h('a', { class: 'pk-back', href: '#mehr' }, '‹ Mehr'),
     h('div', { class: 'pk-row' }, h('h2', {}, 'Kleine Gewohnheiten'), h('a', { class: 'btn small', href: '#mini/neu', id: 'mini-new' }, '＋ Neu')),
-    h('p', { class: 'mini-links' }, h('a', { class: 'btn small', href: '#mini/monat', id: 'mini-month-link' }, 'Monatstracker'), ' ',
+    h('p', { class: 'mini-links' }, h('a', { class: 'btn small', href: '#tracker/klein', id: 'mini-month-link' }, 'Monatstracker'), ' ',
       h('a', { class: 'btn small', href: '#mini/kategorien', id: 'mini-groups' }, 'Kategorien bearbeiten')),
     h('p', { class: 'muted small' }, 'Zählen nicht zu den Punkten. Antippen zum Ändern; abgehakt wird auf Heute oder in der Abendroutine.'),
     permissionHint(),

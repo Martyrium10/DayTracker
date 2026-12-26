@@ -1,4 +1,4 @@
-// Monatstracker der kleinen Gewohnheiten (Mehr → Kleine Gewohnheiten → Monat), Adresse #mini/monat/JJJJ-MM.
+// Monatstracker der kleinen Gewohnheiten: Tracker → Monat, Umschalter oben. Adresse #tracker/klein/JJJJ-MM.
 // Zeile pro Tag, Spalte pro Gewohnheit, nach Kategorien geordnet. Kreise bis heute lassen sich antippen.
 
 import { h } from './ui.js';
@@ -6,7 +6,7 @@ import { logicalToday } from './plan.js';
 import { paperTheme } from './theme.js';
 import { hatch } from './pen.js';
 import { loadMini, dueOn, miniShare, miniDot, miniCounts, tick, keepFresh } from './mini.js';
-import { quotaCell } from './tracker.js';
+import { quotaCell, modeSwitch, kindSwitch } from './tracker.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -17,7 +17,7 @@ export function miniMonth(param) {
   const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${ym}-${pad(i + 1)}`);
   const other = (by) => {
     const d = new Date(y, m - 1 + by, 1);
-    return `#mini/monat/${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+    return `#tracker/klein/${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
   };
   const monthName = new Date(y, m - 1, 1).toLocaleDateString('de-DE', { month: 'long' });
   const paper = h('section', { class: 'paper', id: 'mini-month' });
@@ -25,15 +25,14 @@ export function miniMonth(param) {
   const body = h('div', { class: 'pbody' }, h('p', { class: 'pmuted' }, 'Lade …'));
   paper.append(
     h('div', { class: 'ptools' },
-      h('div', { class: 'seg' }, h('a', { href: '#mini', id: 'mm-week' }, 'Woche'), h('a', { href: `#mini/monat/${ym}`, class: 'on' }, 'Monat')),
-      h('a', { class: 'pbtn small', href: `#tracker/monat/${ym}`, id: 'mm-big' }, 'Großer Tracker')),
+      modeSwitch('monat', today.startsWith(ym) ? today : `${ym}-01`, ym), kindSwitch('klein', ym)),
     h('div', { class: 'pnav' },
       h('a', { class: 'pbtn', href: other(-1), 'aria-label': 'Vorheriger Monat', id: 'mm-prev' }, '‹'),
       h('h2', { class: 'hand ptitle month-title' }, h('span', { class: 'accent' }, monthName.toUpperCase()), ' ', h('span', {}, String(y).slice(2))),
       h('a', { class: 'pbtn', href: other(1), 'aria-label': 'Nächster Monat', id: 'mm-next' }, '›'),
-      ym === today.slice(0, 7) ? null : h('a', { class: 'pbtn', href: '#mini/monat' }, 'Dieser Monat')),
-    h('p', { class: 'hand mm-sub' }, 'Kleine Gewohnheiten'),
-    body);
+      ym === today.slice(0, 7) ? null : h('a', { class: 'pbtn', href: '#tracker/klein' }, 'Dieser Monat')),
+    body,
+    h('p', { class: 'mm-edit' }, h('a', { class: 'pbtn small', href: '#mini', id: 'mm-week' }, 'Wochenansicht und Bearbeiten')));
 
   async function load() {
     const data = await loadMini({ month: true });

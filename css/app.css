@@ -1240,7 +1240,10 @@ table.month td.mcell, table.month th.mcell { cursor: pointer; }
 table.month .mcell a { color: inherit; text-decoration: none; }
 table.month .mcell:hover { background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
 /* Monatstracker der kleinen Gewohnheiten */
-.mm-sub { margin: 0; text-align: center; font-size: 1.5rem; line-height: 1.1; color: var(--p-muted); }
+.mm-edit { text-align: center; margin: 16px 0 0; }
+/* Umschalter Tag/Monat und Art nebeneinander, am schmalen Handy umbrechend */
+.ptools { flex-wrap: wrap; }
+@media (max-width: 420px) { .ptools .seg a { padding: 4px 11px; } }
 table.mini-month { width: auto; margin: 0 auto; }
 table.mini-month .vhead { height: auto; width: 46px; min-width: 38px; }
 table.mini-month .vhead span { max-height: 170px; overflow: hidden; text-overflow: ellipsis; }
