@@ -1245,6 +1245,7 @@ table.mini-month { width: auto; margin: 0 auto; }
 table.mini-month .vhead { height: auto; width: 46px; min-width: 38px; }
 table.mini-month .vhead span { max-height: 170px; overflow: hidden; text-overflow: ellipsis; }
 table.mini-month tbody tr { cursor: default; }
+table.mini-month tbody td { height: 31px; }
 table.mini-month .dnum { padding-right: 12px; }
 table.mini-month .gfirst { border-left: 1px solid var(--p-muted); }
 table.mini-month .mm-groups th { border-bottom: 0; padding: 2px 8px 8px; color: var(--p-accent); font-size: 0.85rem; text-align: center; }
