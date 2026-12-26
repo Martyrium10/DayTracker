@@ -1144,13 +1144,27 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .symbol-opt.on { border-color: var(--accent, #a37bf5); background: rgba(163, 123, 245, 0.12); }
 .light .symbol-opt:hover { background: rgba(0, 0, 0, 0.05); }
 
-/* Mehr: Kacheln für seltener gebrauchte Funktionen */
-.more-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.more-tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 16px; color: var(--text); text-decoration: none; min-width: 0; }
-.more-tile:hover { border-color: var(--accent); }
-.more-tile .ticon { display: block; width: 34px; height: 34px; color: var(--accent); margin-bottom: 12px; }
-.more-tile b { display: block; margin-bottom: 3px; }
-.more-tile .small { overflow-wrap: anywhere; }
+/* Mehr: 3×3-Raster mit allen Tabs, lila = nur hier erreichbar */
+.more-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 560px; }
+.more-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 104px; padding: 12px 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; color: var(--text); text-decoration: none;
+  text-align: center; font-size: 0.84rem; line-height: 1.2; -webkit-tap-highlight-color: transparent;
+}
+.more-tile span { max-width: 100%; overflow-wrap: break-word; }
+.more-tile:hover, .more-tile:focus-visible { border-color: var(--accent); }
+.more-tile .ticon { width: 30px; height: 30px; color: var(--muted); }
+.more-tile.only { background: linear-gradient(315deg, #4a2a94, #7c4ddb); border-color: #a37bf5; color: #fff; font-weight: 600; }
+.more-tile.only:hover, .more-tile.only:focus-visible { border-color: #fff; }
+.more-tile.only .ticon { color: #fff; }
+@media (min-width: 641px) {
+  .more-tile { min-height: 130px; font-size: 0.95rem; }
+  .more-tile .ticon { width: 36px; height: 36px; }
+  /* Leiste am PC: 3×3-Punkte statt des Wortes „Mehr“ */
+  nav.tabs a[href='#mehr'] { display: inline-flex; align-items: center; }
+  nav.tabs a[href='#mehr'] .ticon { display: block; width: 20px; height: 20px; }
+  nav.tabs a[href='#mehr'] .tab-label { display: none; }
+}
 
 /* Packliste */
 .pk-back { display: inline-block; color: var(--muted); text-decoration: none; font-size: 0.9rem; padding: 4px 0; margin-bottom: 6px; }

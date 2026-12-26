@@ -106,7 +106,7 @@ function render() {
   const activeTab = MORE_PAGES.includes(name) ? 'mehr' : name;
   const nav = h('nav', { class: 'tabs' },
     TABS.map(([id, label]) =>
-      h('a', { href: `#${id}`, class: id === activeTab ? 'active' : '', 'aria-label': label },
+      h('a', { href: `#${id}`, class: id === activeTab ? 'active' : '', 'aria-label': label, title: id === 'mehr' ? label : null },
         id === 'einstellungen' ? [h('span', { class: 'gear', 'aria-hidden': 'true' }, '⚙'), h('span', { class: 'tab-label' }, label)]
           : [svgIcon(id), h('span', { class: 'tab-label' }, label)])
     ));
@@ -119,7 +119,7 @@ function render() {
       reminderBar(),
       eveningBar(),
       demoBar(),
-      h('main', { class: ['tracker', 'heute', 'kalender', 'notizen', 'fotos'].includes(name) ? 'wide' : '' }, views[name]({ onLock: lock, args }))
+      h('main', { class: ['tracker', 'heute', 'kalender', 'notizen', 'fotos'].includes(name) ? 'wide' : '' }, views[name]({ onLock: lock, args, tabs: TABS }))
     )
   );
 }
