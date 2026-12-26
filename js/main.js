@@ -1,5 +1,6 @@
 // Start der App: entsperren, dann Navigation über #hash.
 
+import { demoNight } from './demo.js';
 import { h, mount, svgIcon } from './ui.js';
 import { meta } from './db.js';
 import { keyring } from './store.js';
@@ -88,7 +89,7 @@ function syncPill() {
 function demoBar() {
   if (!demoOn()) return null;
   return h('div', { class: 'banner demo demo-bar', id: 'demo-banner' },
-    h('span', {}, 'Beispieldaten an: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Daten bleiben unberührt.'),
+    h('span', {}, demoNight() ? h('strong', {}, 'Beispiel um 0:30 Uhr. ') : null, 'Beispieldaten an: nur zum Anschauen und Ausprobieren. Nichts davon wird gespeichert oder abgeglichen, deine echten Daten bleiben unberührt.'),
     h('button', { class: 'btn small', type: 'button', id: 'demo-off', onclick: () => {
       setDemoOn(false);
       render();

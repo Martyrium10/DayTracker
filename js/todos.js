@@ -10,7 +10,7 @@ import { store, onChange } from './store.js';
 import * as sync from './sync.js';
 import { TODO_LISTS } from './config.js';
 import { seeded } from './pen.js';
-import { demoState } from './demo.js';
+import { demoState, demoNight } from './demo.js';
 
 export const COLL = 'todo';
 export const LIST_COLL = 'todoliste';
@@ -165,7 +165,7 @@ export const logicalDay = (at = Date.now()) => {
 };
 export const logicalToday = () => logicalDay();
 /** Nach Mitternacht, aber vor dem Tageswechsel: „heute“ und „morgen“ wären missverständlich. */
-export const isNight = () => new Date().getHours() < DAY_START_HOUR;
+export const isNight = () => !!demoNight() || new Date().getHours() < DAY_START_HOUR;
 export const weekday = (s, style = 'long') => parseDay(s).toLocaleDateString('de-DE', { weekday: style }).replace('.', '');
 const nowLocal = () => {
   const d = new Date();

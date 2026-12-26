@@ -466,7 +466,7 @@ export function todoPicker(D, tasks, { onChange } = {}) {
 const nowDayMin = () => {
   const d = new Date();
   const m = d.getHours() * 60 + d.getMinutes();
-  return isNight() ? m + 1440 : m; // 0–5 Uhr gehört noch zum Vortag
+  return d.getHours() < DAY_START_HOUR ? m + 1440 : m; // 0–5 Uhr gehört noch zum Vortag
 };
 const hmOf = (m) => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
 const relStart = () => Math.floor(nowDayMin() / 30) * 30 - 30;

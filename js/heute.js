@@ -12,6 +12,7 @@ import { HABITS } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown, prioLevel, prioMark, prioClass } from './todos.js';
 import { isApp } from './native.js';
+import { demoNight } from './demo.js';
 import { photoCard } from './fotos.js';
 import {
   isDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
@@ -365,15 +366,16 @@ function eveningView(step, wanted) {
  */
 function dayNote(day, linkTo) {
   const now = new Date();
+  const clock = demoNight() || fmtClock(now);
   const cur = logicalToday();
   const changed = day !== cur;
-  if (now.getHours() >= 12 && !changed) return null;
+  if (now.getHours() >= 12 && !isNight() && !changed) return null;
   const other = changed ? cur : otherDay();
   const text = changed
     ? [`Du schließt ${weekday(day)} ab.`, `Vorgeschlagen war ${weekday(cur)}.`]
     : isNight()
-      ? [`${fmtClock(now)} Uhr, zählt noch zu ${weekday(cur)}.`, `${weekday(addDays(cur, 1))} beginnt um ${DAY_START_HOUR} Uhr.`]
-      : [`${fmtClock(now)} Uhr, zählt schon zu ${weekday(cur)}.`, `${weekday(addDays(cur, -1))} endete um ${DAY_START_HOUR} Uhr.`];
+      ? [`${clock} Uhr, zählt noch zu ${weekday(cur)}.`, `${weekday(addDays(cur, 1))} beginnt um ${DAY_START_HOUR} Uhr.`]
+      : [`${clock} Uhr, zählt schon zu ${weekday(cur)}.`, `${weekday(addDays(cur, -1))} endete um ${DAY_START_HOUR} Uhr.`];
   return h('div', { class: 'day-note', id: 'day-note' },
     h('span', {}, h('strong', {}, text[0]), h('br'), text[1]),
     h('a', { class: 'btn small', href: linkTo(other), id: 'day-change', title: `Stattdessen ${weekday(other)} abschließen`, 'aria-label': `Ändern: stattdessen ${weekday(other)} abschließen` }, 'Ändern'));

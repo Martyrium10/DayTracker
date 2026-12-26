@@ -23,7 +23,7 @@ import { themeChoice, bgChoice } from './theme.js';
 import { symbolCard } from './symbol.js';
 import { PRIO_COLOR_KEY, prioColorOn, PRIO_LEVELS, prioMark, PRIO_STYLE_KEY, PRIO_STYLES, prioStyle } from './todos.js';
 import { placeOn, setPlaceOn } from './ort.js';
-import { demoOn, setDemoOn } from './demo.js';
+import { demoOn, setDemoOn, demoNight, setDemoNight } from './demo.js';
 
 export const views = {
   heute: ({ args }) => heuteView(args),
@@ -143,7 +143,15 @@ function demoCard() {
       h('button', { class: 'btn' + (on ? '' : ' primary'), type: 'button', id: 'demo-toggle', onclick: () => {
         setDemoOn(!on);
         window.dispatchEvent(new HashChangeEvent('hashchange')); // alles neu zeichnen
-      } }, on ? 'Beispieldaten ausschalten' : 'Beispieldaten einschalten')));
+      } }, on ? 'Beispieldaten ausschalten' : 'Beispieldaten einschalten')),
+    h('p', { class: 'small muted' }, 'Abendroutine nach Mitternacht prüfen: Die App tut mit Beispieldaten so, als wäre es 0:30 Uhr.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', type: 'button', id: 'demo-night', onclick: () => {
+        const start = !demoNight();
+        setDemoNight(start);
+        if (start) location.hash = '#heute/abend/1';
+        else window.dispatchEvent(new HashChangeEvent('hashchange'));
+      } }, demoNight() ? 'Wieder echte Uhrzeit' : 'Abendroutine um 0:30 Uhr zeigen')));
 }
 
 function syncCard() {
