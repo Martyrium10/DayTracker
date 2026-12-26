@@ -1193,3 +1193,35 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .pk-cat li.dragging { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; position: relative; z-index: 1; }
 .pk-cat.drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
 .pk-items { min-height: 8px; }
+
+/* Kleine Gewohnheiten: Karte auf Heute / Abendroutine */
+.c-mini ul { list-style: none; margin: 0; padding: 0; }
+.mini-part + .mini-part { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
+.mini-row { display: flex; align-items: center; gap: 10px; }
+.mini-tick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 40px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mini-tick .tcheck { cursor: inherit; }
+.mini-name { overflow-wrap: anywhere; }
+.mini-row.done .mini-name { color: var(--muted); text-decoration: line-through; }
+.mini-timer { flex: none; padding: 6px 12px; font-variant-numeric: tabular-nums; }
+.mini-timer.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.mini-at { flex: none; font-variant-numeric: tabular-nums; }
+/* Seite unter „Mehr“ */
+.mw-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 20px) 44px; gap: 4px; align-items: center; padding: 9px 0; color: var(--text); text-decoration: none; border-top: 1px solid var(--line); }
+.mw-head { border: 0; padding: 0 0 4px; text-align: center; }
+.mw-name { overflow-wrap: anywhere; }
+.mw-name small { display: block; }
+.mw-row .mw-q { text-align: right; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.mw-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.6px solid var(--muted); justify-self: center; }
+.mw-dot.on { background: var(--accent); border-color: var(--accent); }
+.mw-dot.future { opacity: 0.4; }
+.mw-dot.none { width: 4px; height: 4px; border: 0; background: var(--line); }
+.minis .chips { margin: 4px 0 10px; }
+.minis button.chip { padding: 7px 13px; }
+.minis .chip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.mini-remind { align-items: center; min-height: 40px; margin: 14px 0; }
+.minis input[type='time'] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+/* Monatsseite: Kreis statt Kästchen, von unten ausgemalt */
+.mini-dot { display: inline-block; position: relative; width: 14px; height: 14px; border: 1.5px solid var(--p-muted); border-radius: 50%; overflow: hidden; vertical-align: middle; }
+.mini-dot.some { border-color: var(--p-pen); color: var(--p-pen); }
+.mini-dot-fill { position: absolute; left: 0; right: 0; bottom: 0; }
+table.month .mcell { border-left: 1px solid var(--p-grid); }

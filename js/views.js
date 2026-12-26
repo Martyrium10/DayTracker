@@ -9,6 +9,7 @@ import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
 import { kalenderView } from './kalender.js';
 import { mehrView } from './mehr.js';
 import { packlisteView } from './packliste.js';
+import { miniView } from './mini.js';
 import { notizenView } from './notizen.js';
 import { fotosView, importCard } from './fotos.js';
 import * as gcal from './gcal.js';
@@ -30,6 +31,7 @@ export const views = {
   kalender: ({ args }) => kalenderView(args),
   mehr: () => mehrView(),
   packliste: ({ args }) => packlisteView(args),
+  mini: ({ args }) => miniView(args),
   tracker: ({ args }) => trackerView(args),
   todos: ({ args }) => todosView(args),
   notizen: ({ args }) => notizenView(args),

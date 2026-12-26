@@ -12,7 +12,8 @@ import { hatch, seeded } from './pen.js';
 import { paperTheme } from './theme.js';
 import { trackerPhotos } from './fotos.js';
 import { demoOn } from './demo.js';
-import { demoTags } from './plan.js';
+import { demoTags, logicalToday } from './plan.js';
+import { loadMini, miniShare, miniDot } from './mini.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
@@ -456,6 +457,10 @@ function monthPage(ym) {
       ratings = Object.fromEntries((await store.list(RATING_COLL)).map((r) => [r.id, r.data?.v || '']));
     }
     const habits = habitsFor(ym);
+    // Kleine Gewohnheiten: eine Spalte für alle zusammen, nur wenn es im Monat welche gab
+    const minis = await loadMini();
+    const shares = Array.from({ length: daysIn }, (_, i) => `${ym}-${pad(i + 1)}`).map((id) => (id <= logicalToday() ? miniShare(minis, id) : null));
+    const hasMini = shares.some(Boolean);
     const rows = [];
     for (let d = 1; d <= daysIn; d++) {
       const id = `${ym}-${pad(d)}`;
@@ -473,6 +478,7 @@ function monthPage(ym) {
           h('td', { class: 'dnum' }, h('span', {}, String(d)), h('span', { class: 'wd' }, wd)),
           h('td', { class: 'dtext' }, data?.text?.trim().split('\n')[0] || ''),
           habits.map((hb) => h('td', { class: 'hcell' }, box(data?.habits?.[hb.id] || '', id + hb.id, true))),
+          hasMini ? h('td', { class: 'hcell mcell' }, shares[d - 1] ? miniDot(shares[d - 1], id) : '') : null,
           h('td', { class: 'tcell' }, data?.wake || ''),
           h('td', { class: 'tcell' }, data?.sleep || ''),
           h('td', { class: 'tcell dcell' }, fmtDuration(sleepMinutes(byDay[addDays(id, -1)]?.sleep, data?.wake)).replace(' h', '')),
@@ -491,6 +497,7 @@ function monthPage(ym) {
           h('th', {}, ''),
           h('th', { class: 'dtext' }, ''),
           habits.map((hb) => h('th', { class: 'vhead', title: hb.hint ? `${hb.label}: ${hb.hint}` : hb.label }, h('span', {}, hb.label))),
+          hasMini ? h('th', { class: 'vhead mcell', title: 'Kleine Gewohnheiten (zählen nicht zu den Punkten)' }, h('span', {}, 'Kleine')) : null,
           h('th', { class: 'arrowhead', title: 'Aufstehzeit' }, '↑'),
           h('th', { class: 'arrowhead', title: 'Schlafenszeit' }, '↓'),
           h('th', { class: 'arrowhead', title: 'Schlafdauer (Stunden:Minuten)' }, '☾'),
@@ -500,7 +507,7 @@ function monthPage(ym) {
           h('th', { class: 'hand phead', colspan: '2' }, 'Punkte'),
           h('th', { class: 'vhead', title: 'Wochenbewertung' }, h('span', {}, 'Woche')))),
       h('tbody', {}, rows),
-      habitQuota(ym, byDay));
+      habitQuota(ym, byDay, hasMini ? shares.filter((s, i) => s && `${ym}-${pad(i + 1)}` < logicalToday()) : null));
 
     // Zusammenfassung
     const filled = Object.entries(byDay).filter(([k, d]) => k.startsWith(ym + '-') && hasContent(d));
@@ -547,20 +554,27 @@ function monthPage(ym) {
   return paper;
 }
 
-/** Fußzeile: pro Gewohnheit Anteil im Monat (voll 1, halb 0,5) bezogen auf die eingetragenen Tage. */
-function habitQuota(ym, byDay) {
+/** Fußzeile: pro Gewohnheit Anteil im Monat (voll 1, halb 0,5) bezogen auf die eingetragenen Tage; minis = Tagesanteile der kleinen. */
+function habitQuota(ym, byDay, minis) {
   const days = Object.entries(byDay).filter(([k, d]) => k.startsWith(ym + '-') && hasContent(d)).map(([, d]) => d);
+  const cell = (id, label, share, title) => {
+    const pct = Math.round(share * 100);
+    const bar = h('span', { class: 'qbar', title: `${label}: ${pct} % ${title}` });
+    const fill = h('span', { class: 'qfill' });
+    fill.style.height = `${pct}%`;
+    if (pct > 0) fill.append(hatch({ seed: `q${ym}${id}`, aspect: 10 / (44 * (pct / 100)), width: 1.1, density: 0.8, vertical: true }));
+    bar.append(fill);
+    return h('td', { class: 'qcell', 'data-habit': id }, bar, h('span', { class: 'qnum' }, String(pct)));
+  };
   const cells = habitsFor(ym).map((hb) => {
     if (!days.length) return h('td', { class: 'qcell' });
     const sum = days.reduce((a, d) => a + ({ voll: 1, halb: 0.5 }[d.habits?.[hb.id]] || 0), 0);
-    const pct = Math.round((sum / days.length) * 100);
-    const bar = h('span', { class: 'qbar', title: `${hb.label}: ${pct} % der eingetragenen Tage` });
-    const fill = h('span', { class: 'qfill' });
-    fill.style.height = `${pct}%`;
-    if (pct > 0) fill.append(hatch({ seed: `q${ym}${hb.id}`, aspect: 10 / (44 * (pct / 100)), width: 1.1, density: 0.8, vertical: true }));
-    bar.append(fill);
-    return h('td', { class: 'qcell', 'data-habit': hb.id }, bar, h('span', { class: 'qnum' }, String(pct)));
+    return cell(hb.id, hb.label, sum / days.length, 'der eingetragenen Tage');
   });
+  if (minis) {
+    const due = minis.reduce((a, m) => a + m.due, 0);
+    cells.push(due ? cell('mini', 'Kleine Gewohnheiten', minis.reduce((a, m) => a + m.done, 0) / due, 'geschafft (ohne heute)') : h('td', { class: 'qcell' }));
+  }
   return h('tfoot', {},
     h('tr', {},
       h('td', { class: 'qlabel', colspan: '2', title: days.length ? `Anteil an ${days.length} eingetragenen Tagen` : '' }),
