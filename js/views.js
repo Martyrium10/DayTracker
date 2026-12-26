@@ -19,6 +19,7 @@ import * as widget from './widget.js';
 import { isApp } from './native.js';
 import { themeChoice, bgChoice } from './theme.js';
 import { symbolCard } from './symbol.js';
+import { sleepSuggestCard } from './schlaf.js';
 import { PRIO_COLOR_KEY, prioColorOn, PRIO_LEVELS, prioMark, PRIO_STYLE_KEY, PRIO_STYLES, prioStyle } from './todos.js';
 import { placeOn, setPlaceOn } from './ort.js';
 import { demoOn, setDemoOn } from './demo.js';
@@ -62,7 +63,7 @@ function settingCards(id, onLock) {
     case 'sicherheit':
       return [passwordCard(), deviceCard(onLock)];
     case 'sonstiges':
-      return [photoPlaceCard()];
+      return [photoPlaceCard(), isApp() ? sleepSuggestCard() : null];
     case 'test':
       return [demoCard()];
     default:
