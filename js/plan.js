@@ -437,7 +437,7 @@ export function todoPicker(D, tasks, { onChange, evening = false } = {}) {
     const groups = suggestFor(tasks, D, names);
     const parts = [h('div', { class: 'pgroup', id: 'picker-chosen' },
       h('div', { class: 'pg-title' }, `Ausgewählt (${chosen.length})`),
-      chosen.length ? h('ul', {}, chosen.map(row)) : h('p', { class: 'muted small' }, 'Noch nichts ausgewählt. Tippe unten Aufgaben an.'))];
+      chosen.length ? h('ul', {}, chosen.map((t) => row(t))) : h('p', { class: 'muted small' }, 'Noch nichts ausgewählt. Tippe unten Aufgaben an.'))];
     for (const [title, list, kind] of groups) {
       const rest = kind === 'rest';
       parts.push(h('div', { class: 'pgroup' + (kind ? ` pg-${kind}` : ''), 'data-group': title },
@@ -450,7 +450,8 @@ export function todoPicker(D, tasks, { onChange, evening = false } = {}) {
     parts.push(h('form', { class: 'addform', onsubmit: async (e) => {
       e.preventDefault();
       if (!inp.value.trim()) return;
-      tasks.push(await addTask(inp.value.trim(), D));
+      const t = await addTask(inp.value.trim(), D);
+      if (!tasks.includes(t)) tasks.push(t); // Beispieldaten: addTask hat sie schon in dieselbe Liste gelegt
       draw();
       onChange?.();
       document.getElementById('picker-new')?.focus();

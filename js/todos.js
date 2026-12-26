@@ -1111,10 +1111,12 @@ export function demoData() {
   const tasks = [
     T('Steuererklärung abgeben', 'privat', { prio: 5, due: d(-2), deadline: d(9), steps: steps(['Belege sammeln', 1], ['Elster ausfüllen'], ['Abschicken']), note: 'Frist verlängert bis Ende des Monats.' }),
     T('Geburtstagsgeschenk kaufen', 'privat', { prio: 4, due: d(3), deadline: d(5), remindBefore: 2, remind: d(1) + 'T' + REMIND_HOUR }),
-    T('Paket zur Post bringen', 'privat', { due: d(2), deadline: d(2) }),
+    // heute und morgen, je einmal als Vorgenommen und Deadline (zum Prüfen von „(heute)“/„(morgen)“)
+    T('Paket zur Post bringen', 'privat', { due: d(1), deadline: d(1) }),
+    T('Bibliotheksbuch verlängern', 'privat', { due: t0, deadline: t0 }),
     T('Zahnarzttermin vereinbaren', 'privat', { due: t0, dueTime: '10:00' }),
     T('Joggen', 'privat', { due: t0, repeat: { type: 'wochentage', days: [0, 2, 4] }, doneLog: [d(-5), d(-3), d(-1)] }),
-    T('Bewerbung überarbeiten', 'privat', { prio: 2, due: d(5), deadline: d(6) }),
+    T('Bewerbung überarbeiten', 'privat', { prio: 2, due: t0, deadline: d(1) }),
     T('Kfz-Versicherung kündigen', 'privat', { deadline: d(-1) }),
     T('Altes Fotoalbum digitalisieren', 'privat', { createdAt: now - 50 * DAY, touchedAt: now - 40 * DAY }),
     T('Pflanzen gießen', 'haushalt', { due: t0, repeat: { type: 'taeglich' }, doneLog: [d(-2), d(-1)] }),
