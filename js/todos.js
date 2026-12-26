@@ -11,6 +11,7 @@ import * as sync from './sync.js';
 import { TODO_LISTS } from './config.js';
 import { seeded } from './pen.js';
 import { demoState, demoNight } from './demo.js';
+import { sortOn, apartLists, isApart, isApartList, showsElsewhere, withApart, firstList, loadListConf } from './listen.js';
 
 export const COLL = 'todo';
 export const LIST_COLL = 'todoliste';
@@ -22,10 +23,9 @@ const DAY = 864e5;
 export const STALE_DAYS = 30; // aktive Aufgabe so lange unberührt → Frage „nach Irgendwann?“
 export const REVIEW_DAYS = 30; // Durchsicht der Irgendwann-Liste
 const TABS = [['aktiv', 'Aktiv'], ['irgendwann', 'Irgendwann'], ['erledigt', 'Erledigt']];
-// Die Liste „Einkauf“ läuft nicht bei den anderen Listen mit, sondern hat einen eigenen Knopf
-// neben Aktiv/Irgendwann/Erledigt (Adresse #todos/einkauf).
-export const SHOP_LIST = 'einkauf';
-const SHOP_KEEP_DAYS = 14; // so lange stehen abgehakte Einkäufe unter „Zuletzt gekauft“
+// Einkauf und eigene Listen laufen nicht bei den anderen mit, sondern haben je einen eigenen Knopf (js/listen.js).
+const SHOP_LIST = 'einkauf';
+const SHOP_KEEP_DAYS = 14; // so lange steht Abgehaktes dort unter „Zuletzt gekauft“ bzw. „Zuletzt erledigt“
 // Priorität 1–5 (5 = am wichtigsten, 3 = Standard ohne Zeichen). Feld prio ist eine Zahl;
 // alte Werte (hoch/normal/niedrig) werden beim Lesen umgerechnet.
 export const PRIO_DEFAULT = 3;
@@ -368,6 +368,7 @@ export function applyDone(t, doing) {
  * Daneben „Deadline naht“: alle offenen Aufgaben mit Deadline bis D + deadlineDays() (auch
  * überschrittene), auch wenn sie schon in einer anderen Gruppe stehen oder ausgewählt sind;
  * dort gibt es den Knopf ↑ für die Priorität.
+ * Einkauf und eigene Listen stehen nur mit Datum oder Deadline dabei (showsElsewhere).
  * Gibt [[Titel, Aufgaben, Art], …] ohne leere Gruppen zurück (Art 'deadline' oder 'rest' oder '').
  */
 export function suggestFor(tasks, D, names = D > logicalToday() || isNight()) { // names: Wochentage statt heute/morgen (Abendplanung, nachts)
@@ -389,7 +390,7 @@ export function suggestFor(tasks, D, names = D > logicalToday() || isNight()) { 
   const until = addDays(D, deadlineDays());
   out.push(['Deadline naht', active.filter((t) => t.deadline && t.deadline <= until)
     .sort((a, b) => a.deadline.localeCompare(b.deadline) || rank(a) - rank(b) || a.order - b.order), 'deadline']);
-  out.push(['Rest', open.filter((t) => !used.has(t.id))
+  out.push(['Rest', open.filter((t) => !used.has(t.id) && showsElsewhere(t))
     .sort((a, b) => rank(a) - rank(b) || (a.deadline || '9999').localeCompare(b.deadline || '9999') || byDue(a, b)), 'rest']);
   return out.filter(([, list]) => list.length);
 }
@@ -463,10 +464,10 @@ export function reminderBar() {
 let toastTimer = null;
 
 export function todosView(args = []) {
-  const tab = TABS.some(([id]) => id === args[0]) || args[0] === 'einkauf' ? args[0] : 'aktiv';
-  const shop = tab === 'einkauf';
-  const listSel = shop ? SHOP_LIST : args[1] && args[1] !== SHOP_LIST ? args[1] : 'alle';
-  const isShop = (t) => t.list === SHOP_LIST;
+  const tab = TABS.some(([id]) => id === args[0]) || isApartList(args[0]) ? args[0] : 'aktiv';
+  const apart = isApartList(tab); // Einkauf oder eigene Liste
+  const sorting = sortOn(); // Einteilung in Listen an (Einstellung)
+  const listSel = apart ? tab : sorting && args[1] && !isApartList(args[1]) ? args[1] : 'alle';
   // „!<id>“ (z. B. aus einer Benachrichtigung): Aufgabe nur zeigen und kurz aufblinken lassen.
   let flashId = args[2]?.startsWith('!') ? args[2].slice(1) : null;
   let openId = flashId ? null : args[2] || null;
@@ -491,9 +492,9 @@ export function todosView(args = []) {
     h('div', { class: 'thead' }, h('h2', {}, 'To-dos')),
     body, toast);
 
-  const href = (t = tab, l = listSel) => (t === 'einkauf' ? '#todos/einkauf' : `#todos/${t}/${l === SHOP_LIST ? 'alle' : l}`);
+  const href = (t = tab, l = listSel) => (isApartList(t) ? `#todos/${t}` : `#todos/${t}/${isApartList(l) ? 'alle' : l}`);
   const listName = (id) => lists.find((l) => l.id === id)?.name || '–';
-  const defaultList = () => (shop ? SHOP_LIST : lists.some((l) => l.id === listSel) ? listSel : lists.find((l) => l.id !== SHOP_LIST)?.id || '');
+  const defaultList = () => (apart || lists.some((l) => l.id === listSel) ? listSel : firstList(lists));
 
   const saveLater = (t) => {
     clearTimeout(timers.get(t.id));
@@ -538,8 +539,15 @@ export function todosView(args = []) {
       ({ tasks, lists } = todoDemo());
       review = null;
     } else [tasks, lists, review] = await Promise.all([loadTasks(), loadLists(), store.get(META_COLL, 'review')]);
-    // Einkaufsliste gibt es immer (auch wenn die Liste früher gelöscht wurde)
-    if (!lists.some((l) => l.id === SHOP_LIST)) lists = [...lists, { id: SHOP_LIST, name: 'Einkauf', order: 999 }];
+    await loadListConf();
+    if (!root.isConnected) return;
+    // Eigene Liste auf einem anderen Gerät gelöscht, oder Einteilung dort umgeschaltet
+    if (apart && !isApartList(tab)) return void (location.hash = '#todos');
+    if (sorting !== sortOn()) return void window.dispatchEvent(new HashChangeEvent('hashchange'));
+    lists = withApart(lists);
+    // Verweise von Heute, Widget und Erinnerungen zeigen auf „Aktiv“: Einträge getrennter Listen dort öffnen
+    const linked = args[2] && tasks.find((t) => t.id === args[2].replace('!', ''));
+    if (linked && !apart && isApart(linked) && (openId || flashId)) return void location.replace(`#todos/${linked.list}/alle/${args[2]}`);
     draw();
   }
 
@@ -583,33 +591,35 @@ export function todosView(args = []) {
   function draw() {
     if (!root.isConnected) return;
     const focusId = document.activeElement?.id;
-    const nShop = tasks.filter((t) => isShop(t) && !t.done).length;
     const tabs = h('div', { class: 'ttabs' },
       h('div', { class: 'tseg', role: 'tablist' },
         TABS.map(([id, label]) => {
-          const n = tasks.filter((t) => !isShop(t) && (id === 'erledigt' ? t.done : !t.done && t.horizon === id) && (shop || listSel === 'alle' || t.list === listSel)).length;
+          const n = tasks.filter((t) => !isApart(t) && (id === 'erledigt' ? t.done : !t.done && t.horizon === id) && (apart || listSel === 'alle' || t.list === listSel)).length;
           return h('a', { href: href(id), class: id === tab ? 'on' : '', id: `tab-${id}` }, label, id !== 'erledigt' && n ? h('span', { class: 'cnt' }, String(n)) : null);
         })),
-      h('a', { href: href('einkauf'), class: 'tshop' + (shop ? ' on' : ''), id: 'tab-einkauf' },
-        h('span', { 'aria-hidden': 'true' }, '🛒'), h('span', {}, 'Einkauf', h('span', { class: 'tshop-x' }, 'sliste')), nShop ? h('span', { class: 'cnt' }, String(nShop)) : null));
-    const chips = shop ? null : h('div', { class: 'chips' },
+      apartLists().map((l) => {
+        const n = tasks.filter((t) => t.list === l.id && !t.done).length;
+        return h('a', { href: href(l.id), class: 'tshop' + (l.id === tab ? ' on' : ''), id: `tab-${l.id}`, title: l.name },
+          h('span', { 'aria-hidden': 'true' }, l.icon), h('span', { class: 'tshop-n' }, l.name, l.id === SHOP_LIST ? h('span', { class: 'tshop-x' }, 'sliste') : null), n ? h('span', { class: 'cnt' }, String(n)) : null);
+      }));
+    const chips = apart || !sorting ? null : h('div', { class: 'chips' },
       h('a', { href: href(tab, 'alle'), class: 'chip' + (listSel === 'alle' ? ' on' : '') }, 'Alle'),
-      lists.filter((l) => l.id !== SHOP_LIST).map((l) => h('a', { href: href(tab, l.id), class: 'chip' + (listSel === l.id ? ' on' : ''), 'data-list': l.id }, l.name)),
+      lists.filter((l) => !isApartList(l.id)).map((l) => h('a', { href: href(tab, l.id), class: 'chip' + (listSel === l.id ? ' on' : ''), 'data-list': l.id }, l.name)),
       h('button', { class: 'chip ghost', type: 'button', id: 'edit-lists', title: 'Listen bearbeiten', onclick: () => ((editLists = !editLists), draw()) }, editLists ? 'Fertig' : '✎ Listen'));
 
     const parts = [tabs];
     if (chips) parts.push(chips);
     else parts.push(h('div', { class: 'chips-gap' }));
-    if (editLists && !shop) parts.push(listEditor());
-    const rb = shop ? null : reviewBanner();
+    if (editLists && chips) parts.push(listEditor());
+    const rb = apart ? null : reviewBanner();
     if (rb) parts.push(rb);
     if (tab !== 'erledigt') parts.push(addForm());
     if (tab === 'aktiv') parts.push(sortBar());
 
     // Die geöffnete Aufgabe bleibt sichtbar, auch wenn Liste oder Horizont gerade geändert wurden.
     const keep = (t) => openId && t.id === openId;
-    let shown = tasks.filter((t) => keep(t) || (shop ? isShop(t) : !isShop(t) && (listSel === 'alle' || t.list === listSel)));
-    if (shop) shown = shown.filter((t) => keep(t) || !t.done).sort(compare('hand'));
+    let shown = tasks.filter((t) => keep(t) || (apart ? t.list === tab : !isApart(t) && (listSel === 'alle' || t.list === listSel)));
+    if (apart) shown = shown.filter((t) => keep(t) || !t.done).sort(compare('hand'));
     else if (tab === 'erledigt') shown = shown.filter((t) => keep(t) || t.done).sort((a, b) => b.doneAt - a.doneAt);
     else shown = shown.filter((t) => keep(t) || (!t.done && t.horizon === tab)).sort(compare(tab === 'aktiv' ? sort : 'hand', sortThen));
     if (openId && frozen) {
@@ -628,12 +638,12 @@ export function todosView(args = []) {
     const ul = h('ul', { class: 'tlist', id: 'tlist' }, top.map((t) => item(t, drag)));
     if (top.length && low.length) parts.push(ul, h('h3', { class: 'tlist-sep muted small', id: 'tlist-sep' }, split[1]), h('ul', { class: 'tlist', id: 'tlist-low' }, low.map((t) => item(t, drag))));
     else if (low.length) parts.push(h('ul', { class: 'tlist', id: 'tlist-low' }, low.map((t) => item(t, drag))));
-    else parts.push(shown.length ? ul : h('p', { class: 'muted empty' }, { aktiv: 'Keine offenen Aufgaben.', irgendwann: 'Noch nichts für irgendwann.', erledigt: 'Noch nichts erledigt.', einkauf: 'Einkaufsliste ist leer.' }[tab]));
-    if (shop) {
-      // Abgehakte Einkäufe noch eine Weile zeigen: zum Wiederholen einfach wieder öffnen.
+    else parts.push(shown.length ? ul : h('p', { class: 'muted empty' }, { aktiv: 'Keine offenen Aufgaben.', irgendwann: 'Noch nichts für irgendwann.', erledigt: 'Noch nichts erledigt.', einkauf: 'Einkaufsliste ist leer.' }[tab] || 'Die Liste ist leer.'));
+    if (apart) {
+      // Abgehaktes noch eine Weile zeigen: zum Wiederholen einfach wieder öffnen.
       const since = Date.now() - SHOP_KEEP_DAYS * DAY;
-      const bought = tasks.filter((t) => isShop(t) && t.done && !keep(t) && (t.doneAt || 0) > since).sort((a, b) => b.doneAt - a.doneAt).slice(0, 30);
-      if (bought.length) parts.push(h('h3', { class: 'shop-done-h muted small' }, 'Zuletzt gekauft'), h('ul', { class: 'tlist shop-done', id: 'shop-done' }, bought.map((t) => item(t, false))));
+      const bought = tasks.filter((t) => t.list === tab && t.done && !keep(t) && (t.doneAt || 0) > since).sort((a, b) => b.doneAt - a.doneAt).slice(0, 30);
+      if (bought.length) parts.push(h('h3', { class: 'shop-done-h muted small' }, tab === SHOP_LIST ? 'Zuletzt gekauft' : 'Zuletzt erledigt'), h('ul', { class: 'tlist shop-done', id: 'shop-done' }, bought.map((t) => item(t, false))));
     }
     body.replaceChildren(...parts);
     if (focusId) document.getElementById(focusId)?.focus();
@@ -674,14 +684,14 @@ export function todosView(args = []) {
   }
 
   function addForm() {
-    const inp = h('input', { type: 'text', id: 'new-task', autocomplete: 'off', placeholder: shop ? 'Auf die Einkaufsliste …' : `Neue Aufgabe${tab === 'irgendwann' ? ' für irgendwann' : ''} in ${listName(defaultList())} …` });
+    const inp = h('input', { type: 'text', id: 'new-task', autocomplete: 'off', placeholder: tab === SHOP_LIST ? 'Auf die Einkaufsliste …' : apart ? `Neu in ${listName(tab)} …` : `Neue Aufgabe${tab === 'irgendwann' ? ' für irgendwann' : ''}${sorting ? ` in ${listName(defaultList())}` : ''} …` });
     return h('form', {
       class: 'addform',
       onsubmit: async (e) => {
         e.preventDefault();
         const title = inp.value.trim();
         if (!title || !lists.length) return;
-        const t = { id: '', ...newTask({ title, list: defaultList(), horizon: shop ? 'aktiv' : tab }) };
+        const t = { id: '', ...newTask({ title, list: defaultList(), horizon: apart ? 'aktiv' : tab }) };
         const minOrder = Math.min(0, ...tasks.map((x) => x.order));
         t.order = Math.min(t.order, minOrder - 1);
         t.id = await db.put(COLL, dataOf(t));
@@ -694,7 +704,7 @@ export function todosView(args = []) {
   }
 
   function reviewBanner() {
-    const later = tasks.filter((t) => !t.done && t.horizon === 'irgendwann' && !isShop(t));
+    const later = tasks.filter((t) => !t.done && t.horizon === 'irgendwann' && !isApart(t));
     if (!later.length) return null;
     const since = review?.at || Math.min(...later.map((t) => t.createdAt));
     if (Date.now() - since < REVIEW_DAYS * DAY) return null;
@@ -711,7 +721,7 @@ export function todosView(args = []) {
   function listEditor() {
     const box = h('div', { class: 'card listedit', id: 'list-editor' });
     const save = (l) => db.put(LIST_COLL, { name: l.name, order: l.order }, l.id);
-    const own = lists.filter((l) => l.id !== SHOP_LIST); // Einkauf hat einen festen Platz (eigener Knopf)
+    const own = lists.filter((l) => !isApartList(l.id)); // Einkauf und eigene Listen haben einen festen Platz (eigener Knopf)
     own.forEach((l, i) => {
       const name = h('input', { type: 'text', value: l.name, 'aria-label': 'Name der Liste' });
       name.onchange = async () => {
@@ -760,6 +770,7 @@ export function todosView(args = []) {
         const l = { name, order: Math.max(-1, ...own.map((x) => x.order)) + 1 };
         l.id = await db.put(LIST_COLL, l);
         lists.push(l);
+        todoDemo()?.lists.push(l);
         draw();
       },
     }, add, h('button', { class: 'btn small', type: 'submit' }, 'Hinzufügen')));
@@ -768,7 +779,7 @@ export function todosView(args = []) {
 
   function metaLine(t) {
     const bits = [];
-    if (listSel === 'alle') bits.push(h('span', { class: 'm-list' }, listName(t.list)));
+    if (sorting && listSel === 'alle') bits.push(h('span', { class: 'm-list' }, listName(t.list)));
     if (t.horizon === 'aktiv' && !t.done) {
       if (metaShown('prio')) {
         const pm = prioMark(prioLevel(t));
@@ -931,7 +942,7 @@ export function todosView(args = []) {
     const parts = [
       title,
       h('div', { class: 'fgrid' },
-        field('Liste', listSelEl),
+        sorting ? field('Liste', listSelEl) : null,
         field('Horizont', seg([['aktiv', 'Aktiv'], ['irgendwann', 'Irgendwann']], t.horizon, (v) => set(() => (t.horizon = v)), 'ed-horizon'))),
     ];
 

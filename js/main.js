@@ -18,6 +18,7 @@ import { initWidget, listenOpen } from './widget.js';
 import { initMini } from './mini.js';
 import { preparePending } from './photos.js';
 import { initHabitOrder } from './reihenfolge.js';
+import { initListConf } from './listen.js';
 import { demoOn, setDemoOn } from './demo.js';
 
 const TABS = [
@@ -58,7 +59,7 @@ function startApp() {
     preparePending(); // Fotos fertig speichern, falls die App vorher beendet wurde
     window.addEventListener('hashchange', render);
   }
-  initHabitOrder().then(render); // Reihenfolge der Gewohnheiten vor dem ersten Zeichnen
+  Promise.all([initHabitOrder(), initListConf()]).then(render); // Reihenfolge der Gewohnheiten und To-do-Listen vor dem ersten Zeichnen
 }
 
 function lock() {

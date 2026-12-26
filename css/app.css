@@ -409,13 +409,19 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .tseg .cnt { margin-left: 6px; font-size: 0.8rem; opacity: 0.8; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 /* To-dos: Reiter + eigener Knopf „Einkaufsliste“ daneben (bewusst abgesetzt, nicht Teil der Leiste) */
-.ttabs { display: flex; align-items: center; gap: 12px; }
+.ttabs { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tshop {
   display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 9px 14px; border-radius: 999px; text-decoration: none;
   color: var(--muted); background: var(--panel); border: 1px solid var(--line);
 }
 .tshop.on { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); border-color: var(--accent); color: var(--text); font-weight: 600; }
+.tshop-n { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tshop .cnt { font-size: 0.8rem; opacity: 0.8; }
+@media (min-width: 641px) { /* PC: Platz für die eigenen Listen in derselben Zeile */
+  .ttabs { gap: 8px; }
+  .ttabs .tseg a { padding: 6px 11px; }
+  .tshop { padding: 9px 11px; }
+}
 .chips-gap { height: 12px; }
 .shop-done-h { margin: 18px 0 6px; font-weight: 600; }
 .tlist-sep { margin: 22px 0 6px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.75rem; }
@@ -526,6 +532,10 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .steps-toggle { font: inherit; font-size: 0.9rem; padding: 8px 4px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .steps-toggle:hover { color: var(--text); }
 .tedit textarea { min-height: 70px; }
+.xl-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.xl-row input { flex: 1; min-width: 0; }
+.xl-row .xl-icon { flex: none; width: auto; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 6px; }
+.xl-row .btn { flex: none; }
 .listedit .lrow { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .listedit .lrow input { flex: 1; }
 
