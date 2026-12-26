@@ -96,9 +96,12 @@ function appCam(SysCam) {
       // Nur auf 3:4 zuschneiden. Das Selfie ist von der Kamera-App gespiegelt gespeichert; zurückgespiegelt wird
       // beim Speichern, je nachdem, auf welcher Seite das Foto am Ende liegt (Tippen tauscht).
       const blob = await crop34(raw.type ? raw : new Blob([raw], { type: 'image/jpeg' }));
-      const bmp = await createImageBitmap(raw);
-      const dbg = `Objektiv „${lens || '–'}“, Modell „${meta?.Model || own.model || '–'}“, Brennweite ${focal ?? '–'}, ${bmp.width}×${bmp.height}, EXIF-Felder ${meta ? Object.keys(meta).length : 0}`;
-      bmp.close?.();
+      let dbg = '';
+      if (!side) {
+        const bmp = await createImageBitmap(raw);
+        dbg = `Objektiv „${lens || '–'}“, Modell „${meta?.Model || own.model || '–'}“, Brennweite ${focal ?? '–'}, ${bmp.width}×${bmp.height}, EXIF-Felder ${meta ? Object.keys(meta).length : 0}`;
+        bmp.close?.();
+      }
       return { blob, url: URL.createObjectURL(blob), side, flipFront: true, dbg };
     },
   };
@@ -489,8 +492,8 @@ export function openCamera({ day = logicalToday(), onSaved = () => {} } = {}) {
     msg.textContent = 'Speichere …';
     try {
       const keep = st.placeState !== 'entfernt' && st.placeState !== 'aus';
-      const front = st.shots.front?.flipFront ? await crop34(st.shots.front.blob, true) : st.shots.front?.blob || null;
-      const id = await savePhoto({ day, src: 'kamera', back: st.shots.back?.blob || null, front,
+      const id = await savePhoto({ day, src: 'kamera', back: st.shots.back?.blob || null,
+        front: st.shots.front?.blob || null, flipFront: !!st.shots.front?.flipFront,
         caption: st.caption, place: keep && st.place ? st.place : null, pos: keep && !st.place ? st.pos : null });
       closeCamera();
       onSaved(id);

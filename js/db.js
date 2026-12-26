@@ -46,6 +46,8 @@ export const meta = {
   get: (k) => tx('meta', 'readonly', (s) => wrap(s.get(k))),
   set: (k, v) => tx('meta', 'readwrite', (s) => s.put(v, k)),
   del: (k) => tx('meta', 'readwrite', (s) => s.delete(k)),
+  /** Lesen und Schreiben in einem Zug (nichts kann dazwischenkommen). fn(alt) → neu. */
+  update: (k, fn) => tx('meta', 'readwrite', (s) => wrap(s.get(k)).then((v) => void s.put(fn(v), k))),
 };
 
 export const records = {
@@ -59,6 +61,7 @@ export const records = {
 export const blobs = {
   get: (k) => tx('blobs', 'readonly', (s) => wrap(s.get(k))),
   set: (k, v) => tx('blobs', 'readwrite', (s) => s.put(v, k)),
+  del: (k) => tx('blobs', 'readwrite', (s) => s.delete(k)),
 };
 
 /** Alles löschen (nur für „Gerät zurücksetzen“). */

@@ -147,18 +147,24 @@ export async function makeThumb(file) {
       src = await createImageBitmap(file);
       [w, hgt] = [src.width, src.height];
     }
-    const scale = Math.min(1, THUMB_W / w);
-    const c = document.createElement('canvas');
-    c.width = Math.round(w * scale);
-    c.height = Math.round(hgt * scale);
-    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const thumb = thumbFrom(src, w, hgt);
     src.close?.();
     if (src instanceof HTMLVideoElement) URL.revokeObjectURL(src.src);
-    const blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.75));
-    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+    return await thumb;
   } catch {
     return null;
   }
+}
+
+/** Vorschau aus einem schon geladenen Bild; gezeichnet wird sofort, src darf danach geschlossen werden. */
+async function thumbFrom(src, w, hgt) {
+  const scale = Math.min(1, THUMB_W / w);
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * scale);
+  c.height = Math.round(hgt * scale);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.75));
+  return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
 
 function videoFrame(file) {
@@ -183,11 +189,18 @@ function videoFrame(file) {
 }
 
 // ---------- Neue Fotos (Kamera / Galerie) ----------
-// Erst verschlüsselt auf dem Gerät (Warteschlange „photoPending“, Dateien unter „local:…“),
-// dann nach Drive. Ohne Netz bleibt das Foto sichtbar und wird später hochgeladen.
+// 1. savePhoto legt die Aufnahme unverändert, aber verschlüsselt auf dem Gerät ab (Warteschlange
+//    „photoPending“, Dateien unter „local:…“). Das geht schnell; danach ist das Foto sicher.
+// 2. preparePending macht im Hintergrund den langsamen Teil: Selfie zurückspiegeln, Vorschau, Maße.
+//    Bis dahin trägt die Seite raw: true (und flip: true, wenn sie noch gespiegelt ist).
+//    Wird die App vorher beendet, geht es beim nächsten Start weiter.
+// 3. uploadPending lädt fertige Fotos nach Drive. Ohne Netz bleibt das Foto sichtbar und wird später hochgeladen.
 const PENDING_KEY = 'photoPending';
+const SIDES = ['back', 'front'];
+const JPEG_Q = 0.92;
 const getPending = async () => (await meta.get(PENDING_KEY)) || [];
-const setPending = (list) => meta.set(PENDING_KEY, list);
+const editPending = (fn) => meta.update(PENDING_KEY, (list) => fn(list || []));
+const isRaw = (item) => SIDES.some((s) => item.data[s]?.raw);
 
 async function keepLocal(bytes) {
   const key = 'local:' + randomId();
@@ -195,31 +208,105 @@ async function keepLocal(bytes) {
   return key;
 }
 
+/** Läuft nie doppelt; ein Aufruf währenddessen startet danach noch einen Durchgang. */
+function single(fn) {
+  let running = null;
+  let again = false;
+  const run = () => {
+    if (running) {
+      again = true;
+      return running;
+    }
+    running = fn().finally(() => {
+      running = null;
+      if (again) {
+        again = false;
+        run();
+      }
+    });
+    return running;
+  };
+  return run;
+}
+
 /**
- * Neues Tagesfoto speichern. back/front: Blob (front optional).
- * Gibt die ID zurück; das Hochladen läuft danach im Hintergrund.
+ * Neues Tagesfoto speichern. back/front: Blob (front optional). flipFront: Frontfoto ist noch gespiegelt.
+ * Gibt die ID zurück, sobald die Aufnahme sicher auf dem Gerät liegt; der Rest läuft im Hintergrund.
  */
-export async function savePhoto({ day, takenAt = new Date().toISOString(), src = 'kamera', back, front, caption = '', place = null, pos = null }) {
+export async function savePhoto({ day, takenAt = new Date().toISOString(), src = 'kamera', back, front, flipFront = false, caption = '', place = null, pos = null }) {
   const data = { day, takenAt, src };
   if (caption.trim()) data.caption = caption.trim();
   if (place) data.place = place;
   else if (pos) data.placeQ = pos;
-  for (const [side, blob] of [['back', back], ['front', front]]) {
-    if (!blob) continue;
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const tb = await makeThumb(blob);
-    const dims = await size(blob);
-    data[side] = { o: await keepLocal(bytes), t: tb ? await keepLocal(tb) : null, mime: blob.type || 'image/jpeg', ...dims };
-  }
-  if (!data.back && data.front) [data.back, data.front] = [data.front, undefined];
-  if (!data.front) delete data.front;
+  const keep = async (blob, flip) => blob
+    && { o: await keepLocal(new Uint8Array(await blob.arrayBuffer())), t: null, mime: blob.type || 'image/jpeg', w: 0, h: 0, raw: true, ...(flip ? { flip } : {}) };
+  const [b, f] = await Promise.all([keep(back, false), keep(front, flipFront)]);
+  if (b || f) data.back = b || f;
+  if (b && f) data.front = f;
   const id = (src === 'kamera' ? 'k-' : 'g-') + randomId();
-  await setPending([...(await getPending()), { id, data }]);
+  await editPending((list) => [...list, { id, data }]);
   changed();
-  uploadPending();
+  preparePending().then(uploadPending).catch((e) => console.warn('Foto wird später fertig gespeichert', e));
   if (data.placeQ) resolvePlaces();
   return id;
 }
+
+/** Eine Seite fertig machen: spiegeln, Vorschau, Maße. Unlesbare Bilder bleiben, wie sie sind (ohne Vorschau). */
+async function prepareSide(m) {
+  const { raw, flip, ...out } = m;
+  const plain = await decryptBytes(keyring.key, await blobs.get(m.o));
+  let bmp;
+  try {
+    bmp = await createImageBitmap(new Blob([plain], { type: m.mime }));
+  } catch {
+    return out;
+  }
+  Object.assign(out, { w: bmp.width, h: bmp.height });
+  let img = bmp;
+  if (flip) {
+    img = document.createElement('canvas');
+    img.width = bmp.width;
+    img.height = bmp.height;
+    const ctx = img.getContext('2d');
+    ctx.setTransform(-1, 0, 0, 1, img.width, 0);
+    ctx.drawImage(bmp, 0, 0);
+    const blob = await new Promise((r) => img.toBlob(r, 'image/jpeg', JPEG_Q));
+    if (!blob) throw new Error('Selfie konnte nicht gespiegelt werden');
+    out.o = await keepLocal(new Uint8Array(await blob.arrayBuffer()));
+    out.mime = 'image/jpeg';
+  }
+  const tb = await thumbFrom(img, out.w, out.h);
+  bmp.close?.();
+  if (tb) out.t = await keepLocal(tb);
+  return out;
+}
+
+/** Neue Aufnahmen im Hintergrund fertig machen (auch nach einem Neustart der App). */
+export const preparePending = single(async () => {
+  const skip = new Set(); // in diesem Durchgang gescheitert: nächstes Mal wieder versuchen
+  for (let item; (item = (await getPending()).find((p) => isRaw(p) && !skip.has(p.id))); ) {
+    try {
+      for (const side of SIDES) {
+        const old = item.data[side];
+        if (!old?.raw) continue;
+        const done = await prepareSide(old);
+        let used = false;
+        await editPending((list) => list.map((p) => {
+          if (p.id !== item.id || p.data[side]?.o !== old.o || !p.data[side].raw) return p; // inzwischen gelöscht oder schon fertig
+          used = true;
+          return { ...p, data: { ...p.data, [side]: done } };
+        }));
+        // Übrig ist entweder die alte Datei (ersetzt) oder das neue Ergebnis (nicht mehr gebraucht).
+        if (used && done.o !== old.o) await blobs.del(old.o);
+        if (!used) for (const k of [done.o, done.t]) if (k && k !== old.o) await blobs.del(k);
+      }
+      changed();
+    } catch (e) {
+      console.warn('Foto wird später fertig gespeichert', e);
+      skip.add(item.id);
+    }
+  }
+});
 
 /** Angaben eines Fotos ändern (z. B. Beschreibung, Ort). Felder mit null/'' werden entfernt. */
 export async function updatePhoto(p, patch) {
@@ -228,12 +315,13 @@ export async function updatePhoto(p, patch) {
     for (const k of Object.keys(patch)) if (patch[k] == null || patch[k] === '') delete out[k];
     return out;
   };
-  const pend = await getPending();
-  const i = pend.findIndex((x) => x.id === p.id);
-  if (i >= 0) {
-    pend[i] = { ...pend[i], data: apply(pend[i].data) };
-    await setPending(pend);
-  } else {
+  let found = false;
+  await editPending((list) => list.map((x) => {
+    if (x.id !== p.id) return x;
+    found = true;
+    return { ...x, data: apply(x.data) };
+  }));
+  if (!found) {
     const { id, pending: _p, ...data } = p;
     const cur = (await store.get(PHOTO_COLL, id)) || data;
     await store.put(PHOTO_COLL, apply(cur), id);
@@ -258,39 +346,14 @@ export function resolvePlaces() {
   return resolving;
 }
 
-async function size(blob) {
-  try {
-    const b = await createImageBitmap(blob);
-    const out = { w: b.width, h: b.height };
-    b.close?.();
-    return out;
-  } catch {
-    return { w: 0, h: 0 };
-  }
-}
-
-let uploading = null;
-let again = false;
-/** Wartende Fotos nach Drive bringen. true = Warteschlange leer. Läuft nie doppelt; ein Aufruf währenddessen startet danach noch einen Durchgang. */
-export function uploadPending() {
-  if (uploading) {
-    again = true;
-    return uploading;
-  }
-  uploading = doUpload().finally(() => {
-    uploading = null;
-    if (again) {
-      again = false;
-      uploadPending();
-    }
-  });
-  return uploading;
-}
+/** Wartende Fotos nach Drive bringen. true = Warteschlange leer. */
+export const uploadPending = single(doUpload);
 async function doUpload() {
   if (!(await getPending()).length) return true;
   if (!drive.hasToken() && !(await drive.trySilent())) return false;
+  await preparePending();
   // Immer neu lesen: Während des Hochladens können weitere Fotos dazukommen.
-  for (let item; (item = (await getPending())[0]); ) {
+  for (let item; (item = (await getPending()).find((p) => !isRaw(p))); ) {
     try {
       const data = structuredClone(item.data);
       for (const side of ['back', 'front']) {
@@ -305,25 +368,27 @@ async function doUpload() {
           m[k] = id;
         }
       }
-      if (!(await getPending()).some((p) => p.id === item.id)) { // inzwischen gelöscht
+      const now = (await getPending()).find((p) => p.id === item.id);
+      if (!now) { // inzwischen gelöscht
         for (const side of ['back', 'front']) for (const k of ['o', 't']) if (data[side]?.[k]) drive.deleteFile(data[side][k]).catch(() => {});
         continue;
       }
-      await store.put(PHOTO_COLL, data, item.id);
-      await setPending((await getPending()).filter((p) => p.id !== item.id));
+      // Angaben aus dem aktuellen Stand: Beschreibung oder Ort können sich beim Hochladen geändert haben.
+      await store.put(PHOTO_COLL, { ...now.data, ...Object.fromEntries(SIDES.filter((x) => data[x]).map((x) => [x, data[x]])) }, item.id);
+      await editPending((list) => list.filter((p) => p.id !== item.id));
       changed();
     } catch (e) {
       console.warn('Foto-Upload später erneut', e);
       return false;
     }
   }
-  return true;
+  return !(await getPending()).length;
 }
 
 /** Foto löschen (Eintrag + Dateien in Drive, soweit erreichbar). */
 export async function deletePhoto(p) {
   const files = ['back', 'front', 'bts'].flatMap((s) => [p[s]?.o, p[s]?.t]).filter(Boolean);
-  if (p.pending) await setPending((await getPending()).filter((x) => x.id !== p.id));
+  if (p.pending) await editPending((list) => list.filter((x) => x.id !== p.id));
   else await store.remove(PHOTO_COLL, p.id);
   changed();
   for (const id of files) if (!id.startsWith('local:')) drive.deleteFile(id).catch(() => {});
