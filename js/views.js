@@ -247,18 +247,60 @@ function eveningCard() {
   const cur = eveningTime();
   const on = h('input', { type: 'checkbox', id: 'evening-on', checked: cur !== 'aus' });
   const time = h('input', { type: 'time', id: 'evening-time', value: cur === 'aus' ? '21:00' : cur, disabled: cur === 'aus' });
+  const every = h('select', { id: 'evening-every', disabled: cur === 'aus' },
+    notify.EVENING_EVERY.map((m) => h('option', { value: String(m), selected: notify.eveningEvery() === m }, `${m} Minuten`)));
   const store = () => {
     localStorage.setItem(EVENING_KEY, on.checked ? time.value || '21:00' : 'aus');
-    time.disabled = !on.checked;
-    notify.reschedule();
+    time.disabled = every.disabled = !on.checked;
+    localStorage.setItem(notify.EVENING_EVERY_KEY, every.value);
+    notify.syncEvening();
   };
   on.onchange = store;
   time.onchange = store;
+  every.onchange = store;
   return h('div', { class: 'card', id: 'evening-card' },
     h('h3', {}, 'Abendroutine'),
-    h('p', { class: 'small muted' }, isApp() ? 'Zu dieser Uhrzeit kommt eine Benachrichtigung, und oben erscheint ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät.' : 'Ab dieser Uhrzeit erscheint oben ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät; in der Handy-App kommt zusätzlich eine Benachrichtigung.'),
+    h('p', { class: 'small muted' }, isApp() ? 'Ab dieser Uhrzeit bleibt eine lila Benachrichtigung da, bis die Abendroutine gemacht ist. Weggewischt erscheint sie gleich wieder. Für heute beenden: oben in der App „Heute nicht“. Gilt pro Gerät.' : 'Ab dieser Uhrzeit erscheint oben ein Hinweis, bis die Abendroutine gemacht ist. Gilt pro Gerät; in der Handy-App kommt zusätzlich eine Benachrichtigung.'),
     h('div', { class: 'row' }, h('label', { class: 'check', for: 'evening-on' }, on, h('span', {}, 'Hinweis ab')), time),
+    isApp() ? h('div', { class: 'row' }, h('label', { for: 'evening-every' }, 'Neu einblenden alle'), every) : null,
+    isApp() ? playerRow() : null,
     deadlineRow());
+}
+
+// Musikstart in der gewählten Player-App erinnert auch (nur Handy-App, braucht Benachrichtigungszugriff).
+function playerRow() {
+  const box = h('div', { id: 'evening-player-box' });
+  const render = async () => {
+    let r;
+    try {
+      r = await notify.musicPlayers();
+    } catch {
+      return; // Liste nicht lesbar: Zeile weglassen
+    }
+    const cur = notify.eveningPlayer();
+    const sel = h('select', { id: 'evening-player' },
+      h('option', { value: '', selected: !cur }, 'aus'),
+      (r.players || []).map((p) => h('option', { value: p.id, selected: p.id === cur }, p.name)));
+    sel.onchange = () => {
+      localStorage.setItem(notify.EVENING_PLAYER_KEY, sel.value);
+      notify.syncEvening();
+      render();
+    };
+    const parts = [h('div', { class: 'row' }, h('label', { for: 'evening-player' }, 'Auch bei Musikstart in'), sel)];
+    if (cur && !r.access) {
+      const btn = h('button', { class: 'btn', type: 'button', id: 'evening-player-access', onclick: () => notify.openPlayerAccess() }, 'Zugriff erlauben');
+      parts.push(h('p', { class: 'small muted' }, 'Dafür braucht Tagwerk den Benachrichtigungszugriff. Ausgewertet wird nur, ob dieser Player spielt; nichts wird gespeichert.'),
+        h('div', { class: 'row' }, btn));
+    }
+    box.replaceChildren(...parts);
+  };
+  // Zurück aus den Android-Einstellungen: Zugriff neu prüfen
+  const back = () => {
+    if (!box.isConnected) return document.removeEventListener('visibilitychange', back);
+    if (document.visibilityState === 'visible') render();
+  };
+  render().then(() => document.addEventListener('visibilitychange', back));
+  return box;
 }
 
 // „Deadline naht“ in der Abendroutine: Aufgaben mit Deadline in so vielen Tagen (pro Gerät).

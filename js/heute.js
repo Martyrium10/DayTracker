@@ -20,7 +20,8 @@ import {
 const STATES = ['', 'voll', 'halb'];
 const MORNING_SKIP_KEY = 'dt_morningSkip'; // Datum, an dem die Morgenkarte weggeklickt wurde
 export const EVENING_KEY = 'dt_eveningTime'; // Uhrzeit für den Hinweis, „aus“ = kein Hinweis
-const EVENING_LATER_KEY = 'dt_eveningLater'; // Datum, an dem „Später“ gewählt wurde
+export const EVENING_LATER_KEY = 'dt_eveningLater'; // Datum, an dem „Heute nicht“ gewählt wurde
+export const EVENING_EVENT = 'dt-evening'; // „Heute nicht“ gewählt: Handy-Erinnerung beenden (js/notify.js)
 export const eveningTime = () => localStorage.getItem(EVENING_KEY) ?? '21:00';
 
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -375,6 +376,7 @@ async function refreshEvening() {
     h('a', { class: 'btn small', href: '#heute/abend/1', id: 'evening-go' }, 'Starten'),
     h('button', { class: 'btn small', type: 'button', id: 'evening-later', onclick: () => {
       localStorage.setItem(EVENING_LATER_KEY, day);
+      window.dispatchEvent(new Event(EVENING_EVENT));
       el.hidden = true;
     } }, 'Heute nicht')));
 }

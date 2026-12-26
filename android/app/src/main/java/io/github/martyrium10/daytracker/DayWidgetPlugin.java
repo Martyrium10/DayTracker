@@ -1,12 +1,24 @@
 package io.github.martyrium10.daytracker;
 
+import android.app.NotificationManager;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.json.JSONException;
 
 /**
@@ -37,6 +49,65 @@ public class DayWidgetPlugin extends Plugin {
             call.getString("theme", "app"), call.getString("appTheme", "dark"), alpha == null ? 100 : alpha);
         WidgetRender.refreshAll(getContext());
         call.resolve();
+    }
+
+    /** Abendroutine-Erinnerung (js/notify.js): Uhrzeit, Abstand, erledigte Tage, Player-App. */
+    @PluginMethod
+    public void setEvening(PluginCall call) {
+        JSArray days = call.getArray("done", new JSArray());
+        String[] done = new String[days.length()];
+        for (int i = 0; i < done.length; i++) done[i] = days.optString(i);
+        Integer every = call.getInt("every", 15);
+        EveningReminder.configure(getContext(), call.getString("time", "aus"), every == null ? 15 : every, done,
+            call.getString("player", ""));
+        call.resolve();
+    }
+
+    /** Musik-Apps auf dem Handy und ob der Benachrichtigungszugriff erlaubt ist. */
+    @PluginMethod
+    public void players(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        List<ResolveInfo> found = new ArrayList<>(pm.queryIntentServices(new Intent("android.media.browse.MediaBrowserService"), 0));
+        found.addAll(pm.queryIntentActivities(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://x/a.mp3"), "audio/mpeg"), 0));
+        found.addAll(pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC), 0));
+        TreeMap<String, String> byName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (ResolveInfo r : found) {
+            ApplicationInfo a = r.activityInfo != null ? r.activityInfo.applicationInfo : r.serviceInfo.applicationInfo;
+            if (!a.packageName.equals(getContext().getPackageName())) byName.put(a.loadLabel(pm) + "\n" + a.packageName, a.packageName);
+        }
+        JSArray list = new JSArray();
+        for (Map.Entry<String, String> e : byName.entrySet()) {
+            JSObject o = new JSObject();
+            o.put("name", e.getKey().substring(0, e.getKey().lastIndexOf('\n')));
+            o.put("id", e.getValue());
+            list.put(o);
+        }
+        JSObject r = new JSObject();
+        r.put("players", list);
+        NotificationManager nm = getContext().getSystemService(NotificationManager.class);
+        r.put("access", Build.VERSION.SDK_INT >= 27 && nm.isNotificationListenerAccessGranted(new ComponentName(getContext(), PlayerListener.class)));
+        call.resolve(r);
+    }
+
+    /** Android-Seite „Benachrichtigungszugriff“ öffnen (ab Android 11 direkt für Tagwerk). */
+    @PluginMethod
+    public void openAccess(PluginCall call) {
+        Intent i = Build.VERSION.SDK_INT >= 30
+            ? new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(getContext(), PlayerListener.class).flattenToString())
+            : new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        getContext().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        EveningReminder.appVisible = true;
+    }
+
+    @Override
+    protected void handleOnPause() {
+        EveningReminder.appVisible = false;
     }
 
     @PluginMethod
