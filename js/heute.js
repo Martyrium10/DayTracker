@@ -13,6 +13,7 @@ import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './t
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown, prioLevel, prioMark, prioClass } from './todos.js';
 import { isApp } from './native.js';
 import { demoNight } from './demo.js';
+import { dayNoteOn } from './todos.js';
 import { photoCard } from './fotos.js';
 import {
   isDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
@@ -365,6 +366,7 @@ function eveningView(step, wanted) {
  * danach nur, wenn ein anderer Tag gewählt ist.
  */
 function dayNote(day, linkTo) {
+  if (!dayNoteOn()) return null; // Einstellungen → Benachrichtigungen → Abendroutine
   const now = new Date();
   const clock = demoNight() || fmtClock(now);
   const cur = logicalToday();

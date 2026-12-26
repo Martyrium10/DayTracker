@@ -11,6 +11,8 @@ import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { demoOn, demoState } from './demo.js';
 
+import { PRIO_LEVELS, PRIO_DEFAULT, REMIND_BEFORE, syncRemind } from './todos.js';
+
 export const PLAN_COLL = 'plan';
 export const MAX_GOALS = 3;
 export { logicalToday, addDays, isNight, weekday, DAY_START_HOUR };
@@ -60,9 +62,11 @@ export async function saveTask(t) {
   if (D()) return;
   await store.put(TODO_COLL, dataOf(t), t.id);
 }
-export async function addTask(title, planned) {
-  const lists = D() ? D().lists : await loadLists();
-  const t = { id: '', ...newTask({ title, list: lists[0]?.id || '', planned }) };
+export const getLists = async () => (D() ? D().lists : loadLists());
+/** Neue Aufgabe für Tag `planned`; over = weitere Felder (Liste, Priorität, Vorgenommen für, Erinnerung, Deadline). */
+export async function addTask(title, planned, over = {}) {
+  const t = { id: '', ...newTask({ title, planned, ...over, list: over.list || (await getLists())[0]?.id || '' }) };
+  syncRemind(t);
   if (D()) {
     t.id = 'demo-n' + uid();
     D().tasks.push(t);
@@ -401,6 +405,10 @@ export function blockPlanner(day, events, plan, save, state, { compact = false, 
 export function todoPicker(D, tasks, { onChange, evening = false } = {}) {
   const wrap = h('div', { class: 'picker', id: 'picker' });
   let showRest = false;
+  let lists = [];
+  let moreOpen = false; // Details der neuen Aufgabe aufgeklappt
+  const blank = () => ({ title: '', due: '', deadline: '', prio: PRIO_DEFAULT, remindBefore: null, list: '' });
+  let fresh = blank(); // Entwurf der neuen Aufgabe, bleibt beim Neuzeichnen stehen
   const names = evening || D > logicalToday() || isNight(); // Wochentage statt heute/morgen
   const hint = (s) => (evening ? dayHint(s, D) : '');
   const toggle = async (t) => {
@@ -432,6 +440,36 @@ export function todoPicker(D, tasks, { onChange, evening = false } = {}) {
           onChange?.();
         } }, '↑') : null);
   };
+  // Angaben zur neuen Aufgabe: dieselben Felder wie unter To-dos, gespeichert erst mit ＋
+  const details = () => {
+    const field = (label, el) => h('div', { class: 'field' }, h('label', { for: el.id }, label), h('div', { class: 'frow' }, el));
+    const select = (id, opts, cur, set) => {
+      const el = h('select', { id }, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(cur) }, l)));
+      el.onchange = () => set(el.value);
+      return el;
+    };
+    const date = (id, key, after) => {
+      const el = h('input', { type: 'date', id, value: fresh[key] });
+      el.onchange = () => {
+        fresh[key] = el.value;
+        after?.();
+      };
+      return el;
+    };
+    const remind = select('new-remind', [['', 'Keine'], ...REMIND_BEFORE.map(([v, l]) => [v, v === '0' ? l : v === '1' ? '1 Tag vorher' : `${l} Tage vorher`])], fresh.remindBefore ?? '', (v) => (fresh.remindBefore = v === '' ? null : Number(v)));
+    const remindState = () => {
+      remind.disabled = !fresh.due;
+      remind.title = fresh.due ? '' : 'Erst „Vorgenommen für“ wählen';
+      if (!fresh.due) ((fresh.remindBefore = null), (remind.value = ''));
+    };
+    remindState();
+    return h('div', { class: 'fgrid picker-details', id: 'picker-details' },
+      field('Deadline', date('new-deadline', 'deadline')),
+      field('Vorgenommen für', date('new-due', 'due', remindState)),
+      field('Erinnerung', remind),
+      field('Priorität', select('new-prio', [...PRIO_LEVELS].reverse().map(([v, l]) => [v, `${v} – ${l}`]), fresh.prio, (v) => (fresh.prio = Number(v)))),
+      field('Liste', select('new-list', lists.map((l) => [l.id, l.name]), fresh.list || lists[0]?.id, (v) => (fresh.list = v))));
+  };
   const draw = () => {
     const chosen = tasks.filter((t) => t.planned === D && !t.done);
     const groups = suggestFor(tasks, D, names);
@@ -446,16 +484,25 @@ export function todoPicker(D, tasks, { onChange, evening = false } = {}) {
         kind === 'deadline' ? h('p', { class: 'muted small pg-hint' }, 'Deadline in den nächsten Tagen oder schon drüber. ↑ erhöht die Priorität.') : null,
         !rest || showRest ? h('ul', {}, list.map((t) => row(t, kind === 'deadline'))) : null));
     }
-    const inp = h('input', { type: 'text', id: 'picker-new', placeholder: 'Neue Aufgabe direkt einplanen …' });
+    const inp = h('input', { type: 'text', id: 'picker-new', placeholder: 'Neue Aufgabe direkt einplanen …', value: fresh.title });
+    inp.oninput = () => (fresh.title = inp.value);
     parts.push(h('form', { class: 'addform', onsubmit: async (e) => {
       e.preventDefault();
       if (!inp.value.trim()) return;
-      const t = await addTask(inp.value.trim(), D);
+      const { title, ...over } = fresh;
+      fresh = { ...blank(), list: fresh.list }; // Liste bleibt für die nächste Aufgabe
+      const t = await addTask(title.trim(), D, over);
       if (!tasks.includes(t)) tasks.push(t); // Beispieldaten: addTask hat sie schon in dieselbe Liste gelegt
       draw();
       onChange?.();
       document.getElementById('picker-new')?.focus();
-    } }, inp, h('button', { class: 'btn primary', type: 'submit' }, '＋')));
+    } }, inp, h('button', { class: 'btn primary', type: 'submit' }, '＋'),
+      h('button', { type: 'button', class: 'link small picker-more', id: 'picker-more', 'aria-expanded': String(moreOpen), onclick: async () => {
+        if (!lists.length) lists = await getLists();
+        moreOpen = !moreOpen;
+        draw();
+      } }, `${moreOpen ? '▾' : '▸'} Deadline, Vorgenommen für, Priorität …`),
+      moreOpen ? details() : null));
     wrap.replaceChildren(...parts);
   };
   draw();

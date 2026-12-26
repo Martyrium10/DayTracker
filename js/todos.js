@@ -102,7 +102,7 @@ export const prioColorOn = () => localStorage.getItem(PRIO_COLOR_KEY) === '1';
 export const prioClass = (t) => `prio-${prioLevel(t)}${prioColorOn() ? ' pc' : ''}${prioStyle() === 'kreis' ? ' pk' : ''}`;
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 export const REMIND_HOUR = '10:00'; // Erinnerung „x Tage vorher“ kommt um diese Uhrzeit
-const REMIND_BEFORE = [['0', 'Am Tag'], ['1', '1'], ['2', '2'], ['3', '3'], ['7', '7']];
+export const REMIND_BEFORE = [['0', 'Am Tag'], ['1', '1'], ['2', '2'], ['3', '3'], ['7', '7']];
 // Abendroutine: Aufgaben mit Deadline in so vielen Tagen stehen unter „Deadline naht“ (Einstellung pro Gerät).
 export const DEADLINE_DAYS_KEY = 'dt_deadlineDays';
 export const DEADLINE_DAYS_DEFAULT = 7;
@@ -110,6 +110,10 @@ export const deadlineDays = () => {
   const n = Number(localStorage.getItem(DEADLINE_DAYS_KEY));
   return n >= 1 && n <= 60 ? Math.round(n) : DEADLINE_DAYS_DEFAULT;
 };
+// Abendroutine: Hinweis nach Mitternacht, welcher Tag zählt (Einstellung pro Gerät, Standard an).
+const DAY_NOTE_KEY = 'dt_dayNoteOff';
+export const dayNoteOn = () => localStorage.getItem(DAY_NOTE_KEY) !== '1';
+export const setDayNote = (on) => (on ? localStorage.removeItem(DAY_NOTE_KEY) : localStorage.setItem(DAY_NOTE_KEY, '1'));
 // Abendroutine: hinter dem Wochentag zusätzlich „(heute)“ / „(morgen)“ (Einstellung pro Gerät, Standard aus).
 const DAY_HINT_KEY = 'dt_dayHint';
 export const dayHintOn = () => localStorage.getItem(DAY_HINT_KEY) === '1';
