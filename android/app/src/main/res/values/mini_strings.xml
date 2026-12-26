@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mini_channel">Routinen</string>
+    <string name="mini_one">Routine</string>
+    <string name="mini_many">%1$d Routinen</string>
+    <string name="mini_done">Erledigt</string>
+    <string name="mini_done_all">Alles erledigt</string>
+    <string name="mini_later">In %1$d Min.</string>
+</resources>

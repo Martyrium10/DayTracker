@@ -142,6 +142,18 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Erinnerungen an Routinen (siehe MiniReminder) -->
+        <receiver
+            android:name=".MiniReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Widgets „Heute“ und „To-dos“, Tagesübersicht (eigener Baustein, siehe DayWidgetPlugin) -->
         <receiver
             android:name=".TodayWidget"
@@ -205,6 +217,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Timer der Routinen: am Ende vibrieren -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Tagesfoto: Kamera-App des Handys (Android verlangt die Kamera-Berechtigung, weil sie deklariert ist) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Tagesfoto: ungefährer Ort (Android fragt „genau“ oder „ungefähr“) -->

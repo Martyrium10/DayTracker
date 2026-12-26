@@ -1193,3 +1193,72 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .pk-cat li.dragging { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; position: relative; z-index: 1; }
 .pk-cat.drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
 .pk-items { min-height: 8px; }
+
+/* Routinen: Karte auf Heute / Abendroutine */
+.c-mini ul { list-style: none; margin: 0; padding: 0; }
+.mini-part + .mini-part { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
+.mini-row { display: flex; align-items: center; gap: 10px; }
+.mini-tick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 40px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mini-tick .tcheck { cursor: inherit; }
+.mini-name { overflow-wrap: anywhere; }
+.mini-row.done .mini-name { color: var(--muted); text-decoration: line-through; }
+.mini-timer { flex: none; padding: 6px 12px; font-variant-numeric: tabular-nums; }
+.mini-timer.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.mini-at { flex: none; font-variant-numeric: tabular-nums; }
+/* Seite unter „Mehr“ */
+.mw-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 20px) 44px; gap: 4px; align-items: center; padding: 9px 0; color: var(--text); text-decoration: none; border-top: 1px solid var(--line); }
+.mw-head { border: 0; padding: 0 0 4px; text-align: center; }
+.mw-name { overflow-wrap: anywhere; }
+.mw-name small { display: block; }
+.mw-row .mw-q { text-align: right; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.mw-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.6px solid var(--muted); justify-self: center; }
+.mw-dot.on { background: var(--accent); border-color: var(--accent); }
+.mw-dot.future { opacity: 0.4; }
+.mw-dot.none { width: 4px; height: 4px; border: 0; background: var(--line); }
+.minis .chips { margin: 4px 0 10px; }
+.minis button.chip { padding: 7px 13px; }
+.minis .chip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.mini-remind { align-items: center; min-height: 40px; margin: 14px 0; }
+.minis input[type='time'] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+/* Monatsseite: Kreis statt Kästchen, von unten ausgemalt */
+.mini-dot { display: inline-block; position: relative; width: 14px; height: 14px; border: 1.5px solid var(--p-muted); border-radius: 50%; overflow: hidden; vertical-align: middle; }
+.mini-dot.some { border-color: var(--p-pen); color: var(--p-pen); }
+.mini-dot-fill { position: absolute; left: 0; right: 0; bottom: 0; }
+table.month .mcell { border-left: 1px solid var(--p-grid); }
+/* Kategorien der Routinen */
+.mini-links { margin: 0 0 12px; }
+.mg-list { list-style: none; margin: 0; padding: 0; }
+.mg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; }
+.mg-row input { flex: 1; min-width: 0; width: 0; }
+.mg-row .btn { min-width: 38px; min-height: 38px; }
+.mg-note { flex-basis: 100%; margin: 0; }
+.mg-add { display: flex; gap: 8px; margin-top: 10px; }
+.mg-add input { flex: 1; min-width: 0; border-style: dashed; }
+/* Namen der Gewohnheiten nochmal unter den Balken */
+.qname { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; font-weight: 600; max-height: 170px; overflow: hidden; text-overflow: ellipsis; }
+table.month td.mcell, table.month th.mcell { cursor: pointer; }
+table.month .mcell a { color: inherit; text-decoration: none; }
+table.month .mcell:hover { background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
+/* Monatstracker der Routinen */
+.mm-edit { text-align: center; margin: 16px 0 0; }
+/* Umschalter Tag/Monat und Art nebeneinander, am schmalen Handy umbrechend */
+.ptools { flex-wrap: wrap; }
+@media (max-width: 420px) { .ptools .seg a { padding: 4px 11px; } }
+table.mini-month { width: auto; margin: 0 auto; }
+table.mini-month .vhead { height: auto; width: 46px; min-width: 38px; }
+table.mini-month .vhead span { max-height: 170px; overflow: hidden; text-overflow: ellipsis; }
+table.mini-month tbody tr { cursor: default; }
+table.mini-month tbody td { height: 31px; }
+table.mini-month .dnum { padding-right: 12px; }
+table.mini-month .gfirst { border-left: 1px solid var(--p-muted); }
+table.mini-month .mm-groups th { border-bottom: 0; padding: 2px 8px 8px; color: var(--p-accent); font-size: 0.85rem; text-align: center; }
+table.mini-month .mm-sum { padding: 0 10px; font-variant-numeric: tabular-nums; color: var(--p-muted); }
+table.mini-month .mm-sum .mini-dot { margin-right: 7px; }
+.mm-tick { border: 0; background: none; color: inherit; padding: 5px 10px; margin: 0; cursor: pointer; line-height: 0; border-radius: 8px; }
+.mm-tick:hover, .mm-tick:focus-visible { background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
+table.mini-month .mini-dot { width: 16px; height: 16px; }
+/* Einstellungen: Reihenfolge der Gewohnheiten */
+.ho-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.ho-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); min-height: 44px; }
+.ho-drag { border: 0; background: none; font: inherit; padding: 10px 14px 10px 6px; -webkit-user-select: none; }
+.ho-list li.dragging { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }

@@ -5,9 +5,10 @@
 // Der Tag wechselt um 4 Uhr morgens (logicalToday).
 
 import { h } from './ui.js';
+import { miniCard } from './mini.js';
 import * as sync from './sync.js';
 import * as gcal from './gcal.js';
-import { HABITS } from './config.js';
+import { habitsFor } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown, prioLevel, prioMark, prioClass } from './todos.js';
 import { isApp } from './native.js';
@@ -60,6 +61,7 @@ function todayPage(day) {
   let plan, tag, tasks, events, calStatus, prevSleep, closedYesterday;
   let showPicker = false;
   const blk = { open: false, editId: null }; // Eingabezeile der Zeitblöcke
+  const minis = miniCard(day); // lädt und zeichnet sich selbst (Timer läuft beim Neuzeichnen weiter)
 
   async function load() {
     await null;
@@ -74,7 +76,7 @@ function todayPage(day) {
     if (!root.isConnected) return;
     const left = h('div', { class: 'col' }, scheduleCard());
     const top = morningTop();
-    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), momentCard('mood'), momentCard('energy'), photoCard(day));
+    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), minis, momentCard('mood'), momentCard('energy'), photoCard(day));
     body.replaceChildren(...[
       top ? sleepCard(true) : null,
       plan.closedAt ? h('div', { class: 'banner closed', id: 'closed-banner' },
@@ -212,9 +214,9 @@ function todayPage(day) {
 
   // --- Gewohnheiten ---
   function habitsCard() {
-    const grid = h('div', { class: 'hgrid', id: 'today-habits' }, HABITS.map((hb) => {
+    const grid = h('div', { class: 'hgrid', id: 'today-habits' }, habitsFor(day).map((hb) => {
       const st = tag.habits[hb.id] || '';
-      return h('button', { type: 'button', class: 'habit', 'data-habit': hb.id, 'data-state': st || 'leer', 'aria-label': `${hb.label}: ${st || 'leer'}`,
+      return h('button', { type: 'button', class: 'habit', 'data-habit': hb.id, 'data-state': st || 'leer', title: hb.hint, 'aria-label': `${hb.label}: ${st || 'leer'}`,
         onclick: async () => {
           const next = STATES[(STATES.indexOf(st) + 1) % STATES.length];
           await updateDay(day, (d) => {
@@ -303,6 +305,7 @@ function eveningView(step) {
     const emoments = roCard('energy');
     root.append(
       dayPage(day, { embed: true, demo: demoTags() }),
+      miniCard(day),
       moments,
       emoments,
       h('div', { class: 'row end' },

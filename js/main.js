@@ -14,6 +14,8 @@ import * as sync from './sync.js';
 import * as drive from './drive.js';
 import { initNotify, listenTaps } from './notify.js';
 import { initWidget, listenOpen } from './widget.js';
+import { initMini } from './mini.js';
+import { initHabitOrder } from './reihenfolge.js';
 import { demoOn, setDemoOn } from './demo.js';
 
 const TABS = [
@@ -50,9 +52,10 @@ function startApp() {
     sync.initSync();
     initNotify();
     initWidget();
+    initMini();
     window.addEventListener('hashchange', render);
   }
-  render();
+  initHabitOrder().then(render); // Reihenfolge der Gewohnheiten vor dem ersten Zeichnen
 }
 
 function lock() {

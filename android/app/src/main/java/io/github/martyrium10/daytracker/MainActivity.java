@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(MiniReminderPlugin.class); // eigener Baustein: Erinnerungen an Routinen
         registerPlugin(DayWidgetPlugin.class); // eigener Baustein: Widgets + Tagesübersicht
         registerPlugin(AppSymbolPlugin.class); // eigener Baustein: App-Symbol wechseln
         super.onCreate(savedInstanceState);

@@ -7,12 +7,14 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import * as sync from './sync.js';
-import { HABITS, MAX_POINTS } from './config.js';
+import { habitsFor, MAX_POINTS, MONTH_NAMES } from './config.js';
 import { hatch, seeded } from './pen.js';
 import { paperTheme } from './theme.js';
 import { trackerPhotos } from './fotos.js';
 import { demoOn } from './demo.js';
 import { demoTags } from './plan.js';
+import { loadMini, miniShare, miniDot } from './mini.js';
+import { monthQuota, miniMonth } from './minimonat.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
@@ -70,8 +72,9 @@ export const normalize = (d) => {
   return n;
 };
 
-export function points(day) {
-  const sum = HABITS.reduce((s, hb) => s + ({ voll: 1, halb: 0.5 }[day?.habits?.[hb.id]] || 0), 0);
+/** Punkte eines Tages; dayId bestimmt, welche Gewohnheiten zählen. */
+export function points(day, dayId) {
+  const sum = habitsFor(dayId).reduce((s, hb) => s + ({ voll: 1, halb: 0.5 }[day?.habits?.[hb.id]] || 0), 0);
   return Math.min(MAX, sum);
 }
 const hasContent = (d) =>
@@ -97,10 +100,17 @@ export function sleepMinutes(prevSleep, wake) {
 export const fmtDuration = (m) => (m == null ? '' : `${Math.floor(m / 60)}:${pad(m % 60)} h`);
 
 // ---------- Darstellung ----------
-function modeSwitch(mode, day, month) {
+export function modeSwitch(mode, day, month) {
   return h('div', { class: 'seg' },
     h('a', { href: `#tracker/tag/${day}`, class: mode === 'tag' ? 'on' : '' }, 'Tag'),
     h('a', { href: `#tracker/monat/${month}`, class: mode === 'monat' ? 'on' : '' }, 'Monat'));
+}
+
+/** Umschalter im Monat: große Gewohnheiten ↔ Routinen (eigener Monatstracker, js/minimonat.js). */
+export function kindSwitch(kind, month) {
+  return h('div', { class: 'seg', id: 'kind-switch' },
+    h('a', { href: `#tracker/monat/${month}`, class: kind === 'gross' ? 'on' : '' }, MONTH_NAMES.gross),
+    h('a', { href: `#tracker/klein/${month}`, class: kind === 'klein' ? 'on' : '' }, MONTH_NAMES.klein));
 }
 
 /** Kästchen; voll/halb mit Stift-Schraffur. seed = Datum + Gewohnheit (gleiche Striche bei jedem Zeichnen). */
@@ -137,6 +147,7 @@ function onSynced(el, fn) {
 // ---------- Einstieg ----------
 export function trackerView(args = []) {
   const [mode, param] = args;
+  if (mode === 'klein') return miniMonth(param);
   if (mode !== 'tag') { // Reiter öffnet mit dem aktuellen Monat
     const ym = validMonth(param) ? param : today().slice(0, 7);
     return monthPage(ym);
@@ -192,13 +203,13 @@ export function dayPage(dayId, opts = {}) {
   const ptsText = h('span', { class: 'hand pts-num', id: 'points' });
   const ptsBarWrap = h('span', {});
   const updatePoints = () => {
-    const p = points(data);
+    const p = points(data, dayId);
     ptsText.textContent = `${fmtPts(p)} / ${MAX}`;
     ptsBarWrap.replaceChildren(pointsBar(p, 'big', dayId));
   };
 
   const habitBtn = (hb) => {
-    const btn = h('button', { type: 'button', class: 'habit', 'data-habit': hb.id });
+    const btn = h('button', { type: 'button', class: 'habit', 'data-habit': hb.id, title: hb.hint });
     const draw = () => {
       const st = data.habits[hb.id] || '';
       btn.replaceChildren(box(st, dayId + hb.id), h('span', { class: 'hlabel' }, hb.label));
@@ -353,7 +364,7 @@ export function dayPage(dayId, opts = {}) {
       body.replaceChildren(
         h('div', { class: 'pblock' },
           h('h3', { class: 'hand' }, 'Gewohnheiten'),
-          h('div', { class: 'habits', id: 'habits' }, HABITS.map(habitBtn)),
+          h('div', { class: 'habits', id: 'habits' }, habitsFor(dayId).map(habitBtn)),
           h('div', { class: 'pts-row' }, ptsBarWrap, ptsText)),
         scaleBlock('mood', 'Tagesstimmung'),
         scaleBlock('energy', 'Energie'),
@@ -364,7 +375,7 @@ export function dayPage(dayId, opts = {}) {
     body.replaceChildren(
       h('div', { class: 'pblock' },
         h('h3', { class: 'hand' }, 'Gewohnheiten'),
-        h('div', { class: 'habits', id: 'habits' }, HABITS.map(habitBtn)),
+        h('div', { class: 'habits', id: 'habits' }, habitsFor(dayId).map(habitBtn)),
         h('div', { class: 'pts-row' }, ptsBarWrap, ptsText)),
       h('div', { class: 'pblock times' },
         timeField('wake', 'wake-time', '↑ Aufstehzeit'),
@@ -425,7 +436,7 @@ function monthPage(ym) {
   const dayLink = t.startsWith(ym) ? t : `${ym}-01`;
 
   paper.append(
-    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym)),
+    h('div', { class: 'ptools' }, modeSwitch('monat', dayLink, ym), kindSwitch('gross', ym)),
     h('div', { class: 'pnav' },
       h('a', { class: 'pbtn', href: `#tracker/monat/${addMonths(ym, -1)}`, 'aria-label': 'Vorheriger Monat', id: 'prev-month' }, '‹'),
       h('h2', { class: 'hand ptitle month-title' }, h('span', { class: 'accent' }, monthName.toUpperCase()), ' ', h('span', {}, String(y).slice(2))),
@@ -454,13 +465,23 @@ function monthPage(ym) {
       byDay = Object.fromEntries(recs.map((r) => [r.id, normalize(r.data)]));
       ratings = Object.fromEntries((await store.list(RATING_COLL)).map((r) => [r.id, r.data?.v || '']));
     }
+    const habits = habitsFor(ym);
+    // Routinen: eine Spalte für alle zusammen, nur wenn es im Monat welche gibt. Antippen → eigener Monatstracker
+    const minis = await loadMini({ month: true });
+    const dayIds = Array.from({ length: daysIn }, (_, i) => `${ym}-${pad(i + 1)}`);
+    const shares = dayIds.map((id) => miniShare(minis, id));
+    const openMini = (e) => {
+      e.stopPropagation(); // nicht zusätzlich die Tagesseite öffnen
+      location.hash = `#tracker/klein/${ym}`;
+    };
+    const hasMini = shares.some(Boolean);
     const rows = [];
     for (let d = 1; d <= daysIn; d++) {
       const id = `${ym}-${pad(d)}`;
       const data = byDay[id];
       const date = new Date(y, m - 1, d);
       const wd = date.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2);
-      const p = data ? points(data) : 0;
+      const p = data ? points(data, id) : 0;
       const open = () => (location.hash = `#tracker/tag/${id}`);
       rows.push(
         h('tr', {
@@ -470,7 +491,8 @@ function monthPage(ym) {
           },
           h('td', { class: 'dnum' }, h('span', {}, String(d)), h('span', { class: 'wd' }, wd)),
           h('td', { class: 'dtext' }, data?.text?.trim().split('\n')[0] || ''),
-          HABITS.map((hb) => h('td', { class: 'hcell' }, box(data?.habits?.[hb.id] || '', id + hb.id, true))),
+          habits.map((hb) => h('td', { class: 'hcell' }, box(data?.habits?.[hb.id] || '', id + hb.id, true))),
+          hasMini ? h('td', { class: 'hcell mcell', onclick: openMini }, shares[d - 1] ? miniDot(shares[d - 1], id) : '') : null,
           h('td', { class: 'tcell' }, data?.wake || ''),
           h('td', { class: 'tcell' }, data?.sleep || ''),
           h('td', { class: 'tcell dcell' }, fmtDuration(sleepMinutes(byDay[addDays(id, -1)]?.sleep, data?.wake)).replace(' h', '')),
@@ -483,12 +505,16 @@ function monthPage(ym) {
           weekCell(date, d, daysIn, ratings))
       );
     }
+    const miniFoot = monthQuota(ym, minis, dayIds, MONTH_NAMES.klein);
+    miniFoot.classList.add('mcell');
+    miniFoot.onclick = openMini;
     const table = h('table', { class: 'month', id: 'month-table' },
       h('thead', {},
         h('tr', {},
           h('th', {}, ''),
           h('th', { class: 'dtext' }, ''),
-          HABITS.map((hb) => h('th', { class: 'vhead', title: hb.label }, h('span', {}, hb.label))),
+          habits.map((hb) => h('th', { class: 'vhead', title: hb.hint ? `${hb.label}: ${hb.hint}` : hb.label }, h('span', {}, hb.label))),
+          hasMini ? h('th', { class: 'vhead mcell', title: 'Routinen (zählen nicht zu den Punkten)', onclick: openMini }, h('span', {}, h('a', { href: `#tracker/klein/${ym}` }, MONTH_NAMES.klein))) : null,
           h('th', { class: 'arrowhead', title: 'Aufstehzeit' }, '↑'),
           h('th', { class: 'arrowhead', title: 'Schlafenszeit' }, '↓'),
           h('th', { class: 'arrowhead', title: 'Schlafdauer (Stunden:Minuten)' }, '☾'),
@@ -498,10 +524,10 @@ function monthPage(ym) {
           h('th', { class: 'hand phead', colspan: '2' }, 'Punkte'),
           h('th', { class: 'vhead', title: 'Wochenbewertung' }, h('span', {}, 'Woche')))),
       h('tbody', {}, rows),
-      habitQuota(ym, byDay));
+      habitQuota(ym, byDay, hasMini ? miniFoot : null));
 
     // Zusammenfassung
-    const filled = Object.entries(byDay).filter(([k, d]) => k.startsWith(ym + '-') && hasContent(d)).map(([, d]) => d);
+    const filled = Object.entries(byDay).filter(([k, d]) => k.startsWith(ym + '-') && hasContent(d));
     const moods = Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.mood ?? null);
     const energies = Array.from({ length: daysIn }, (_, i) => byDay[`${ym}-${pad(i + 1)}`]?.energy ?? null);
     const avg = (arr) => {
@@ -510,7 +536,7 @@ function monthPage(ym) {
     };
     const avgMood = avg(moods);
     const avgEnergy = avg(energies);
-    const avgPts = filled.length ? filled.reduce((a, d) => a + points(d), 0) / filled.length : null;
+    const avgPts = filled.length ? filled.reduce((a, [id, d]) => a + points(d, id), 0) / filled.length : null;
 
     body.replaceChildren(
       h('div', { class: 'table-wrap' }, table),
@@ -545,20 +571,25 @@ function monthPage(ym) {
   return paper;
 }
 
-/** Fußzeile: pro Gewohnheit Anteil im Monat (voll 1, halb 0,5) bezogen auf die eingetragenen Tage. */
-function habitQuota(ym, byDay) {
+/** Zelle unter der Monatstabelle: stehende Leiste, Prozent und darunter nochmal der Name. share 0–1, null = noch nichts. */
+export function quotaCell(ym, id, label, share, title) {
+  const pct = Math.round((share || 0) * 100);
+  const bar = h('span', { class: 'qbar', title: share == null ? label : `${label}: ${pct} % ${title}` });
+  const fill = h('span', { class: 'qfill' });
+  fill.style.height = `${pct}%`;
+  if (pct > 0) fill.append(hatch({ seed: `q${ym}${id}`, aspect: 10 / (44 * (pct / 100)), width: 1.1, density: 0.8, vertical: true }));
+  bar.append(fill);
+  return h('td', { class: 'qcell', 'data-habit': id }, bar, h('span', { class: 'qnum' }, share == null ? '–' : String(pct)), h('span', { class: 'qname' }, label));
+}
+
+/** Fußzeile: pro Gewohnheit Anteil im Monat (voll 1, halb 0,5) bezogen auf die eingetragenen Tage; miniCell = Zelle der Routinen. */
+function habitQuota(ym, byDay, miniCell) {
   const days = Object.entries(byDay).filter(([k, d]) => k.startsWith(ym + '-') && hasContent(d)).map(([, d]) => d);
-  const cells = HABITS.map((hb) => {
-    if (!days.length) return h('td', { class: 'qcell' });
+  const cells = habitsFor(ym).map((hb) => {
     const sum = days.reduce((a, d) => a + ({ voll: 1, halb: 0.5 }[d.habits?.[hb.id]] || 0), 0);
-    const pct = Math.round((sum / days.length) * 100);
-    const bar = h('span', { class: 'qbar', title: `${hb.label}: ${pct} % der eingetragenen Tage` });
-    const fill = h('span', { class: 'qfill' });
-    fill.style.height = `${pct}%`;
-    if (pct > 0) fill.append(hatch({ seed: `q${ym}${hb.id}`, aspect: 10 / (44 * (pct / 100)), width: 1.1, density: 0.8, vertical: true }));
-    bar.append(fill);
-    return h('td', { class: 'qcell', 'data-habit': hb.id }, bar, h('span', { class: 'qnum' }, String(pct)));
+    return quotaCell(ym, hb.id, hb.label, days.length ? sum / days.length : null, 'der eingetragenen Tage');
   });
+  if (miniCell) cells.push(miniCell);
   return h('tfoot', {},
     h('tr', {},
       h('td', { class: 'qlabel', colspan: '2', title: days.length ? `Anteil an ${days.length} eingetragenen Tagen` : '' }),
@@ -590,7 +621,7 @@ function demoMonth(ym, daysIn) {
     mood = Math.min(5, Math.max(1, mood + (3.4 - mood) * 0.3 + r(-0.9, 0.9))); // schwankt um 3,4
     energy = Math.min(5, Math.max(1, energy * 0.5 + mood * 0.5 + r(-0.9, 0.9)));
     const habits = {};
-    for (const hb of HABITS) {
+    for (const hb of habitsFor(ym)) {
       const x = rnd();
       if (x < 0.5) habits[hb.id] = 'voll';
       else if (x < 0.65) habits[hb.id] = 'halb';

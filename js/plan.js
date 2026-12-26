@@ -8,7 +8,7 @@ import { store } from './store.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
 import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, metaShown, todoDemo, addDays, logicalToday, prioLevel, prioMark } from './todos.js';
 import * as gcal from './gcal.js';
-import { HABITS } from './config.js';
+import { habitsFor } from './config.js';
 import { demoOn, demoState } from './demo.js';
 
 export const PLAN_COLL = 'plan';
@@ -279,7 +279,7 @@ function timeRow(b, onChange, idp = '') {
  * Inhalt als ein Feld: freier Text, rechts ▾ mit den Gewohnheiten.
  * onPick({ title, habit }) bei jeder Änderung (habit = ID, wenn eine Gewohnheit gewählt ist).
  */
-function contentCombo({ title = '', habit = '' } = {}, onPick, { id, placeholder = 'Inhalt' } = {}) {
+function contentCombo({ title = '', habit = '' } = {}, onPick, { habits, id, placeholder = 'Inhalt' } = {}) {
   const inp = h('input', { type: 'text', value: title, maxlength: '80', placeholder, id, 'aria-label': 'Inhalt', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false' });
   const list = h('ul', { class: 'combo-list', role: 'listbox', hidden: true });
   const wrap = h('div', { class: 'combo' + (habit ? ' is-habit' : '') });
@@ -298,7 +298,7 @@ function contentCombo({ title = '', habit = '' } = {}, onPick, { id, placeholder
     onPick({ title: hb.label, habit: hb.id });
   };
   const open = () => {
-    list.replaceChildren(...HABITS.map((hb) => h('li', { role: 'option', 'data-habit': hb.id, class: hb.id === cur ? 'on' : '', tabindex: '-1',
+    list.replaceChildren(...habits.map((hb) => h('li', { role: 'option', 'data-habit': hb.id, class: hb.id === cur ? 'on' : '', tabindex: '-1',
       onclick: () => pick(hb), onkeydown: (e) => {
         if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), pick(hb));
         if (e.key === 'ArrowDown') (e.preventDefault(), e.target.nextElementSibling?.focus());
@@ -310,7 +310,7 @@ function contentCombo({ title = '', habit = '' } = {}, onPick, { id, placeholder
     document.addEventListener('pointerdown', outside, true);
   };
   inp.oninput = () => {
-    if (cur && inp.value !== HABITS.find((x) => x.id === cur)?.label) {
+    if (cur && inp.value !== habits.find((x) => x.id === cur)?.label) {
       cur = '';
       wrap.classList.remove('is-habit');
     }
@@ -362,7 +362,7 @@ export function blockPlanner(day, events, plan, save, state, { compact = false, 
     if (state.editId && !cur) state.editId = null;
     const nb = cur ? { ...cur, last: 'dauer' } : { from: '', to: '', last: 'dauer', title: '', habit: '' };
     const err = h('span', { class: 'msg error small' });
-    const combo = contentCombo(nb, ({ title, habit }) => Object.assign(nb, { title, habit }), { id: 'block-title', placeholder: 'Inhalt: Text oder ▾ Gewohnheit' });
+    const combo = contentCombo(nb, ({ title, habit }) => Object.assign(nb, { title, habit }), { habits: habitsFor(day), id: 'block-title', placeholder: 'Inhalt: Text oder ▾ Gewohnheit' });
     const buttons = [h('button', { type: 'submit', class: 'btn primary small', id: 'block-add' }, 'Speichern')];
     if (cur) {
       buttons.push(
@@ -376,7 +376,7 @@ export function blockPlanner(day, events, plan, save, state, { compact = false, 
     return h('form', { class: 'bform' + (cur ? ' editing' : ''), id: 'block-form', onsubmit: (e) => {
         e.preventDefault();
         nb.title = combo.input.value.trim();
-        if (nb.habit && nb.title !== HABITS.find((x) => x.id === nb.habit)?.label) nb.habit = '';
+        if (nb.habit && nb.title !== habitsFor(day).find((x) => x.id === nb.habit)?.label) nb.habit = '';
         if (!nb.from || !nb.title) return (err.textContent = 'Startzeit und Inhalt angeben.');
         const b = { id: cur?.id || uid(), title: nb.title, from: nb.from, to: nb.to || plusMin(nb.from, 60) };
         if (nb.habit) b.habit = nb.habit;
@@ -498,7 +498,7 @@ function makeDemo() {
   zahn.doneAt = Date.now() - 3600e3;
   const tag = {
     [addDays(t0, -1)]: { habits: { aufstehen: 'voll', sport: 'voll' }, wake: '07:00', sleep: '23:10', sleepQ: 'gut', mood: 3.4, energy: 3, text: 'Sport am Abend' },
-    [t0]: { habits: { aufstehen: 'voll', rausgehen: 'halb', kochen: 'voll', lesen: 'voll' }, mood: 3.8, energy: 3.2, text: 'Produktiver Tag', moments: [{ id: 'm1', t: '09:40', v: 4.2, why: 'Bewerbung läuft gut' }, { id: 'm2', t: '13:15', v: 2.8, why: 'Müde nach dem Essen' }], emoments: [{ id: 'e1', t: '09:40', v: 3.9, why: 'Ausgeschlafen' }, { id: 'e2', t: '13:15', v: 2.2, why: 'Mittagstief' }] },
+    [t0]: { habits: { aufstehen: 'voll', rausgehen: 'halb', kochen: 'voll', essen: 'voll', fokus: 'voll', lesen: 'voll' }, mood: 3.8, energy: 3.2, text: 'Produktiver Tag', moments: [{ id: 'm1', t: '09:40', v: 4.2, why: 'Bewerbung läuft gut' }, { id: 'm2', t: '13:15', v: 2.8, why: 'Müde nach dem Essen' }], emoments: [{ id: 'e1', t: '09:40', v: 3.9, why: 'Ausgeschlafen' }, { id: 'e2', t: '13:15', v: 2.2, why: 'Mittagstief' }] },
   };
   const planData = {
     [t0]: {

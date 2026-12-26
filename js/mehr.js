@@ -2,10 +2,12 @@
 
 import { h, svgIcon } from './ui.js';
 import { packSummary } from './packliste.js';
+import { miniSummary } from './mini.js';
 
 const TILES = [
   ['kalender', 'Kalender', () => 'Wochenansicht'],
   ['packliste', 'Packliste', packSummary],
+  ['mini', 'Routinen', miniSummary],
 ];
 
 /** Seiten, die unter „Mehr“ liegen (dort bleibt der Reiter „Mehr“ markiert). */

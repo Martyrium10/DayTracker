@@ -9,6 +9,8 @@ import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
 import { kalenderView } from './kalender.js';
 import { mehrView } from './mehr.js';
 import { packlisteView } from './packliste.js';
+import { miniView } from './mini.js';
+import { habitOrderCard } from './reihenfolge.js';
 import { notizenView } from './notizen.js';
 import { fotosView, importCard } from './fotos.js';
 import * as gcal from './gcal.js';
@@ -30,6 +32,7 @@ export const views = {
   kalender: ({ args }) => kalenderView(args),
   mehr: () => mehrView(),
   packliste: ({ args }) => packlisteView(args),
+  mini: ({ args }) => miniView(args),
   tracker: ({ args }) => trackerView(args),
   todos: ({ args }) => todosView(args),
   notizen: ({ args }) => notizenView(args),
@@ -41,6 +44,7 @@ export const views = {
 // #einstellungen alle Bereiche untereinander mit Überschrift.
 const SETTING_GROUPS = [
   ['design', 'Design', 'Aussehen der App auf diesem Gerät'],
+  ['gewohnheiten', 'Gewohnheiten', 'Reihenfolge im Tracker und auf Heute'],
   ['hinweise', 'Benachrichtigungen', 'Abendroutine, Tagesfoto-Erinnerung und Tagesübersicht'],
   ['sync', 'Sync', 'Google-Abgleich, Kalender und BeReal-Import'],
   ['sicherheit', 'Sicherheit', 'Passwort und Gerät sperren'],
@@ -59,6 +63,8 @@ function settingCards(id, onLock) {
         symbolCard(),
         isApp() ? widgetCard() : null,
       ];
+    case 'gewohnheiten':
+      return [habitOrderCard()];
     case 'hinweise':
       return [isApp() ? notifyCard() : null, eveningCard(), isApp() ? photoRemindCard() : null, isApp() ? ongoingCard() : null];
     case 'sync':
