@@ -44,7 +44,8 @@ function load(img) {
 
 function thumbImg(m, cls) {
   const img = h('img', { class: cls, alt: '', draggable: 'false' });
-  if (m?.t) lazy(img, m.t);
+  if (m?.flip) img.classList.add('mirror');
+  if (m?.t || m?.raw) lazy(img, m.t || m.o); // raw: Vorschau entsteht noch, solange das Original zeigen
   else img.classList.add(isVideo(m) ? 'video' : 'err');
   return img;
 }
@@ -160,10 +161,11 @@ export function photoCard(day) {
         form = galleryForm(day);
         card.append(form);
       } }, isToday ? 'Aus Galerie' : 'Nachholen'));
+    const saving = own.some((p) => p.back?.raw || p.front?.raw);
     const waiting = own.filter((p) => p.pending).length;
     const status = own.length
       ? h('p', { class: 'small', id: 'photo-status' }, `✓ ${own.length === 1 ? '1 Foto' : own.length + ' Fotos'} ${isToday ? 'heute' : 'an diesem Tag'}`,
-        waiting ? ` (${waiting} ⇡ wartet aufs Hochladen)` : '', ' · ', h('a', { href: `#fotos/${day.slice(0, 7)}` }, 'in SeiEcht ansehen'))
+        saving ? ' (wird im Hintergrund gespeichert …)' : waiting ? ` (${waiting} ⇡ wartet aufs Hochladen)` : '', ' · ', h('a', { href: `#fotos/${day.slice(0, 7)}` }, 'in SeiEcht ansehen'))
       : h('p', { class: 'small muted', id: 'photo-status' }, isToday ? 'Heute noch kein Foto.' : 'Kein Foto an diesem Tag.');
     card.replaceChildren(...[h('div', { class: 'ph-head' }, h('h3', { class: 'hand' }, 'Tagesfoto'), tools), status, form?.isConnected ? form : null].filter(Boolean));
   }).catch(() => {});
@@ -340,6 +342,7 @@ function mediaEl(m, cls, autoplay = false) {
     return v;
   }
   const img = h('img', { class: cls, alt: '', draggable: 'false' });
+  if (m.flip) img.classList.add('mirror');
   // Erst die Vorschau (schon da), dann das Original
   if (m.t) fileUrl(m.t).then((u) => u && !img.dataset.full && (img.src = u)).catch(() => {});
   fileUrl(m.o, m.mime).then((u) => {

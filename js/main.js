@@ -16,6 +16,7 @@ import * as drive from './drive.js';
 import { initNotify, listenTaps } from './notify.js';
 import { initWidget, listenOpen } from './widget.js';
 import { initMini } from './mini.js';
+import { preparePending } from './photos.js';
 import { initHabitOrder } from './reihenfolge.js';
 import { demoOn, setDemoOn } from './demo.js';
 
@@ -54,6 +55,7 @@ function startApp() {
     initNotify();
     initWidget();
     initMini();
+    preparePending(); // Fotos fertig speichern, falls die App vorher beendet wurde
     window.addEventListener('hashchange', render);
   }
   initHabitOrder().then(render); // Reihenfolge der Gewohnheiten vor dem ersten Zeichnen
