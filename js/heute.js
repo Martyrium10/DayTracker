@@ -1,8 +1,9 @@
 // Heute-Seite (Startseite) und Abendroutine.
 // Heute: Hauptziele, Zeitplan (Termine + eigene Blöcke), To-dos für heute, Gewohnheiten,
 // Momentstimmung, morgens Aufsteh- und Schlafenszeit.
-// Abendroutine: ① Tag abschließen (Tracker-Felder) ② Morgen planen → Heute-Seite von morgen.
-// Der Tag wechselt um 4 Uhr morgens (logicalToday).
+// Abendroutine: ① Tag abschließen (Tracker-Felder) ② nächsten Tag planen → dessen Heute-Seite. Mit Wochentagen
+// statt heute/morgen, damit es auch nach Mitternacht eindeutig ist (#heute/abend/<Schritt>/<Tag>).
+// Der Tag wechselt um 5 Uhr morgens (logicalToday).
 
 import { h } from './ui.js';
 import * as sync from './sync.js';
@@ -15,6 +16,7 @@ import { photoCard } from './fotos.js';
 import {
   isDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
   timeline, goalsEditor, blockPlanner, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
+  isNight, weekday, DAY_START_HOUR,
 } from './plan.js';
 
 const STATES = ['', 'voll', 'halb'];
@@ -37,7 +39,7 @@ function toast(text) {
 
 // ---------- Einstieg ----------
 export function heuteView(args = []) {
-  if (args[0] === 'abend') return eveningView(args[1] === '2' ? 2 : 1);
+  if (args[0] === 'abend') return eveningView(args[1] === '2' ? 2 : 1, args[2]);
   return todayPage(validDay(args[0]) ? args[0] : logicalToday());
 }
 
@@ -79,7 +81,7 @@ function todayPage(day) {
       top ? sleepCard(true) : null,
       plan.closedAt ? h('div', { class: 'banner closed', id: 'closed-banner' },
         h('span', {}, '✓ Tag abgeschlossen. '),
-        h('a', { href: `#heute/${addDays(day, 1)}` }, 'Plan für morgen ansehen')) : null,
+        h('a', { href: `#heute/${addDays(day, 1)}` }, `Plan für ${weekday(addDays(day, 1))} ansehen`)) : null,
       h('div', { class: 'today-grid' }, left, right)].filter(Boolean));
   }
 
@@ -130,7 +132,7 @@ function todayPage(day) {
           draw();
         } }, '×') : null),
       h('div', { class: 'mc-grid' },
-        h('label', { for: 'mc-sleep' }, '↓ Schlafenszeit gestern'), sleep,
+        h('label', { for: 'mc-sleep' }, `↓ Schlafenszeit ${isNight() ? weekday(addDays(day, -1)) : 'gestern'}`), sleep,
         h('label', { for: 'mc-wake' }, '↑ Aufstehzeit'), wake,
         h('span', { class: 'mc-l' }, '☾ Schlafdauer'), durEl,
         h('span', { class: 'mc-l' }, '☾ Qualität'), qual),
@@ -271,17 +273,23 @@ function todayPage(day) {
 }
 
 // ---------- Abendroutine ----------
-function eveningView(step) {
-  const day = logicalToday();
+/** Der Tag, den man statt des vorgeschlagenen abschließen kann: nachts der neue, sonst der Vortag. */
+const otherDay = () => addDays(logicalToday(), isNight() ? 1 : -1);
+
+function eveningView(step, wanted) {
+  const day = wanted === otherDay() ? wanted : logicalToday();
   const next = addDays(day, 1);
   const root = h('section', { class: 'today evening', id: 'abend' });
+  const link = (s, d = day) => `#heute/abend/${s}/${d}`; // Tag bleibt fest, auch wenn es währenddessen 5 Uhr wird
   const steps = h('div', { class: 'tseg steps-nav' },
-    h('a', { href: '#heute/abend/1', class: step === 1 ? 'on' : '', id: 'step-1' }, '① Tag abschließen'),
-    h('a', { href: '#heute/abend/2', class: step === 2 ? 'on' : '', id: 'step-2' }, '② Morgen planen'));
+    h('a', { href: link(1), class: step === 1 ? 'on' : '', id: 'step-1' }, `① ${weekday(day)} abschließen`),
+    h('a', { href: link(2), class: step === 2 ? 'on' : '', id: 'step-2' }, `② ${weekday(next)} planen`));
   root.append(
     h('div', { class: 'thead' },
       h('h2', { class: 'hand day-h' }, 'Abendroutine', h('span', { class: 'day-sub' }, longDate(day)))),
     steps);
+  const note = dayNote(day, (d) => link(step, d));
+  if (note) root.append(note);
 
   if (step === 1) {
     // Momentstimmungen und -energie des Tages zur Orientierung (nur lesen, nur wenn es welche gab)
@@ -293,7 +301,7 @@ function eveningView(step) {
         card.hidden = false;
         card.className = `card c-moment moments-ro k-${kind}`;
         card.id = `day-${K.id}s`;
-        card.append(h('h3', { class: 'hand' }, `${K.many} heute`),
+        card.append(h('h3', { class: 'hand' }, `${K.many} am ${weekday(day)}`),
           h('ul', { class: 'mlist' }, [...d[K.field]].sort((x, y) => (x.t || '').localeCompare(y.t || '')).map((m) =>
             h('li', {}, h('span', { class: 'muted' }, m.t), h('span', { class: 'hand mv' }, fmt1(m.v)), h('span', { class: 'mw' }, m.why || '')))));
       });
@@ -307,7 +315,7 @@ function eveningView(step) {
       emoments,
       h('div', { class: 'row end' },
         h('a', { class: 'btn', href: '#heute' }, 'Abbrechen'),
-        h('a', { class: 'btn primary-link', href: '#heute/abend/2', id: 'to-step-2' }, 'Weiter: Morgen planen →')));
+        h('a', { class: 'btn primary-link', href: link(2), id: 'to-step-2' }, `Weiter: ${weekday(next)} planen →`)));
     return root;
   }
 
@@ -333,12 +341,12 @@ function eveningView(step) {
       h('div', { class: 'today-grid' },
         h('div', { class: 'col' },
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, `Termine ${longDate(next)}`), evList),
-          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'To-dos für morgen'), todoPicker(next, tasks)),
-          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Ziele für morgen'), h('p', { class: 'muted small' }, '1 bis 3 Dinge, die morgen wichtig sind.'), goalsEditor(plan, save, 'ngoal'))),
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, `To-dos für ${weekday(next)}`), todoPicker(next, tasks)),
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, `Ziele für ${weekday(next)}`), h('p', { class: 'muted small' }, `1 bis 3 Dinge, die am ${weekday(next)} wichtig sind.`), goalsEditor(plan, save, 'ngoal'))),
         h('div', { class: 'col' },
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Zeitblöcke'), blockPlanner(next, events, plan, save, blkNext, { compact: true })))),
       h('div', { class: 'row end' },
-        h('a', { class: 'btn', href: '#heute/abend/1' }, '← Zurück'),
+        h('a', { class: 'btn', href: link(1) }, '← Zurück'),
         h('button', { type: 'button', class: 'btn primary', id: 'evening-done', onclick: async () => {
           document.activeElement?.blur?.();
           await save();
@@ -351,12 +359,32 @@ function eveningView(step) {
   return root;
 }
 
+/**
+ * Hinweis, welcher Tag gerade zählt, mit „Ändern“ (anderer Tag). Von Mitternacht bis mittags,
+ * danach nur, wenn ein anderer Tag gewählt ist.
+ */
+function dayNote(day, linkTo) {
+  const now = new Date();
+  const cur = logicalToday();
+  const changed = day !== cur;
+  if (now.getHours() >= 12 && !changed) return null;
+  const other = changed ? cur : otherDay();
+  const text = changed
+    ? [`Du schließt ${weekday(day)} ab.`, `Vorgeschlagen war ${weekday(cur)}.`]
+    : isNight()
+      ? [`${fmtClock(now)} Uhr, zählt noch zu ${weekday(cur)}.`, `${weekday(addDays(cur, 1))} beginnt um ${DAY_START_HOUR} Uhr.`]
+      : [`${fmtClock(now)} Uhr, zählt schon zu ${weekday(cur)}.`, `${weekday(addDays(cur, -1))} endete um ${DAY_START_HOUR} Uhr.`];
+  return h('div', { class: 'day-note', id: 'day-note' },
+    h('span', {}, h('strong', {}, text[0]), h('br'), text[1]),
+    h('a', { class: 'btn small', href: linkTo(other), id: 'day-change', title: `Stattdessen ${weekday(other)} abschließen`, 'aria-label': `Ändern: stattdessen ${weekday(other)} abschließen` }, 'Ändern'));
+}
+
 // ---------- Hinweis „Zeit für die Abendroutine“ (Leiste oben) ----------
 const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-/** Ist es (im Tag ab 4 Uhr gerechnet) nach der eingestellten Uhrzeit? */
+/** Ist es (im Tag ab 5 Uhr gerechnet) nach der eingestellten Uhrzeit? */
 export function afterEveningTime(now = new Date(), time = eveningTime()) {
   if (!/^\d\d:\d\d$/.test(time)) return false;
-  const shift = (m) => (m - 240 + 1440) % 1440;
+  const shift = (m) => (m - DAY_START_HOUR * 60 + 1440) % 1440;
   return shift(now.getHours() * 60 + now.getMinutes()) >= shift(minutes(time));
 }
 

@@ -20,7 +20,7 @@ final class DayData {
 
     static final String PREFS = "daywidget";
     static final String EXTRA_HASH = "dt_hash";
-    static final int DAY_START_HOUR = 4; // Tageswechsel wie in der App
+    static final int DAY_START_HOUR = 5; // Tageswechsel wie in der App (js/todos.js)
 
     private DayData() {}
 
@@ -50,18 +50,18 @@ final class DayData {
 
     // ---------- Zeit ----------
 
-    /** Tag im Sinne der App (wechselt um 4 Uhr). */
+    /** Tag im Sinne der App (wechselt um 5 Uhr). */
     static LocalDate logicalDay(LocalDateTime now) {
         return now.minusHours(DAY_START_HOUR).toLocalDate();
     }
 
-    /** Minuten seit 0 Uhr des logischen Tages (0–4 Uhr nachts zählt als 24–28 Uhr). */
+    /** Minuten seit 0 Uhr des logischen Tages (0–5 Uhr nachts zählt als 24–29 Uhr). */
     static int nowMin(LocalDateTime now) {
         int m = now.getHour() * 60 + now.getMinute();
         return now.getHour() < DAY_START_HOUR ? m + 1440 : m;
     }
 
-    /** „HH:MM“ → Minuten; Zeiten vor 4 Uhr gehören zum Ende des Tages. */
+    /** „HH:MM“ → Minuten; Zeiten vor 5 Uhr gehören zum Ende des Tages. */
     static int minOf(String t) {
         if (t == null || t.length() < 5) return -1;
         try {

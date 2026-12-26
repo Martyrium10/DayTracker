@@ -6,14 +6,14 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
-import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, metaShown, todoDemo, addDays, logicalToday, prioLevel, prioMark } from './todos.js';
+import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, metaShown, todoDemo, addDays, logicalToday, isNight, weekday, DAY_START_HOUR, prioLevel, prioMark } from './todos.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { demoOn, demoState } from './demo.js';
 
 export const PLAN_COLL = 'plan';
 export const MAX_GOALS = 3;
-export { logicalToday, addDays };
+export { logicalToday, addDays, isNight, weekday, DAY_START_HOUR };
 
 const pad = (n) => String(n).padStart(2, '0');
 export const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -206,7 +206,7 @@ export function goalsEditor(plan, save, idPrefix = 'goal') {
         } }, '×'));
     });
     if (plan.goals.length < MAX_GOALS) {
-      const add = h('input', { type: 'text', id: idPrefix + '-new', placeholder: plan.goals.length ? 'Noch ein Ziel …' : 'Was ist heute wichtig?', maxlength: '120' });
+      const add = h('input', { type: 'text', id: idPrefix + '-new', placeholder: plan.goals.length ? 'Noch ein Ziel …' : idPrefix === 'ngoal' ? 'Was ist wichtig?' : 'Was ist heute wichtig?', maxlength: '120' });
       rows.push(h('form', { class: 'goal add', onsubmit: (e) => {
         e.preventDefault();
         if (!add.value.trim()) return;
@@ -401,6 +401,7 @@ export function blockPlanner(day, events, plan, save, state, { compact = false, 
 export function todoPicker(D, tasks, { onChange } = {}) {
   const wrap = h('div', { class: 'picker', id: 'picker' });
   let showRest = false;
+  const names = D > logicalToday() || isNight(); // wie in suggestFor
   const toggle = async (t) => {
     t.planned = t.planned === D ? '' : D;
     await saveTask(t);
@@ -411,8 +412,8 @@ export function todoPicker(D, tasks, { onChange } = {}) {
   const row = (t, up = false) => {
     const on = t.planned === D;
     const meta = [];
-    if (t.deadline && metaShown('deadline')) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline)));
-    if (t.due && metaShown('due')) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' missed' : '') }, '📅 ' + fmtDue(t.due)));
+    if (t.deadline && metaShown('deadline')) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline, names)));
+    if (t.due && metaShown('due')) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' missed' : '') }, '📅 ' + fmtDue(t.due, names)));
     if (metaShown('prio')) meta.push(...[prioMark(prioLevel(t))].filter(Boolean));
     if (t.repeat?.type) meta.push(h('span', {}, '↻'));
     const top = prioLevel(t) >= 5;
@@ -465,14 +466,14 @@ export function todoPicker(D, tasks, { onChange } = {}) {
 const nowDayMin = () => {
   const d = new Date();
   const m = d.getHours() * 60 + d.getMinutes();
-  return d.getHours() < 4 ? m + 1440 : m; // 0–4 Uhr gehört noch zum Vortag
+  return isNight() ? m + 1440 : m; // 0–5 Uhr gehört noch zum Vortag
 };
 const hmOf = (m) => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
 const relStart = () => Math.floor(nowDayMin() / 30) * 30 - 30;
 function relBlocks(pre) {
   const s0 = relStart();
   return [[0, 90, 'Fokus: Projekt'], [105, 165, 'Spaziergang'], [180, 270, 'Lesen und Abschalten']]
-    .filter(([a, b]) => s0 + b <= 28 * 60)
+    .filter(([a, b]) => s0 + b <= (24 + DAY_START_HOUR) * 60)
     .map(([a, b, title], i) => ({ id: `${pre}r${i}`, title, from: hmOf(s0 + a), to: hmOf(s0 + b), m: [s0 + a, s0 + b] }));
 }
 /** Feste Beispielblöcke + Blöcke um jetzt (feste, die sich überschneiden, fallen weg). */
@@ -480,7 +481,7 @@ function withRel(fixed, pre) {
   const rel = relBlocks(pre);
   const toM = (t) => {
     const v = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-    return v < 240 ? v + 1440 : v;
+    return v < DAY_START_HOUR * 60 ? v + 1440 : v;
   };
   const free = fixed.filter((b) => !rel.some((r) => toM(b.from) < r.m[1] && toM(b.to) > r.m[0]));
   return [...free, ...rel.map(({ m, ...b }) => b)].sort((a, b) => toM(a.from) - toM(b.from));
@@ -530,7 +531,7 @@ export function demoEvents(from, to) {
   for (let day = from; day < to; day = addDays(day, 1)) {
     const wd = (parseDay(day).getDay() + 6) % 7;
     // heute und morgen: ein Termin in den nächsten Stunden
-    if ((day === t0 || day === addDays(t0, 1)) && s0 + 150 <= 28 * 60) {
+    if ((day === t0 || day === addDays(t0, 1)) && s0 + 150 <= (24 + DAY_START_HOUR) * 60) {
       out.push({ id: `demo|${day}|rel`, title: 'Telefonat (Beispiel)', location: '', allDay: false, start: atMin(day, s0 + 120), end: atMin(day, s0 + 150), cal: 'Beispiel' });
     }
     if (wd < 5) ev(day, 'Team-Besprechung', '08:00', '08:30');

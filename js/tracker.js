@@ -13,6 +13,7 @@ import { paperTheme } from './theme.js';
 import { trackerPhotos } from './fotos.js';
 import { demoOn } from './demo.js';
 import { demoTags } from './plan.js';
+import { logicalToday } from './todos.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
@@ -38,7 +39,7 @@ const addMonths = (ym, n) => {
 };
 const validDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && isoDay(parseDay(s)) === s;
 const validMonth = (s) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s || '');
-const today = () => isoDay(new Date());
+const today = logicalToday; // Tageswechsel wie überall um 5 Uhr
 const nowTime = () => {
   const d = new Date();
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;

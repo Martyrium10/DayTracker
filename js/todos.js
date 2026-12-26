@@ -154,10 +154,19 @@ export const addDays = (s, n) => {
   d.setDate(d.getDate() + n);
   return isoDay(d);
 };
-// Der Tag wechselt um 4 Uhr morgens (wer um 0:30 noch plant, plant noch „heute“).
-export const DAY_START_HOUR = 4;
-export const logicalToday = () => isoDay(new Date(Date.now() - DAY_START_HOUR * 3600e3));
-const today = () => isoDay(new Date());
+// Der Tag wechselt in der ganzen App um 5 Uhr morgens (0:30 Uhr gehört noch zum Vortag).
+// Gleicher Wert wie DAY_START_HOUR in DayData.java (Widgets, Abend-Erinnerung).
+export const DAY_START_HOUR = 5;
+/** Tag der App, zu dem ein Zeitpunkt gehört. */
+export const logicalDay = (at = Date.now()) => {
+  const d = new Date(at);
+  if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1);
+  return isoDay(d);
+};
+export const logicalToday = () => logicalDay();
+/** Nach Mitternacht, aber vor dem Tageswechsel: „heute“ und „morgen“ wären missverständlich. */
+export const isNight = () => new Date().getHours() < DAY_START_HOUR;
+export const weekday = (s, style = 'long') => parseDay(s).toLocaleDateString('de-DE', { weekday: style }).replace('.', '');
 const nowLocal = () => {
   const d = new Date();
   return `${isoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -171,7 +180,7 @@ const monthStep = (s, dom) => {
 };
 
 /** Nächste Fälligkeit einer wiederkehrenden Aufgabe, erledigt am Tag `doneDay`. */
-export function nextDue(t, doneDay = today()) {
+export function nextDue(t, doneDay = logicalToday()) {
   const r = t.repeat;
   if (!r?.type) return null;
   if (r.type === 'nach') return addDays(doneDay, Math.max(1, Number(r.n) || 1));
@@ -195,33 +204,34 @@ export function nextDue(t, doneDay = today()) {
   return d;
 }
 
-/** „heute“, „morgen“, „Mi“, „12. Jan.“ … */
-export function fmtDue(s) {
+/** „heute“, „morgen“, „Mi“, „12. Jan.“ … names: Wochentag statt gestern/heute/morgen (nachts immer). */
+export function fmtDue(s, names = isNight()) {
   if (!s) return '';
-  const diff = dayDiff(today(), s);
+  const diff = dayDiff(logicalToday(), s);
+  if (names && Math.abs(diff) <= 1) return weekday(s, 'short');
   if (diff === 0) return 'heute';
   if (diff === 1) return 'morgen';
   if (diff === -1) return 'gestern';
-  if (diff > 1 && diff < 7) return parseDay(s).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
-  const sameYear = s.slice(0, 4) === today().slice(0, 4);
+  if (diff > 1 && diff < 7) return weekday(s, 'short');
+  const sameYear = s.slice(0, 4) === logicalToday().slice(0, 4);
   return parseDay(s).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 // Vorgenommen für: heute/morgen lila, verpasst grau-kursiv (keine Frist, nur ein Vorhaben).
 const dueClass = (s) => {
   if (!s) return '';
-  const diff = dayDiff(today(), s);
+  const diff = dayDiff(logicalToday(), s);
   return diff < 0 ? 'missed' : diff <= 1 ? 'soon' : '';
 };
 // Deadline: überschritten rot, in den nächsten Tagen (Einstellung „Deadline naht“) lila.
 export const deadlineClass = (s) => {
   if (!s) return '';
-  const diff = dayDiff(today(), s);
+  const diff = dayDiff(logicalToday(), s);
   return diff < 0 ? 'overdue' : diff <= deadlineDays() ? 'soon' : '';
 };
 /** Kurztext der Deadline: „⚑ Fr“, „⚑ 3 Tage drüber“ … */
-export const fmtDeadline = (s) => {
-  const diff = dayDiff(today(), s);
-  return '⚑ ' + (diff < -1 ? `${-diff} Tage drüber` : fmtDue(s));
+export const fmtDeadline = (s, names = isNight()) => {
+  const diff = dayDiff(logicalToday(), s);
+  return '⚑ ' + (diff < -1 ? `${-diff} Tage drüber` : fmtDue(s, names));
 };
 
 // ---------- Daten ----------
@@ -288,7 +298,7 @@ const saveTask = (t, touch = true) => {
 
 /** Aktive Aufgabe ist lange unberührt (ohne Wiederholung, nicht in Zukunft fällig). */
 export const isStale = (t) =>
-  t.horizon === 'aktiv' && !t.done && !t.repeat?.type && !(t.due && t.due >= today()) && !(t.deadline && t.deadline >= today()) && Date.now() - t.touchedAt > STALE_DAYS * DAY;
+  t.horizon === 'aktiv' && !t.done && !t.repeat?.type && !(t.due && t.due >= logicalToday()) && !(t.deadline && t.deadline >= logicalToday()) && Date.now() - t.touchedAt > STALE_DAYS * DAY;
 
 /** Erinnerungen, die jetzt fällig und noch nicht bestätigt sind. */
 export const dueReminders = (tasks) =>
@@ -320,7 +330,7 @@ export function compare(sort, then = THEN_DEFAULT[sort]) {
 /** Abhaken (doing = true) oder wieder öffnen. Wiederholungen springen weiter. Gibt den Hinweistext zurück. */
 export function applyDone(t, doing) {
   if (doing && t.repeat?.type) {
-    const d = today();
+    const d = logicalToday();
     const nd = nextDue(t, d);
     if (t.remind && t.remindBefore == null) {
       const shift = t.due ? dayDiff(t.due, nd) : dayDiff(t.remind.slice(0, 10), nd);
@@ -347,14 +357,14 @@ export function applyDone(t, doing) {
  * Gibt [[Titel, Aufgaben, Art], …] ohne leere Gruppen zurück (Art 'deadline' oder 'rest' oder '').
  */
 export function suggestFor(tasks, D) {
-  const ref = logicalToday();
+  const names = D > logicalToday() || isNight(); // Abendplanung und nachts: Wochentage statt heute/morgen
   const active = tasks.filter((t) => !t.done && t.horizon === 'aktiv');
   const open = active.filter((t) => t.planned !== D);
   const rank = (t) => -prioLevel(t);
   const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || rank(a) - rank(b) || a.order - b.order;
   const groups = [
-    [D > ref ? 'Übrig von heute' : 'Übrig von gestern', (t) => t.planned && t.planned < D],
-    [D > ref ? 'Für morgen vorgenommen' : 'Für heute vorgenommen', (t) => t.due === D],
+    [`Übrig von ${names ? weekday(addDays(D, -1)) : 'gestern'}`, (t) => t.planned && t.planned < D],
+    [`Für ${names ? weekday(D) : 'heute'} vorgenommen`, (t) => t.due === D],
     ['Vorgenommen, aber verpasst', (t) => t.due && t.due < D],
   ];
   const used = new Set();
@@ -373,8 +383,8 @@ export function suggestFor(tasks, D) {
 
 /** Für Tag D geplante Aufgaben (offene und an D erledigte). */
 export const plannedFor = (tasks, D) =>
-  tasks.filter((t) => t.planned === D && (!t.done || isoDay(new Date(t.doneAt || 0)) === D || t.doneLog.includes(D)));
-export const doneOn = (t, D) => (t.done && isoDay(new Date(t.doneAt || 0)) === D) || t.doneLog.includes(D);
+  tasks.filter((t) => t.planned === D && (!t.done || logicalDay(t.doneAt || 0) === D || t.doneLog.includes(D)));
+export const doneOn = (t, D) => (t.done && logicalDay(t.doneAt || 0) === D) || t.doneLog.includes(D);
 
 // ---------- Stift-Häkchen ----------
 /** Kreis wie von Hand gezogen, bei erledigt mit lila Häkchen. Fester Zufall pro Aufgabe. */
@@ -756,7 +766,7 @@ export function todosView(args = []) {
       if (t.repeat?.type) bits.push(h('span', { title: 'Wiederholt sich' }, '↻'));
       if (t.remind && metaShown('remind')) bits.push(h('span', { title: 'Erinnerung' }, `⏰ ${fmtDue(t.remind.slice(0, 10))} ${t.remind.slice(11)}`));
     }
-    if (t.done && t.doneAt) bits.push(h('span', {}, 'erledigt ' + fmtDue(isoDay(new Date(t.doneAt)))));
+    if (t.done && t.doneAt) bits.push(h('span', {}, 'erledigt ' + fmtDue(logicalDay(t.doneAt))));
     if (t.steps.length) bits.push(h('span', {}, `☑ ${t.steps.filter((s) => s.done).length}/${t.steps.length}`));
     if (t.note.trim()) bits.push(h('span', { title: 'Notiz' }, '≡'));
     return bits.length ? h('div', { class: 'tmeta' }, bits) : null;
@@ -962,7 +972,7 @@ export function todosView(args = []) {
       const rep = h('select', { id: 'ed-repeat' }, REPEATS.map(([v, l]) => h('option', { value: v, selected: v === (t.repeat?.type || '') }, l)));
       rep.onchange = () => set(() => {
         const type = rep.value;
-        t.repeat = !type ? null : type === 'wochentage' ? { type, days: [wdIndex(t.due || today())] } : type === 'nach' ? { type, n: 7 } : { type };
+        t.repeat = !type ? null : type === 'wochentage' ? { type, days: [wdIndex(t.due || logicalToday())] } : type === 'nach' ? { type, n: 7 } : { type };
       });
       const repExtra = [];
       if (t.repeat?.type === 'wochentage') {
@@ -1082,7 +1092,7 @@ export function todosView(args = []) {
 
 // ---------- Beispieldaten ----------
 export function demoData() {
-  const t0 = today();
+  const t0 = logicalToday();
   const now = Date.now();
   const d = (n) => addDays(t0, n);
   let k = 0;
