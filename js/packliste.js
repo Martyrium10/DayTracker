@@ -489,7 +489,12 @@ export function packlisteView(args = []) {
     return h('li', { class: it.done ? 'done' : '', 'data-id': it.id }, dragHandle(c, it),
       h('button', { class: 'pk-item', type: 'button', role: 'checkbox', 'aria-checked': String(!!it.done), 'data-item': it.id, onclick: flipItem },
         h('span', { class: 'tcheck mini' + (it.done ? ' on' : '') }, checkSvg(it.id, !!it.done)), h('span', {}, it.name)),
-      c.id === UNSORTED ? moveSelect(c, it) : null);
+      c.id === UNSORTED ? moveSelect(c, it) : null,
+      // Nur aus dieser Reise löschen, nie aus der Vorlage (das geht unter „Bearbeiten“)
+      h('button', { class: 'pk-x red', type: 'button', title: 'Aus dieser Reise löschen', 'aria-label': `${it.name} aus dieser Reise löschen`, 'data-remove': it.id, onclick: () => changeUndo(`„${it.name}“ aus dieser Reise gelöscht`, (list) => {
+        const x = list.find((y) => y.id === c.id);
+        if (x) x.items = x.items.filter((y) => y.id !== it.id);
+      }, false) }, '×'));
   }
 
   function editItem(c, it) {
