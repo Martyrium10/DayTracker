@@ -3,7 +3,7 @@
 
 export const TAG_GROUPS = [
   ['Wetter', [['sommer', 'Sommer'], ['uebergang', 'Übergang'], ['winter', 'Winter']]],
-  ['Was hast du vor?', [['baden', 'Baden'], ['ski', 'Ski / Schnee'], ['wandern', 'Wandern'], ['stadt', 'Stadt'], ['camping', 'Camping'], ['schick', 'Schicker Anlass']]],
+  ['Was hast du vor?', [['baden', 'Baden'], ['ski', 'Ski / Schnee'], ['wandern', 'Wandern'], ['rad', 'Fahrradtour'], ['stadt', 'Stadt'], ['camping', 'Camping'], ['schick', 'Schicker Anlass']]],
   ['Wie und wohin?', [['auto', 'Auto'], ['bahn', 'Bahn'], ['flug', 'Flug'], ['ausland', 'Ausland']]],
 ];
 
@@ -44,6 +44,43 @@ const START = [
   ['griff', 'losgehen', 'Letzter Griff', [], ['Handy', 'Schlüssel', 'Geldbeutel', 'Ausweis', 'Ladekabel', 'Gepäck vollständig', 'Tür abschließen']],
 ];
 
-export const startCats = () => START.map(([id, phase, name, when, items]) => ({
-  id, phase, name, when: [...when], items: items.map((n, i) => ({ id: `${id}-${i}`, name: n })),
-}));
+// Ergänzungen (Stand 2). Getrennt von START, damit sie auch in eine schon geänderte Vorlage
+// nachgetragen werden können, ohne Umbenanntes oder Gelöschtes zurückzuholen.
+export const TPL_VERSION = 2;
+export const UNSORTED = 'undefiniert'; // Kategorie zum Einsortieren (Sachen direkt verschiebbar)
+
+const NEW_CATS = [
+  ['kueche', 'packen', 'Kochen & Verpflegung', ['camping'], ['Topf', 'Haferl', 'Campingtasse', 'Kochlöffel', 'Göffel', 'Scharfes Messer', 'Gewürze', 'Tee', 'Essen (z. B. Nudeln)', 'Wasser', 'Wassersack', 'Thermoskanne', 'Spülmittel (biologisch abbaubar)', 'Schwamm', 'Geschirrtuch', 'Küchenrolle']],
+  ['werkzeug', 'packen', 'Werkzeug', ['camping', 'rad'], ['Multitool', 'Kabelbinder', 'Gaffatape', 'Schnur', 'Wäscheklammern']],
+  ['rad', 'packen', 'Fahrrad', ['rad'], ['Helm', 'Fahrradtaschen', 'Flaschenhalter', 'Trinkflaschen fürs Rad', 'Handyhalterung', 'Licht', 'Schloss', 'Expander', 'Flickzeug', 'Luftpumpe', 'Reifenheber', 'Sitzcreme']],
+  ['radkleidung', 'packen', 'Fahrradkleidung', ['rad'], ['Radhose', 'Radtrikot', 'Funktionsunterhemd', 'Lange Unterhose', 'Fahrradhandschuhe', 'Stirnband', 'Schlauchtuch', 'Sonnenbrille']],
+  [UNSORTED, 'packen', 'Undefiniert', [], ['Bier / Radler', 'Ouzo', 'Hawaiihemd', 'Wärmflasche', 'Masken', 'Einverständniserklärung']],
+];
+const NEW_ITEMS = {
+  dokumente: ['Portemonnaie', 'Kreditkarte', 'Reisepass (getrennt vom Ausweis)', 'Passkopie', 'Ausgedruckte Tickets / Voucher'],
+  kleidung: ['Jogginghose', 'Adiletten', 'Regenhose'],
+  bad: ['Kulturbeutel', 'Handcreme', 'Lockenschaum', 'Periodenprodukte', 'Rei in der Tube'],
+  apotheke: ['Erste-Hilfe-Set mit Zeckenzange', 'Fenistil', 'Wundcreme', 'Händedesinfektion', 'Ohrentropfen'],
+  technik: ['Handy', 'Mehrfachstecker', 'Kamera', 'GoPro', 'Bluetooth-Box', 'iPad und Ladekabel'],
+  freizeit: ['Frisbee', 'Materialien zum Lernen'],
+  unterwegs: ['Zip-Beutel', 'Schlafmaske', 'Ohrstöpsel'],
+  wandern: ['Kompass'],
+  camping: ['Zeltunterlage', 'Zeltlampe', 'Taschenlampe', 'Feuerzeug', 'Hängematte', 'Kleines Tarp', 'Campingdusche', 'Campingstuhl', 'Klopapier'],
+  auto: ['Starthilfekabel', 'Schneeketten (im Winter)'],
+};
+
+const make = ([id, phase, name, when, items]) => ({ id, phase, name, when: [...when], items: items.map((n, i) => ({ id: `${id}-${i}`, name: n })) });
+
+/** Ergänzungen eintragen (ändert cats). Gelöschte Kategorien bleiben gelöscht, gleiche Namen einmal. */
+export function addNew(cats) {
+  for (const [id, names] of Object.entries(NEW_ITEMS)) {
+    const c = cats.find((x) => x.id === id);
+    names.forEach((name, i) => {
+      if (c && !c.items.some((x) => x.name.toLowerCase() === name.toLowerCase())) c.items.push({ id: `${id}-n${i}`, name });
+    });
+  }
+  for (const row of NEW_CATS) if (!cats.some((c) => c.id === row[0])) cats.push(make(row));
+  return cats;
+}
+
+export const startCats = () => addNew(START.map(make));

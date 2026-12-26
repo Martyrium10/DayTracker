@@ -2,7 +2,7 @@
 // Bereich „reise“: ein Eintrag pro Reise { name, from, to, tags [], cats [{ id, phase, name, when [],
 // items [{ id, name, done }] }], show [], hide [], createdAt }. cats ist eine Kopie der Vorlage (auch
 // die gerade ausgeblendeten Kategorien), damit sich die Reiseart später noch ändern lässt.
-// Bereich „packvorlage“, ID „vorlage“: { cats } wie oben, ohne done. Fehlt er, gilt packvorlage.js.
+// Bereich „packvorlage“, ID „vorlage“: { cats, v } wie oben, ohne done; v = Stand der Ergänzungen. Fehlt er, gilt packvorlage.js.
 // Adressen: #packliste, #packliste/neu, #packliste/vorlage[/<schritt>],
 // #packliste/<reise>[/<schritt>], #packliste/<reise>/reiseart.
 
@@ -12,7 +12,7 @@ import { demoState } from './demo.js';
 import { randomId } from './crypto.js';
 import { checkSvg } from './todos.js';
 import { logicalToday, addDays, parseDay } from './plan.js';
-import { TAG_GROUPS, PHASES, startCats } from './packvorlage.js';
+import { TAG_GROUPS, PHASES, startCats, addNew, TPL_VERSION, UNSORTED } from './packvorlage.js';
 
 const COLL = 'reise';
 const TPL_COLL = 'packvorlage';
@@ -43,7 +43,9 @@ async function loadTrips() {
 }
 async function loadTemplate() {
   if (demo()) return demo().cats;
-  return (await store.get(TPL_COLL, TPL_ID))?.cats || startCats();
+  const saved = await store.get(TPL_COLL, TPL_ID);
+  if (!saved?.cats) return startCats();
+  return (saved.v || 1) < TPL_VERSION ? addNew(saved.cats) : saved.cats;
 }
 
 // Nacheinander speichern, damit bei schnellem Abhaken immer der letzte Stand gewinnt.
@@ -56,7 +58,7 @@ function saveTrip(t) {
 }
 function saveTemplate(cats) {
   if (demo()) return Promise.resolve();
-  const data = { cats: clone(cats) };
+  const data = { cats: clone(cats), v: TPL_VERSION };
   return enqueue(() => store.put(TPL_COLL, data, TPL_ID));
 }
 
@@ -143,23 +145,23 @@ export function packlisteView(args = []) {
   const cats = () => (isTpl ? tpl : trip.cats);
 
   /** fn(cats) auf die gezeigte Liste und, wenn gewünscht, auch auf die Vorlage anwenden. */
-  function change(fn) {
+  function change(fn, withTpl = alsoTpl()) {
     fn(cats());
     if (isTpl) saveTemplate(tpl);
     else {
       saveTrip(trip);
-      if (alsoTpl()) {
+      if (withTpl) {
         fn(tpl);
         saveTemplate(tpl);
       }
     }
     draw();
   }
-  /** Wie change, aber mit „Rückgängig“ (Löschen). */
-  function changeUndo(text, fn) {
+  /** Wie change, aber mit „Rückgängig“ (Löschen, Verschieben). */
+  function changeUndo(text, fn, withTpl = alsoTpl()) {
     const before = clone(cats());
-    const tplBefore = alsoTpl() ? clone(tpl) : null;
-    change(fn);
+    const tplBefore = !isTpl && withTpl ? clone(tpl) : null;
+    change(fn, withTpl);
     showToast(text, async () => {
       if (isTpl) saveTemplate((tpl = before));
       else {
@@ -333,11 +335,50 @@ export function packlisteView(args = []) {
     } }, h('b', {}, c.name), h('span', { class: 'muted small' }, `${isTpl ? n.all : full ? '✓' : `${n.done} / ${n.all}`} ${open ? '▾' : '▸'}`));
     return h('div', { class: 'pk-cat' + (full ? ' full' : ''), 'data-cat': c.id }, toggle,
       open && edit ? catSettings(c) : null,
-      open ? h('ul', {}, c.items.map((it) => (edit ? editItem(c, it) : checkItem(it)))) : null,
+      open && c.id === UNSORTED && c.items.length ? h('p', { class: 'small muted pk-sorthint' }, 'Mit ⇄ in eine andere oder neue Kategorie verschieben. Das gilt auch für die Vorlage.') : null,
+      open ? h('ul', {}, c.items.map((it) => (edit ? editItem(c, it) : checkItem(c, it)))) : null,
       open ? addForm(c) : null);
   }
 
-  function checkItem(it) {
+  /** Auswahl „Verschieben“: in jede andere Kategorie (alle Schritte) oder in eine neue. */
+  function moveSelect(c, it) {
+    const NEW = '+neu';
+    const label = (x) => x.name + (isTpl || visible(trip, x) ? '' : ' (ausgeblendet)');
+    const sel = h('select', { class: 'pk-move-sel', 'aria-label': `${it.name} verschieben`, 'data-move': it.id },
+      h('option', { value: '' }, 'Verschieben nach …'),
+      h('option', { value: NEW }, '+ Neue Kategorie …'),
+      PHASES.map(([id, name]) => h('optgroup', { label: name }, cats().filter((x) => x.phase === id && x.id !== c.id).map((x) => h('option', { value: x.id }, label(x))))));
+    const wrap = h('span', { class: 'pk-move', title: 'Verschieben' }, h('span', { 'aria-hidden': 'true' }, '⇄'), sel);
+    sel.onchange = () => {
+      if (sel.value !== NEW) {
+        const target = cats().find((x) => x.id === sel.value);
+        if (target) moveItem(c, it, target);
+        return;
+      }
+      const inp = h('input', { type: 'text', placeholder: 'Name der neuen Kategorie', maxlength: '60', autocomplete: 'off', 'data-newcat': it.id, 'aria-label': 'Name der neuen Kategorie' });
+      const form = h('form', { class: 'pk-add pk-move-new', onsubmit: (e) => {
+        e.preventDefault();
+        const name = inp.value.trim();
+        if (name) moveItem(c, it, { id: randomId(), phase: c.phase, name, when: [] });
+      } }, inp, h('button', { class: 'btn small', type: 'submit' }, 'Verschieben'), h('button', { class: 'pk-x', type: 'button', 'aria-label': 'Abbrechen', onclick: draw }, '×'));
+      wrap.closest('li').replaceChildren(form);
+      inp.focus();
+    };
+    return wrap;
+  }
+
+  function moveItem(from, it, target) {
+    adding = null;
+    // Aus „Undefiniert“ immer auch in der Vorlage, sonst müsste man bei jeder Reise neu sortieren.
+    changeUndo(`„${it.name}“ → ${target.name}`, (list) => {
+      const src = list.find((x) => x.id === from.id);
+      const item = src?.items.find((x) => x.id === it.id) || { id: it.id, name: it.name };
+      for (const x of list) x.items = x.items.filter((y) => y.id !== it.id);
+      catIn(list, target).items.push(item);
+    }, alsoTpl() || (!isTpl && from.id === UNSORTED));
+  }
+
+  function checkItem(c, it) {
     const flipItem = () => {
       it.done = !it.done;
       saveTrip(trip);
@@ -345,7 +386,8 @@ export function packlisteView(args = []) {
     };
     return h('li', { class: it.done ? 'done' : '' },
       h('button', { class: 'pk-item', type: 'button', role: 'checkbox', 'aria-checked': String(!!it.done), 'data-item': it.id, onclick: flipItem },
-        h('span', { class: 'tcheck mini' + (it.done ? ' on' : '') }, checkSvg(it.id, !!it.done)), h('span', {}, it.name)));
+        h('span', { class: 'tcheck mini' + (it.done ? ' on' : '') }, checkSvg(it.id, !!it.done)), h('span', {}, it.name)),
+      c.id === UNSORTED ? moveSelect(c, it) : null);
   }
 
   function editItem(c, it) {
@@ -358,7 +400,7 @@ export function packlisteView(args = []) {
         if (x) x.name = name;
       });
     };
-    return h('li', { class: 'pk-edit' }, inp,
+    return h('li', { class: 'pk-edit' }, inp, moveSelect(c, it),
       h('button', { class: 'pk-x', type: 'button', 'aria-label': `${it.name} löschen`, onclick: () => changeUndo(`„${it.name}“ gelöscht`, (list) => {
         const x = list.find((y) => y.id === c.id);
         if (x) x.items = x.items.filter((y) => y.id !== it.id);
