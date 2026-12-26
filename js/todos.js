@@ -16,6 +16,7 @@ export const COLL = 'todo';
 export const LIST_COLL = 'todoliste';
 export const META_COLL = 'todometa';
 const SORT_KEY = 'dt_todoSort';
+const STEPS_DONE_KEY = 'dt_stepsDoneOpen'; // '1' = abgehakte Teilschritte im Bearbeiten ausgeklappt
 const STEP_FADE_MS = 1000; // abgehakter Teilschritt verblasst so lange, dann ausgeblendet
 const DAY = 864e5;
 export const STALE_DAYS = 30; // aktive Aufgabe so lange unberührt → Frage „nach Irgendwann?“
@@ -866,6 +867,25 @@ export function todosView(args = []) {
       h('button', { type: 'button', class: v === value ? 'on' : '', title: titles[i] || null, 'aria-label': titles[i] || null, onclick: () => onPick(v) }, l)));
   }
 
+  // Abgehakte Teilschritte im Bearbeiten: Zeile „▸ 2 abgehakt“ zum Auf- und Zuklappen.
+  // Klappt nur um, ohne neu zu zeichnen, damit halb Getipptes stehen bleibt.
+  function doneGroup(items) {
+    const list = h('ul', { class: 'steps', id: 'ed-steps-done' }, items);
+    const btn = h('button', { class: 'steps-toggle', type: 'button', id: 'ed-steps-toggle', 'aria-controls': 'ed-steps-done' });
+    const show = (open) => {
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      btn.textContent = `${open ? '▾' : '▸'} ${items.length} abgehakt`;
+    };
+    btn.onclick = () => {
+      const open = list.hidden;
+      localStorage.setItem(STEPS_DONE_KEY, open ? '1' : '');
+      show(open);
+    };
+    show(localStorage.getItem(STEPS_DONE_KEY) === '1');
+    return h('div', { class: 'steps-done' }, btn, list);
+  }
+
   function editor(t) {
     const set = async (fn) => {
       fn();
@@ -971,8 +991,8 @@ export function todosView(args = []) {
       );
     }
 
-    // Teilschritte
-    const steps = h('ul', { class: 'steps', id: 'ed-steps' }, t.steps.map((s, i) => {
+    // Teilschritte: offene oben, abgehakte darunter in einer einklappbaren Gruppe.
+    const stepRow = ([s, i]) => {
       const txt = h('input', { type: 'text', value: s.text, 'aria-label': 'Teilschritt' });
       txt.oninput = () => {
         s.text = txt.value;
@@ -983,7 +1003,11 @@ export function todosView(args = []) {
           onclick: () => set(() => (s.done = !s.done)) }, checkSvg(t.id + i, s.done)),
         txt,
         h('button', { class: 'btn small', type: 'button', 'aria-label': 'Teilschritt löschen', onclick: () => set(() => t.steps.splice(i, 1)) }, '×'));
-    }));
+    };
+    const rows = t.steps.map((s, i) => [s, i]);
+    const doneRows = rows.filter(([s]) => s.done);
+    const steps = h('ul', { class: 'steps', id: 'ed-steps' }, rows.filter(([s]) => !s.done).map(stepRow));
+    const doneSteps = doneRows.length ? doneGroup(doneRows.map(stepRow)) : null;
     const newStep = h('input', { type: 'text', id: 'ed-new-step', placeholder: 'Teilschritt hinzufügen …', enterkeyhint: 'done' });
     const stepForm = h('form', { class: 'frow', onsubmit: async (e) => {
       e.preventDefault();
@@ -1037,7 +1061,7 @@ export function todosView(args = []) {
     const info = [`Erstellt ${new Date(t.createdAt).toLocaleDateString('de-DE')}`];
     if (t.doneLog.length) info.push(`${t.doneLog.length}× erledigt, zuletzt ${fmtDue(t.doneLog[t.doneLog.length - 1])}`);
     parts.push(
-      h('div', { class: 'field' }, h('label', {}, 'Teilschritte'), steps, stepForm,
+      h('div', { class: 'field' }, h('label', {}, 'Teilschritte'), steps, stepForm, doneSteps,
         t.steps.length ? h('label', { class: 'check small', for: 'ed-steps-show' },
           h('input', { type: 'checkbox', id: 'ed-steps-show', checked: !t.stepsHidden, onchange: (e) => set(() => (t.stepsHidden = !e.target.checked)) }),
           'Teilschritte in der Liste zeigen') : null),

@@ -520,6 +520,8 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); border
 .steps li { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
 .steps li input { flex: 1; padding: 6px 10px; }
 .steps li.done input { text-decoration: line-through; color: var(--muted); }
+.steps-toggle { font: inherit; font-size: 0.9rem; padding: 8px 4px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.steps-toggle:hover { color: var(--text); }
 .tedit textarea { min-height: 70px; }
 .listedit .lrow { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .listedit .lrow input { flex: 1; }
