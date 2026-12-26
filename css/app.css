@@ -54,7 +54,7 @@ nav.tabs .ticon { display: none; }
 @media (max-width: 640px) {
   nav.tabs {
     position: fixed; bottom: 0; left: 0; right: 0; margin: 0; gap: 0; overflow: hidden;
-    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
     background: var(--panel); border-top: 1px solid var(--line);
     padding: 4px 2px calc(4px + env(safe-area-inset-bottom));
   }
@@ -63,13 +63,16 @@ nav.tabs .ticon { display: none; }
     padding: 6px 0 5px; border-radius: 14px; min-height: 52px; justify-content: center;
     font-size: 0.7rem; line-height: 1.1; -webkit-tap-highlight-color: transparent;
   }
-  nav.tabs a[href='#einstellungen'] { display: none; }
+  nav.tabs a[href='#einstellungen'], nav.tabs a[href='#mehr'] { display: none; }
   nav.tabs .ticon { display: block; width: 26px; height: 26px; padding: 2px 10px; border-radius: 999px; box-sizing: content-box; }
   nav.tabs a.active { background: none; color: var(--accent); font-weight: 600; }
   nav.tabs a.active .ticon { background: color-mix(in srgb, var(--accent) 20%, transparent); }
   nav.tabs .tab-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header.top .sync-pill { margin-left: auto; }
   .gear-top { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-right: -8px; border-radius: 999px; color: var(--muted); }
+  .gear-top.more-top { margin-right: -10px; }
+  .gear-top { flex: none; }
+  header.top .sync-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .gear-top .ticon { width: 26px; height: 26px; display: block; }
   .gear-top.active { color: var(--accent); background: var(--panel); }
   main { padding-bottom: 90px !important; }
@@ -1120,3 +1123,58 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .symbol-opt:hover { background: rgba(255, 255, 255, 0.06); }
 .symbol-opt.on { border-color: var(--accent, #a37bf5); background: rgba(163, 123, 245, 0.12); }
 .light .symbol-opt:hover { background: rgba(0, 0, 0, 0.05); }
+
+/* Mehr: Kacheln für seltener gebrauchte Funktionen */
+.more-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.more-tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 16px; color: var(--text); text-decoration: none; min-width: 0; }
+.more-tile:hover { border-color: var(--accent); }
+.more-tile .ticon { display: block; width: 34px; height: 34px; color: var(--accent); margin-bottom: 12px; }
+.more-tile b { display: block; margin-bottom: 3px; }
+.more-tile .small { overflow-wrap: anywhere; }
+
+/* Packliste */
+.pk-back { display: inline-block; color: var(--muted); text-decoration: none; font-size: 0.9rem; padding: 4px 0; margin-bottom: 6px; }
+.pk-back:hover { color: var(--text); }
+.pk-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pk-row h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pk-row > .btn { flex: none; }
+.pack .pk-tools { margin: 0 0 14px; }
+.pack .btn.on { border-color: var(--accent); color: var(--accent); }
+.pk-trips { display: grid; gap: 10px; }
+.pk-trip { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.pk-trip:hover { border-color: var(--accent); }
+.pk-past { margin-top: 20px; }
+.pk-past summary { cursor: pointer; margin-bottom: 10px; }
+.pk-bar { height: 7px; border-radius: 9px; background: var(--line); overflow: hidden; margin: 10px 0 6px; }
+.pk-bar i { display: block; height: 100%; background: var(--accent); }
+.pk-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.pack input[type='date'] { width: 100%; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+.pack .chips { margin: 4px 0 10px; }
+.pack button.chip { padding: 7px 13px; }
+.pack .chip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.pk-tags { margin: 8px 0 0 !important; }
+.pk-tag { font-size: 0.78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; }
+.pk-phases { width: 100%; margin-top: 14px; }
+.pk-phases a { flex: 1; text-align: center; white-space: nowrap; }
+.pk-hint { margin: 8px 0 10px; }
+.pk-also { margin: 0; align-items: center; font-size: 0.85rem; color: var(--muted); }
+.pk-cat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; padding: 0 14px; }
+.pk-cat.full .pk-head { opacity: 0.65; }
+.pk-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 13px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.pk-head span { flex: none; }
+.pk-cat ul { list-style: none; margin: 0; padding: 0; }
+.pk-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.pk-item .tcheck { cursor: inherit; }
+.pk-cat li.done .pk-item { color: var(--muted); text-decoration: line-through; }
+.pk-edit { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.pack .pk-edit input, .pack .pk-add input, .pack .pk-catname { flex: 1; min-width: 0; padding: 7px 10px; }
+.pk-x { flex: none; width: 36px; height: 36px; border: 0; background: none; color: var(--muted); font-size: 1.3rem; cursor: pointer; }
+.pk-x:hover { color: var(--danger); }
+.pk-add { display: flex; gap: 8px; align-items: center; padding: 6px 0 13px; }
+.pk-cat .pk-add input { background: transparent; border-style: dashed; }
+.pk-newcat { padding-top: 0; }
+.pk-catset { margin-bottom: 10px; }
+.pk-catset details { margin-top: 8px; }
+.pk-catset summary { cursor: pointer; }
+.pk-hidden { border: 1px dashed var(--line); border-radius: 12px; padding: 11px 14px; color: var(--muted); font-size: 0.87rem; line-height: 1.45; }
+.pk-hidden .chips { margin: 8px 0 0; }
