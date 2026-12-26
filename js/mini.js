@@ -5,7 +5,8 @@
 // Änderungen (andere Wochentage) alte Tage nicht verfälschen.
 // Bereich „minigruppe“: selbst angelegte Kategorien { name, order, gone }; part = ID der Kategorie. Die Startkategorien
 // (GROUPS) gelten, bis ein Eintrag mit ihrer ID gespeichert ist.
-// Erinnerungen am Handy: Java-Baustein MiniReminder. Adressen: #mini, #mini/neu, #mini/kategorien, #mini/<id>.
+// Erinnerungen am Handy: Java-Baustein MiniReminder. Adressen: #mini, #mini/neu, #mini/kategorien, #mini/<id>,
+// #mini/monat/<JJJJ-MM> (minimonat.js).
 
 import { h } from './ui.js';
 import { store, onChange } from './store.js';
@@ -36,22 +37,29 @@ const weekday = (day) => {
 };
 
 // ---------- Daten ----------
+const DEMO_DAYS = 400; // Beispieldaten reichen so weit zurück; in den Monatsansichten auch so weit voraus
+/** Beispielhaken eines Tages: jede Gewohnheit wird jeden x-ten Tag ausgelassen. */
+function demoTicks(habits, day, only) {
+  const skip = { 'demo-zahn1': 7, 'demo-wasser': 23, 'demo-dehnen': 4, 'demo-seide': 2, 'demo-zahn2': 5, 'demo-lesen': 3 };
+  const n = Math.round(Date.parse(day) / 864e5);
+  const due = dueOn(habits, null, day);
+  return { due: due.map((x) => x.id), done: due.filter(only || ((x) => n % skip[x.id] !== 0)).map((x) => x.id) };
+}
 const demo = () => demoState('mini', () => {
   const today = logicalToday();
-  const def = (id, name, part, remind, over = {}) => norm(id, { name, part, remind, since: addDays(today, -60), ...over });
+  const def = (id, name, part, remind, over = {}) => norm(id, { name, part, remind, since: addDays(today, -DEMO_DAYS), ...over });
   const habits = [
     def('demo-zahn1', '3 Min. Zähne putzen', 'morgens', '08:00', { timer: 3 }),
     def('demo-wasser', 'Glas Wasser trinken', 'morgens', '08:00'),
     def('demo-dehnen', 'Kurz dehnen', 'zwischen', '14:00', { days: [1, 3, 5] }),
     def('demo-seide', 'Zahnseide', 'abends', '22:15'),
     def('demo-zahn2', '3 Min. Zähne putzen', 'abends', '22:15', { timer: 3 }),
+    def('demo-lesen', 'Lesen', 'abends', ''),
   ];
-  const skip = { 'demo-zahn1': 7, 'demo-wasser': 23, 'demo-dehnen': 4, 'demo-seide': 2, 'demo-zahn2': 5 }; // jeden x-ten Tag ausgelassen
   const days = {};
-  for (let i = 0; i <= 60; i++) {
+  for (let i = 0; i <= DEMO_DAYS; i++) {
     const day = addDays(today, -i);
-    const due = dueOn(habits, null, day);
-    days[day] = { due: due.map((x) => x.id), done: due.filter((x) => (i ? (i + 1) % skip[x.id] !== 0 : x.part === 'morgens')).map((x) => x.id) };
+    days[day] = demoTicks(habits, day, i ? null : (x) => x.part === 'morgens');
   }
   return { habits, days, groups: startGroups() };
 });
@@ -96,13 +104,30 @@ async function realHabits() {
   return [...recs.map((r) => norm(r.id, r.data)), ...PRESETS.filter(([id]) => !known.has(id)).map(([id, d]) => norm(id, d))];
 }
 
-/** Alle Gewohnheiten (auch beendete, für alte Tage) und Haken: { habits, groups, days: { [datum]: { done, due } } }. */
-export async function loadMini() {
+/** Alle Gewohnheiten (auch beendete, für alte Tage) und Haken: { habits, groups, days: { [datum]: { done, due } } }.
+ * month: für Monatsansichten; Beispieldaten füllen dort wie im großen Tracker auch die kommenden Tage. */
+export async function loadMini({ month = false } = {}) {
   const groups = await loadGroups();
-  if (demo()) return { habits: sorted(demo().habits, groups), groups, days: demo().days };
+  if (demo()) return { habits: sorted(demo().habits, groups), groups, days: month ? demoAhead() : demo().days, demo: true };
   const [habits, ticks] = await Promise.all([realHabits(), store.list(MINI_DAY_COLL)]);
   return { habits: sorted(habits, groups), groups, days: Object.fromEntries(ticks.map((r) => [r.id, r.data])) };
 }
+
+function demoAhead() {
+  const { habits, days } = demo();
+  const out = {};
+  for (let i = 1; i <= DEMO_DAYS; i++) {
+    const day = addDays(logicalToday(), i);
+    out[day] = demoTicks(habits, day);
+  }
+  return { ...out, ...days };
+}
+
+/** Zählt der Tag schon für die Monatsquote? Heute erst, wenn etwas abgehakt ist. */
+export const miniCounts = (data, day) => {
+  const today = logicalToday();
+  return data.demo || day < today || (day === today && !!data.days[day]?.done?.length);
+};
 
 /** Was ist an dem Tag dran? Vergangene Tage mit Haken behalten ihren damaligen Stand. */
 export function dueOn(habits, days, day) {
@@ -195,7 +220,7 @@ function startTimer(x, day) {
 }
 
 /** Neu laden bei Änderungen (eigene, Abgleich), solange das Element hängt. */
-function keepFresh(el, load) {
+export function keepFresh(el, load) {
   const run = () => {
     if (el.isConnected) return load();
     window.removeEventListener(CHANGED, run);
@@ -307,7 +332,8 @@ function overview(root, { habits, days, groups }) {
   root.replaceChildren(...[
     h('a', { class: 'pk-back', href: '#mehr' }, '‹ Mehr'),
     h('div', { class: 'pk-row' }, h('h2', {}, 'Kleine Gewohnheiten'), h('a', { class: 'btn small', href: '#mini/neu', id: 'mini-new' }, '＋ Neu')),
-    h('p', { class: 'mini-links' }, h('a', { class: 'btn small', href: '#mini/kategorien', id: 'mini-groups' }, 'Kategorien bearbeiten')),
+    h('p', { class: 'mini-links' }, h('a', { class: 'btn small', href: '#mini/monat', id: 'mini-month-link' }, 'Monatstracker'), ' ',
+      h('a', { class: 'btn small', href: '#mini/kategorien', id: 'mini-groups' }, 'Kategorien bearbeiten')),
     h('p', { class: 'muted small' }, 'Zählen nicht zu den Punkten. Antippen zum Ändern; abgehakt wird auf Heute oder in der Abendroutine.'),
     permissionHint(),
     settled ? h('div', { class: 'banner', id: 'mini-settled' }, h('b', {}, settled.name), ` sitzt: ${Math.round(quota(settled, days) * 100)} % in 30 Tagen. Erinnerung ausschalten?`,

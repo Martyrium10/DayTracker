@@ -1234,3 +1234,27 @@ table.month .mcell { border-left: 1px solid var(--p-grid); }
 .mg-note { flex-basis: 100%; margin: 0; }
 .mg-add { display: flex; gap: 8px; margin-top: 10px; }
 .mg-add input { flex: 1; min-width: 0; border-style: dashed; }
+/* Namen der Gewohnheiten nochmal unter den Balken */
+.qname { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; font-weight: 600; max-height: 170px; overflow: hidden; text-overflow: ellipsis; }
+table.month td.mcell, table.month th.mcell { cursor: pointer; }
+table.month .mcell a { color: inherit; text-decoration: none; }
+table.month .mcell:hover { background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
+/* Monatstracker der kleinen Gewohnheiten */
+.mm-sub { margin: 0; text-align: center; font-size: 1.5rem; line-height: 1.1; color: var(--p-muted); }
+table.mini-month { width: auto; margin: 0 auto; }
+table.mini-month .vhead { height: auto; width: 46px; min-width: 38px; }
+table.mini-month .vhead span { max-height: 170px; overflow: hidden; text-overflow: ellipsis; }
+table.mini-month tbody tr { cursor: default; }
+table.mini-month .dnum { padding-right: 12px; }
+table.mini-month .gfirst { border-left: 1px solid var(--p-muted); }
+table.mini-month .mm-groups th { border-bottom: 0; padding: 2px 8px 8px; color: var(--p-accent); font-size: 0.85rem; text-align: center; }
+table.mini-month .mm-sum { padding: 0 10px; font-variant-numeric: tabular-nums; color: var(--p-muted); }
+table.mini-month .mm-sum .mini-dot { margin-right: 7px; }
+.mm-tick { border: 0; background: none; color: inherit; padding: 5px 10px; margin: 0; cursor: pointer; line-height: 0; border-radius: 8px; }
+.mm-tick:hover, .mm-tick:focus-visible { background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
+table.mini-month .mini-dot { width: 16px; height: 16px; }
+/* Einstellungen: Reihenfolge der Gewohnheiten */
+.ho-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.ho-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); min-height: 44px; }
+.ho-drag { border: 0; background: none; font: inherit; padding: 10px 14px 10px 6px; -webkit-user-select: none; }
+.ho-list li.dragging { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
