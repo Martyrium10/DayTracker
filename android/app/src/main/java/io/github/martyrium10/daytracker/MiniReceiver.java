@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** Kleine Gewohnheiten: Wecker, Knöpfe „Erledigt“ und „In 30 Min.“, Neustart oder Uhrzeit geändert. */
+/** Routinen: Wecker, Knöpfe „Erledigt“ und „In 30 Min.“, Neustart oder Uhrzeit geändert. */
 public class MiniReceiver extends BroadcastReceiver {
 
     static final String ACTION_ALARM = "io.github.martyrium10.daytracker.MINI_ALARM";

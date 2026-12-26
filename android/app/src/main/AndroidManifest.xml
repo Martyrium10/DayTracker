@@ -142,7 +142,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Erinnerungen an kleine Gewohnheiten (siehe MiniReminder) -->
+        <!-- Erinnerungen an Routinen (siehe MiniReminder) -->
         <receiver
             android:name=".MiniReceiver"
             android:exported="false">
@@ -217,7 +217,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Timer der kleinen Gewohnheiten: am Ende vibrieren -->
+    <!-- Timer der Routinen: am Ende vibrieren -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Tagesfoto: Kamera-App des Handys (Android verlangt die Kamera-Berechtigung, weil sie deklariert ist) -->
     <uses-permission android:name="android.permission.CAMERA" />

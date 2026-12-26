@@ -7,7 +7,7 @@ import { miniSummary } from './mini.js';
 const TILES = [
   ['kalender', 'Kalender', () => 'Wochenansicht'],
   ['packliste', 'Packliste', packSummary],
-  ['mini', 'Kleine Gewohnheiten', miniSummary],
+  ['mini', 'Routinen', miniSummary],
 ];
 
 /** Seiten, die unter „Mehr“ liegen (dort bleibt der Reiter „Mehr“ markiert). */

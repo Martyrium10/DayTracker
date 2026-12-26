@@ -1194,7 +1194,7 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .pk-cat.drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
 .pk-items { min-height: 8px; }
 
-/* Kleine Gewohnheiten: Karte auf Heute / Abendroutine */
+/* Routinen: Karte auf Heute / Abendroutine */
 .c-mini ul { list-style: none; margin: 0; padding: 0; }
 .mini-part + .mini-part { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
 .mini-row { display: flex; align-items: center; gap: 10px; }
@@ -1225,7 +1225,7 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .mini-dot.some { border-color: var(--p-pen); color: var(--p-pen); }
 .mini-dot-fill { position: absolute; left: 0; right: 0; bottom: 0; }
 table.month .mcell { border-left: 1px solid var(--p-grid); }
-/* Kategorien der kleinen Gewohnheiten */
+/* Kategorien der Routinen */
 .mini-links { margin: 0 0 12px; }
 .mg-list { list-style: none; margin: 0; padding: 0; }
 .mg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; }
@@ -1239,7 +1239,7 @@ table.month .mcell { border-left: 1px solid var(--p-grid); }
 table.month td.mcell, table.month th.mcell { cursor: pointer; }
 table.month .mcell a { color: inherit; text-decoration: none; }
 table.month .mcell:hover { background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
-/* Monatstracker der kleinen Gewohnheiten */
+/* Monatstracker der Routinen */
 .mm-edit { text-align: center; margin: 16px 0 0; }
 /* Umschalter Tag/Monat und Art nebeneinander, am schmalen Handy umbrechend */
 .ptools { flex-wrap: wrap; }

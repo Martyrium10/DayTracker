@@ -1,5 +1,5 @@
-// Kleine Gewohnheiten (Zahnseide, 3 Min. Zähne putzen …): getrennt von den großen im Tracker, ohne Punkte.
-// Bereich „mini“: ein Eintrag pro Gewohnheit { name, part (Kategorie), days [0–6, 0 = Mo], remind 'HH:MM' | '', timer Minuten,
+// Routinen (Zahnseide, 3 Min. Zähne putzen …): getrennt von den großen im Tracker, ohne Punkte.
+// Bereich „mini“: ein Eintrag pro Routine { name, part (Kategorie), days [0–6, 0 = Mo], remind 'HH:MM' | '', timer Minuten,
 // since, until (erster Tag, an dem sie nicht mehr gilt), kept (Frage „sitzt“ abgelehnt), createdAt }.
 // Bereich „minitag“, ID = Datum: { done [IDs], due [IDs] }. due = was an dem Tag dran war, damit spätere
 // Änderungen (andere Wochentage) alte Tage nicht verfälschen.
@@ -241,10 +241,10 @@ export function miniCard(day) {
     const done = new Set(data.days[day]?.done || []);
     card.hidden = !due.length && data.habits.some((x) => !x.until && x.since <= day); // angelegt, aber heute nichts dran
     const head = h('div', { class: 'card-head' },
-      h('h3', { class: 'hand' }, 'Kleine Gewohnheiten', due.length ? h('span', { class: 'count' }, ` ${due.filter((x) => done.has(x.id)).length}/${due.length}`) : null),
+      h('h3', { class: 'hand' }, 'Routinen', due.length ? h('span', { class: 'count' }, ` ${due.filter((x) => done.has(x.id)).length}/${due.length}`) : null),
       h('a', { class: 'btn small', href: due.length ? '#mini' : '#mini/neu', id: 'mini-manage' }, due.length ? 'Ändern' : '＋ Anlegen'));
     if (!due.length) {
-      card.replaceChildren(head, h('p', { class: 'muted small' }, 'Kleinigkeiten wie Zahnseide, mit eigener Erinnerung.'));
+      card.replaceChildren(head, h('p', { class: 'muted small' }, 'Kleine Dinge wie Zahnseide, mit eigener Erinnerung.'));
       return;
     }
     card.replaceChildren(head, ...data.groups.map(({ id: part, name: label }) => {
@@ -276,7 +276,7 @@ export function miniCard(day) {
 
 // ---------- Monatsseite im Tracker: ein Kreis pro Tag, so weit ausgemalt, wie geschafft ----------
 export function miniDot(share, seed) {
-  const el = h('span', { class: 'mini-dot' + (share.done ? ' some' : ''), title: `Kleine Gewohnheiten: ${share.done} von ${share.due}`, 'data-share': `${share.done}/${share.due}` });
+  const el = h('span', { class: 'mini-dot' + (share.done ? ' some' : ''), title: `Routinen: ${share.done} von ${share.due}`, 'data-share': `${share.done}/${share.due}` });
   if (share.done) {
     const part = share.done / share.due;
     el.append(h('span', { class: 'mini-dot-fill', style: `height:${Math.round(part * 100)}%` }, hatch({ seed: `mini${seed}`, aspect: 1 / part, width: 1, density: 1.2 })));
@@ -331,7 +331,7 @@ function overview(root, { habits, days, groups }) {
   };
   root.replaceChildren(...[
     h('a', { class: 'pk-back', href: '#mehr' }, '‹ Mehr'),
-    h('div', { class: 'pk-row' }, h('h2', {}, 'Kleine Gewohnheiten'), h('a', { class: 'btn small', href: '#mini/neu', id: 'mini-new' }, '＋ Neu')),
+    h('div', { class: 'pk-row' }, h('h2', {}, 'Routinen'), h('a', { class: 'btn small', href: '#mini/neu', id: 'mini-new' }, '＋ Neu')),
     h('p', { class: 'mini-links' }, h('a', { class: 'btn small', href: '#tracker/klein', id: 'mini-month-link' }, 'Monatstracker'), ' ',
       h('a', { class: 'btn small', href: '#mini/kategorien', id: 'mini-groups' }, 'Kategorien bearbeiten')),
     h('p', { class: 'muted small' }, 'Zählen nicht zu den Punkten. Antippen zum Ändern; abgehakt wird auf Heute oder in der Abendroutine.'),
@@ -395,11 +395,11 @@ function groupsPage(root, { groups, habits }) {
           await saveGroups(list, g.id);
           draw();
         } }, sure === g.id ? 'Löschen?' : '×'),
-        sure === g.id ? h('p', { class: 'muted small mg-note' }, `${n === 1 ? 'Eine Gewohnheit kommt' : `${n} Gewohnheiten kommen`} dann nach „${list.find((y) => y !== g).name}“.`) : null);
+        sure === g.id ? h('p', { class: 'muted small mg-note' }, `${n === 1 ? 'Eine Routine kommt' : `${n} Routinen kommen`} dann nach „${list.find((y) => y !== g).name}“.`) : null);
     });
     const add = h('input', { type: 'text', id: 'mg-new', placeholder: 'Neue Kategorie', maxlength: '40', 'aria-label': 'Neue Kategorie' });
     root.replaceChildren(
-      h('a', { class: 'pk-back', href: '#mini' }, '‹ Kleine Gewohnheiten'),
+      h('a', { class: 'pk-back', href: '#mini' }, '‹ Routinen'),
       h('h2', {}, 'Kategorien'),
       h('div', { class: 'card' }, h('ul', { class: 'mg-list' }, rows),
         h('form', { class: 'mg-add', onsubmit: async (e) => {
@@ -463,8 +463,8 @@ function form(old, { groups, habits }) {
       await saveHabit(x);
       back();
     } },
-    h('a', { class: 'pk-back', href: '#mini' }, '‹ Kleine Gewohnheiten'),
-    h('h2', {}, old ? 'Ändern' : 'Neue kleine Gewohnheit'),
+    h('a', { class: 'pk-back', href: '#mini' }, '‹ Routinen'),
+    h('h2', {}, old ? 'Ändern' : 'Neue Routine'),
     h('div', { class: 'card' },
       h('label', { for: 'mini-name' }, 'Name'), name,
       h('label', {}, 'Kategorie'),
@@ -494,7 +494,7 @@ export function syncReminders() {
     const today = logicalToday();
     const items = sorted(await realHabits(), await realGroups()).filter((x) => x.remind && !x.until).map(({ id, name, remind, days, since }) => ({ id, name, time: remind, days, since }));
     await M().configure({ items, day: today, done: (await store.get(MINI_DAY_COLL, today))?.done || [] });
-  }).catch((e) => console.warn('Kleine Gewohnheiten: Erinnerungen übergeben fehlgeschlagen', e)));
+  }).catch((e) => console.warn('Routinen: Erinnerungen übergeben fehlgeschlagen', e)));
 }
 
 /** Beim Start der App (nach dem Entsperren). */

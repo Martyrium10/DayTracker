@@ -1,5 +1,5 @@
-// Monatstracker der kleinen Gewohnheiten: Tracker → Monat, Umschalter oben. Adresse #tracker/klein/JJJJ-MM.
-// Zeile pro Tag, Spalte pro Gewohnheit, nach Kategorien geordnet. Kreise bis heute lassen sich antippen.
+// Monatstracker der Routinen: Tracker → Monat, Umschalter oben. Adresse #tracker/klein/JJJJ-MM.
+// Zeile pro Tag, Spalte pro Routine, nach Kategorien geordnet. Kreise bis heute lassen sich antippen.
 
 import { h } from './ui.js';
 import { logicalToday } from './plan.js';
@@ -39,7 +39,7 @@ export function miniMonth(param) {
     const dueBy = Object.fromEntries(days.map((d) => [d, new Set(dueOn(data.habits, data.days, d).map((x) => x.id))]));
     const cols = data.habits.filter((x) => days.some((d) => dueBy[d].has(x.id)));
     if (!cols.length) {
-      body.replaceChildren(h('p', { class: 'pmuted' }, 'In diesem Monat gibt es keine kleinen Gewohnheiten.'));
+      body.replaceChildren(h('p', { class: 'pmuted' }, 'In diesem Monat gibt es keine Routinen.'));
       return;
     }
     const first = (i) => (i === 0 || cols[i - 1].part !== cols[i].part ? ' gfirst' : ''); // Trennlinie zwischen Kategorien
@@ -81,11 +81,11 @@ export function miniMonth(param) {
   return paper;
 }
 
-/** Leiste über alle kleinen Gewohnheiten eines Monats (auch auf der großen Monatsseite). */
+/** Leiste über alle Routinen eines Monats (auch auf der großen Monatsseite). */
 export function monthQuota(ym, data, days, label) {
   const shares = days.filter((d) => miniCounts(data, d)).map((d) => miniShare(data, d)).filter(Boolean);
   const due = shares.reduce((a, s) => a + s.due, 0);
-  const cell = quotaCell(ym, 'mini', label, due ? shares.reduce((a, s) => a + s.done, 0) / due : null, 'der kleinen Gewohnheiten geschafft');
+  const cell = quotaCell(ym, 'mini', label, due ? shares.reduce((a, s) => a + s.done, 0) / due : null, 'der Routinen geschafft');
   cell.className += ' gfirst';
   return cell;
 }

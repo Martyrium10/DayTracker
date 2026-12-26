@@ -22,7 +22,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Erinnerungen an kleine Gewohnheiten (js/mini.js): jede hat ihre eigene Uhrzeit und Wochentage.
+ * Erinnerungen an Routinen (js/mini.js): jede hat ihre eigene Uhrzeit und Wochentage.
  * Gleiche Uhrzeit = eine gemeinsame Benachrichtigung. Es gibt immer nur einen Wecker für den nächsten
  * Zeitpunkt; danach plant sich der Baustein selbst weiter, auch wenn die App lange nicht geöffnet wird.
  * Abgehaktes wird vermerkt und beim nächsten Öffnen von der App übernommen.

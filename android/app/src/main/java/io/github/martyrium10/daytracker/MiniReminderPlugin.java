@@ -9,7 +9,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONException;
 
 /**
- * Brücke zwischen App (js/mini.js) und den Erinnerungen an kleine Gewohnheiten (MiniReminder).
+ * Brücke zwischen App (js/mini.js) und den Erinnerungen an Routinen (MiniReminder).
  * configure: Gewohnheiten und Haken von heute übergeben. takeActions: in Benachrichtigungen Abgehaktes holen.
  */
 @CapacitorPlugin(name = "MiniReminder")
