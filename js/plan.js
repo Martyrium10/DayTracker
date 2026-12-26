@@ -9,6 +9,7 @@ import { COLL as DAY_COLL, normalize } from './tracker.js';
 import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, metaShown, todoDemo, addDays, logicalToday, isNight, weekday, DAY_START_HOUR, dayHint, prioLevel, prioMark } from './todos.js';
 import * as gcal from './gcal.js';
 import { habitsFor } from './config.js';
+import { sortOn, withApart, firstList } from './listen.js';
 import { demoOn, demoState } from './demo.js';
 
 import { PRIO_LEVELS, PRIO_DEFAULT, REMIND_BEFORE, syncRemind } from './todos.js';
@@ -62,10 +63,10 @@ export async function saveTask(t) {
   if (D()) return;
   await store.put(TODO_COLL, dataOf(t), t.id);
 }
-export const getLists = async () => (D() ? D().lists : loadLists());
+export const getLists = async () => withApart(D() ? D().lists : await loadLists());
 /** Neue Aufgabe für Tag `planned`; over = weitere Felder (Liste, Priorität, Vorgenommen für, Erinnerung, Deadline). */
 export async function addTask(title, planned, over = {}) {
-  const t = { id: '', ...newTask({ title, planned, ...over, list: over.list || (await getLists())[0]?.id || '' }) };
+  const t = { id: '', ...newTask({ title, planned, ...over, list: over.list || firstList(await getLists()) }) };
   syncRemind(t);
   if (D()) {
     t.id = 'demo-n' + uid();
@@ -468,7 +469,7 @@ export function todoPicker(D, tasks, { onChange, evening = false } = {}) {
       field('Vorgenommen für', date('new-due', 'due', remindState)),
       field('Erinnerung', remind),
       field('Priorität', select('new-prio', [...PRIO_LEVELS].reverse().map(([v, l]) => [v, `${v} – ${l}`]), fresh.prio, (v) => (fresh.prio = Number(v)))),
-      field('Liste', select('new-list', lists.map((l) => [l.id, l.name]), fresh.list || lists[0]?.id, (v) => (fresh.list = v))));
+      sortOn() ? field('Liste', select('new-list', lists.map((l) => [l.id, l.name]), fresh.list || firstList(lists), (v) => (fresh.list = v))) : null);
   };
   const draw = () => {
     const chosen = tasks.filter((t) => t.planned === D && !t.done);

@@ -11,6 +11,7 @@ import { getTasks, saveTask, getPlan, savePlan, getDay, updateDay, loadEvents, i
 import * as gcal from './gcal.js';
 import { COLL as DAY_COLL } from './tracker.js';
 import { getTheme } from './theme.js';
+import { showsElsewhere, loadListConf } from './listen.js';
 
 const W = () => plugin('DayWidget');
 export const ONGOING_KEY = 'dt_ongoing'; // „0“ = Tagesübersicht aus (Standard an)
@@ -62,7 +63,7 @@ export function dayPart(day, plan, tasks, events = [], tag = null) {
 /** Ganze Kurzfassung (ohne Plugin, damit testbar). */
 export function snapshot({ tasks, plans, events = {}, tags = {}, today, sort = 'hand', sortThen = '', demo = false, now = Date.now() }) {
   const tomorrow = addDays(today, 1);
-  const all = tasks.filter((t) => t.horizon === 'aktiv' && !t.done).sort(compare(sort, sortThen)).slice(0, MAX_ALL)
+  const all = tasks.filter((t) => t.horizon === 'aktiv' && !t.done && showsElsewhere(t)).sort(compare(sort, sortThen)).slice(0, MAX_ALL)
     .map((t) => ({ id: t.id, title: t.title || '(ohne Titel)', prio: prioLevel(t), due: t.due || '', deadline: t.deadline || '', dueTime: t.dueTime || '', repeat: !!t.repeat?.type, planned: t.planned === today }));
   return {
     v: 1,
@@ -149,6 +150,7 @@ export async function refresh() {
       await applyActions(r?.actions || []);
       const today = logicalToday();
       const tomorrow = addDays(today, 1);
+      await loadListConf(); // eigene Listen kennen, auch direkt nach Start oder Abgleich
       const [tasks, p1, p2, e1, e2, d1] = await Promise.all([
         getTasks(), getPlan(today), getPlan(tomorrow), dayEvents(today), dayEvents(tomorrow), getDay(today),
       ]);
@@ -187,7 +189,7 @@ const soon = () => {
 export async function initWidget() {
   if (!isApp() || !W()) return;
   onChange((coll) => {
-    if (['todo', 'plan', 'todoliste', DAY_COLL].includes(coll)) soon();
+    if (['todo', 'plan', 'todoliste', 'todometa', DAY_COLL].includes(coll)) soon();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refresh();
