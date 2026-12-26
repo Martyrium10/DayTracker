@@ -1211,7 +1211,9 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .pk-move-sel :is(option, optgroup) { background: var(--panel); color: var(--text); }
 .pk-move-new { flex: 1; padding: 2px 0 6px; }
 .pk-x { flex: none; width: 36px; height: 36px; border: 0; background: none; color: var(--muted); font-size: 1.3rem; cursor: pointer; }
-.pk-x:hover { color: var(--danger); }
+.pk-x:hover, .pk-x.red { color: var(--danger); }
+.pk-x.red { margin-right: -8px; opacity: 0.8; }
+.pk-x.red:hover { opacity: 1; }
 .pk-add { display: flex; gap: 8px; align-items: center; padding: 6px 0 13px; }
 .pk-cat .pk-add input { background: transparent; border-style: dashed; }
 .pk-newcat { padding-top: 0; }
