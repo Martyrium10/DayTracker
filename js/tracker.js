@@ -6,6 +6,7 @@
 
 import { h } from './ui.js';
 import { store } from './store.js';
+import { logicalToday as today } from './todos.js'; // Tageswechsel um 5 Uhr
 import * as sync from './sync.js';
 import { habitsFor, MAX_POINTS, MONTH_NAMES } from './config.js';
 import { hatch, seeded } from './pen.js';
@@ -40,7 +41,6 @@ const addMonths = (ym, n) => {
 };
 const validDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && isoDay(parseDay(s)) === s;
 const validMonth = (s) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s || '');
-const today = () => isoDay(new Date());
 const nowTime = () => {
   const d = new Date();
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;

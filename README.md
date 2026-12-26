@@ -14,7 +14,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/sync.js`, `js/drive.js` – Abgleich über Google Drive (versteckter App-Ordner), neueste Änderung pro Eintrag gewinnt
 - `js/tracker.js` – Tracker: Tagesseite und Monatsseite (Bereich `tag`, ein Eintrag pro Datum)
 - `js/todos.js` – To-dos: Listen, Aktiv/Irgendwann, Priorität, Fälligkeit, Erinnerung (Hinweis oben in der App), Wiederholung, Teilschritte (Bereiche `todo`, `todoliste`, `todometa`)
-- `js/heute.js` – Heute-Seite (Ziele, Zeitplan, To-dos für heute, Gewohnheiten, Momentstimmung, Morgenabfrage) und Abendroutine (`#heute/abend/1|2`); der Tag wechselt um 4 Uhr
+- `js/heute.js` – Heute-Seite (Ziele, Zeitplan, To-dos für heute, Gewohnheiten, Momentstimmung, Morgenabfrage) und Abendroutine (`#heute/abend/1|2`); der Tag wechselt um 5 Uhr
 - `js/plan.js` – gemeinsame Bausteine: Bereich `plan` (pro Datum Ziele, Zeitblöcke, Abschluss), Zeitleiste, To-do-Auswahl, Beispieldaten
 - `js/mehr.js` – Reiter „Mehr“: Kacheln für seltener gebrauchte Seiten (Kalender, Packliste)
 - `js/packliste.js`, `js/packvorlage.js` – Packliste pro Reise und Startvorlage

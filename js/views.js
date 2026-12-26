@@ -6,6 +6,7 @@ import { keyring } from './store.js';
 import { trackerView } from './tracker.js';
 import { todosView, DEADLINE_DAYS_KEY, deadlineDays, todoMetaCard } from './todos.js';
 import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
+import { dayHintOn, setDayHint, dayNoteOn, setDayNote } from './todos.js';
 import { kalenderView } from './kalender.js';
 import { mehrView } from './mehr.js';
 import { packlisteView } from './packliste.js';
@@ -25,7 +26,7 @@ import { themeChoice, bgChoice } from './theme.js';
 import { symbolCard } from './symbol.js';
 import { PRIO_COLOR_KEY, prioColorOn, PRIO_LEVELS, prioMark, PRIO_STYLE_KEY, PRIO_STYLES, prioStyle } from './todos.js';
 import { placeOn, setPlaceOn } from './ort.js';
-import { demoOn, setDemoOn } from './demo.js';
+import { demoOn, setDemoOn, demoNight, setDemoNight } from './demo.js';
 
 export const views = {
   heute: ({ args }) => heuteView(args),
@@ -149,7 +150,15 @@ function demoCard() {
       h('button', { class: 'btn' + (on ? '' : ' primary'), type: 'button', id: 'demo-toggle', onclick: () => {
         setDemoOn(!on);
         window.dispatchEvent(new HashChangeEvent('hashchange')); // alles neu zeichnen
-      } }, on ? 'Beispieldaten ausschalten' : 'Beispieldaten einschalten')));
+      } }, on ? 'Beispieldaten ausschalten' : 'Beispieldaten einschalten')),
+    h('p', { class: 'small muted' }, 'Abendroutine nach Mitternacht prüfen: Die App tut mit Beispieldaten so, als wäre es 0:30 Uhr.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', type: 'button', id: 'demo-night', onclick: () => {
+        const start = !demoNight();
+        setDemoNight(start);
+        if (start) location.hash = '#heute/abend/1';
+        else window.dispatchEvent(new HashChangeEvent('hashchange'));
+      } }, demoNight() ? 'Wieder echte Uhrzeit' : 'Abendroutine um 0:30 Uhr zeigen')));
 }
 
 function syncCard() {
@@ -279,7 +288,17 @@ function deadlineRow() {
     n.value = v;
     localStorage.setItem(DEADLINE_DAYS_KEY, String(v));
   };
-  return h('div', { class: 'row' }, h('label', { for: 'deadline-days' }, '„Deadline naht“ zeigen ab'), n, h('span', {}, 'Tage vorher'));
+  // „(heute)“ / „(morgen)“ hinter den Wochentagen der To-dos
+  const hint = h('input', { type: 'checkbox', id: 'day-hint', checked: dayHintOn() });
+  hint.onchange = () => setDayHint(hint.checked);
+  // Kasten in der Abendroutine nach Mitternacht
+  const note = h('input', { type: 'checkbox', id: 'day-note-on', checked: dayNoteOn() });
+  note.onchange = () => setDayNote(note.checked);
+  return [
+    h('div', { class: 'row' }, h('label', { for: 'deadline-days' }, '„Deadline naht“ zeigen ab'), n, h('span', {}, 'Tage vorher')),
+    h('div', { class: 'row' }, h('label', { class: 'check', for: 'day-hint' }, hint, h('span', {}, 'Bei den To-dos „(heute)“ und „(morgen)“ hinter dem Wochentag zeigen'))),
+    h('div', { class: 'row' }, h('label', { class: 'check', for: 'day-note-on' }, note, h('span', {}, 'Nach Mitternacht zeigen, welcher Tag zählt (mit „Ändern“)'))),
+  ];
 }
 
 function notifyCard() {
