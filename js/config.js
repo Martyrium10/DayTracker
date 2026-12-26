@@ -15,7 +15,7 @@ export const HABITS = [
   { id: 'rausgehen', label: 'Rausgehen' },
   { id: 'sport', label: 'Sport' },
   { id: 'essen', label: 'Gut essen' },
-  { id: 'fokus', label: 'Kopfarbeit', hint: 'Arbeit, Lernen, Uni' },
+  { id: 'fokus', label: 'Produktiv', hint: 'Etwas geschafft: Arbeit, Lernen, Uni' },
   { id: 'kreativ', label: 'Kreativität' },
   { id: 'posaune', label: 'Posaune' },
   { id: 'freunde', label: 'Soziales' },
