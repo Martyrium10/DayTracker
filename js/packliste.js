@@ -109,6 +109,8 @@ export function packlisteView(args = []) {
   let showHidden = false;
   let adding = null; // Kategorie-ID, deren Eingabefeld nach dem Zeichnen den Fokus behält
   let draftText = '';
+  let drag = null; // laufendes Ziehen { stop } (Abgleich wartet so lange)
+  let reload = false; // Abgleich kam während des Ziehens
   const openCats = new Map(); // Kategorie-ID → auf/zu (ohne Eintrag: automatisch)
 
   const root = h('section', { class: 'pack', id: 'packliste' });
@@ -123,8 +125,10 @@ export function packlisteView(args = []) {
   });
 
   async function load() {
+    if (drag) return void (reload = true);
     await queue.catch(() => {});
     [trips, tpl] = await Promise.all([loadTrips(), loadTemplate()]);
+    if (drag) drag.stop();
     trip = trips.find((t) => t.id === page) || null;
     draw();
   }
@@ -335,8 +339,8 @@ export function packlisteView(args = []) {
     } }, h('b', {}, c.name), h('span', { class: 'muted small' }, `${isTpl ? n.all : full ? '✓' : `${n.done} / ${n.all}`} ${open ? '▾' : '▸'}`));
     return h('div', { class: 'pk-cat' + (full ? ' full' : ''), 'data-cat': c.id }, toggle,
       open && edit ? catSettings(c) : null,
-      open && c.id === UNSORTED && c.items.length ? h('p', { class: 'small muted pk-sorthint' }, 'Mit ⇄ in eine andere oder neue Kategorie verschieben. Das gilt auch für die Vorlage.') : null,
-      open ? h('ul', {}, c.items.map((it) => (edit ? editItem(c, it) : checkItem(c, it)))) : null,
+      open && c.id === UNSORTED && c.items.length ? h('p', { class: 'small muted pk-sorthint' }, 'Am Griff ⋮⋮ in eine andere Kategorie ziehen oder mit ⇄ auswählen (auch neue Kategorie). Das gilt auch für die Vorlage.') : null,
+      open ? h('ul', { class: 'pk-items' }, c.items.map((it) => (edit ? editItem(c, it) : checkItem(c, it)))) : null,
       open ? addForm(c) : null);
   }
 
@@ -367,15 +371,113 @@ export function packlisteView(args = []) {
     return wrap;
   }
 
-  function moveItem(from, it, target) {
+  /** Sache verschieben; place { before, after } = IDs der neuen Nachbarn (ohne: ans Ende). */
+  function moveItem(from, it, target, place = {}) {
     adding = null;
-    // Aus „Undefiniert“ immer auch in der Vorlage, sonst müsste man bei jeder Reise neu sortieren.
-    changeUndo(`„${it.name}“ → ${target.name}`, (list) => {
-      const src = list.find((x) => x.id === from.id);
-      const item = src?.items.find((x) => x.id === it.id) || { id: it.id, name: it.name };
+    const fn = (list) => {
+      const item = list.flatMap((x) => x.items).find((x) => x.id === it.id) || { id: it.id, name: it.name };
       for (const x of list) x.items = x.items.filter((y) => y.id !== it.id);
-      catIn(list, target).items.push(item);
-    }, alsoTpl() || (!isTpl && from.id === UNSORTED));
+      const { items } = catIn(list, target);
+      const before = items.findIndex((x) => x.id === place.before);
+      const after = items.findIndex((x) => x.id === place.after);
+      items.splice(before >= 0 ? before : after >= 0 ? after + 1 : items.length, 0, item);
+    };
+    if (from.id === target.id) return change(fn);
+    // Aus „Undefiniert“ immer auch in der Vorlage, sonst müsste man bei jeder Reise neu sortieren.
+    changeUndo(`„${it.name}“ → ${target.name}`, fn, alsoTpl() || (!isTpl && from.id === UNSORTED));
+  }
+
+  /** Griff zum Ziehen (Maus und Finger): in der Kategorie sortieren oder in eine andere ziehen. */
+  function dragHandle(c, it) {
+    const handle = h('span', { class: 'drag pk-drag', title: 'Ziehen zum Sortieren', 'aria-hidden': 'true' }, '⋮⋮');
+    handle.onpointerdown = (e) => {
+      if (drag || e.button) return;
+      e.preventDefault();
+      document.activeElement?.blur(); // offenes Umbenennen übernehmen (zeichnet evtl. neu)
+      const li = body.querySelector(`li[data-id="${CSS.escape(it.id)}"]`);
+      if (!li) return;
+      let y = e.clientY;
+      let closedCat = null; // zugeklappte Kategorie unter dem Zeiger
+      let moved = false;
+      let frame = 0;
+      li.classList.add('dragging');
+
+      const place = () => {
+        const cards = [...body.querySelectorAll('.pk-cat')];
+        const card = cards.find((x) => y < x.getBoundingClientRect().bottom) || cards.at(-1);
+        const ul = card.querySelector('.pk-items');
+        if (closedCat !== (ul ? null : card)) {
+          closedCat?.classList.remove('drop');
+          closedCat = ul ? null : card;
+          closedCat?.classList.add('drop');
+        }
+        if (!ul) return;
+        const next = [...ul.children].find((x) => {
+          const b = x.getBoundingClientRect();
+          return x !== li && y < b.top + b.height / 2;
+        }) || null;
+        if (li.parentElement !== ul || next !== li.nextElementSibling) ul.insertBefore(li, next);
+      };
+      // Am oberen und unteren Rand mitscrollen
+      const scroll = () => {
+        const top = document.querySelector('header.top').getBoundingClientRect().bottom + 50;
+        const bottom = innerHeight - 120;
+        const by = y < top ? Math.max(-14, (y - top) / 5) : y > bottom ? Math.min(14, (y - bottom) / 5) : 0;
+        if (moved && by) {
+          window.scrollBy(0, by);
+          place();
+        }
+        frame = requestAnimationFrame(scroll);
+      };
+      const onMove = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        y = ev.clientY;
+        if (!moved && Math.abs(y - e.clientY) < 4) return;
+        moved = true;
+        place();
+      };
+      const stop = () => {
+        cancelAnimationFrame(frame);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        window.removeEventListener('hashchange', stop);
+        li.classList.remove('dragging');
+        closedCat?.classList.remove('drop');
+        drag = null;
+      };
+      const finish = () => {
+        if (reload) {
+          reload = false;
+          load();
+        }
+      };
+      const onCancel = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        stop();
+        draw();
+        finish();
+      };
+      const onUp = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        stop();
+        const id = (closedCat || li.closest('.pk-cat')).dataset.cat;
+        const target = cats().find((x) => x.id === id);
+        const at = closedCat ? {} : { before: li.nextElementSibling?.dataset.id, after: li.previousElementSibling?.dataset.id };
+        const i = c.items.findIndex((x) => x.id === it.id);
+        const same = target === c && (closedCat || (c.items[i + 1]?.id === at.before && c.items[i - 1]?.id === at.after));
+        if (moved && target && !same) moveItem(c, it, target, at);
+        else draw();
+        finish();
+      };
+      drag = { stop };
+      frame = requestAnimationFrame(scroll);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+      window.addEventListener('hashchange', stop);
+    };
+    return handle;
   }
 
   function checkItem(c, it) {
@@ -384,7 +486,7 @@ export function packlisteView(args = []) {
       saveTrip(trip);
       draw();
     };
-    return h('li', { class: it.done ? 'done' : '' },
+    return h('li', { class: it.done ? 'done' : '', 'data-id': it.id }, dragHandle(c, it),
       h('button', { class: 'pk-item', type: 'button', role: 'checkbox', 'aria-checked': String(!!it.done), 'data-item': it.id, onclick: flipItem },
         h('span', { class: 'tcheck mini' + (it.done ? ' on' : '') }, checkSvg(it.id, !!it.done)), h('span', {}, it.name)),
       c.id === UNSORTED ? moveSelect(c, it) : null);
@@ -400,7 +502,7 @@ export function packlisteView(args = []) {
         if (x) x.name = name;
       });
     };
-    return h('li', { class: 'pk-edit' }, inp, moveSelect(c, it),
+    return h('li', { class: 'pk-edit', 'data-id': it.id }, dragHandle(c, it), inp, moveSelect(c, it),
       h('button', { class: 'pk-x', type: 'button', 'aria-label': `${it.name} löschen`, onclick: () => changeUndo(`„${it.name}“ gelöscht`, (list) => {
         const x = list.find((y) => y.id === c.id);
         if (x) x.items = x.items.filter((y) => y.id !== it.id);
