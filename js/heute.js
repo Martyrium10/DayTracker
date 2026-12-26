@@ -5,6 +5,7 @@
 // Der Tag wechselt um 4 Uhr morgens (logicalToday).
 
 import { h } from './ui.js';
+import { miniCard } from './mini.js';
 import * as sync from './sync.js';
 import * as gcal from './gcal.js';
 import { habitsFor } from './config.js';
@@ -12,7 +13,6 @@ import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './t
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown, prioLevel, prioMark, prioClass } from './todos.js';
 import { isApp } from './native.js';
 import { photoCard } from './fotos.js';
-import { miniCard } from './mini.js';
 import {
   isDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
   timeline, goalsEditor, blockPlanner, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
