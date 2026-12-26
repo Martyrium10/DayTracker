@@ -6,6 +6,7 @@ import { keyring } from './store.js';
 import { trackerView } from './tracker.js';
 import { todosView, DEADLINE_DAYS_KEY, deadlineDays, todoMetaCard } from './todos.js';
 import { heuteView, EVENING_KEY, eveningTime } from './heute.js';
+import { dayHintOn, setDayHint } from './todos.js';
 import { kalenderView } from './kalender.js';
 import { mehrView } from './mehr.js';
 import { packlisteView } from './packliste.js';
@@ -281,7 +282,13 @@ function deadlineRow() {
     n.value = v;
     localStorage.setItem(DEADLINE_DAYS_KEY, String(v));
   };
-  return h('div', { class: 'row' }, h('label', { for: 'deadline-days' }, '„Deadline naht“ zeigen ab'), n, h('span', {}, 'Tage vorher'));
+  // „(heute)“ / „(morgen)“ hinter den Wochentagen der To-dos
+  const hint = h('input', { type: 'checkbox', id: 'day-hint', checked: dayHintOn() });
+  hint.onchange = () => setDayHint(hint.checked);
+  return [
+    h('div', { class: 'row' }, h('label', { for: 'deadline-days' }, '„Deadline naht“ zeigen ab'), n, h('span', {}, 'Tage vorher')),
+    h('div', { class: 'row' }, h('label', { class: 'check', for: 'day-hint' }, hint, h('span', {}, 'Bei den To-dos „(heute)“ und „(morgen)“ hinter dem Wochentag zeigen'))),
+  ];
 }
 
 function notifyCard() {

@@ -110,6 +110,16 @@ export const deadlineDays = () => {
   const n = Number(localStorage.getItem(DEADLINE_DAYS_KEY));
   return n >= 1 && n <= 60 ? Math.round(n) : DEADLINE_DAYS_DEFAULT;
 };
+// Abendroutine: hinter dem Wochentag zusätzlich „(heute)“ / „(morgen)“ (Einstellung pro Gerät, Standard aus).
+const DAY_HINT_KEY = 'dt_dayHint';
+export const dayHintOn = () => localStorage.getItem(DAY_HINT_KEY) === '1';
+export const setDayHint = (on) => (on ? localStorage.setItem(DAY_HINT_KEY, '1') : localStorage.removeItem(DAY_HINT_KEY));
+/** Zusatz für Tag s beim Planen von Tag D. „heute“ ist der Tag der App (bis 5 Uhr) bzw. der neue Tag, wenn man den schon abschließt. */
+export const dayHint = (s, D) => {
+  if (!s || !dayHintOn()) return '';
+  const ref = [logicalToday(), addDays(D, -1)].sort().pop();
+  return s === ref ? ' (heute)' : s === addDays(ref, 1) ? ' (morgen)' : '';
+};
 // Was klein unter einer Aufgabe steht (To-dos, Heute, Abendroutine). Einstellung pro Gerät;
 // gespeichert sind nur die ausgeschalteten Teile, damit neue Teile standardmäßig sichtbar sind.
 const META_KEY = 'dt_todoMetaOff';
@@ -356,8 +366,7 @@ export function applyDone(t, doing) {
  * dort gibt es den Knopf ↑ für die Priorität.
  * Gibt [[Titel, Aufgaben, Art], …] ohne leere Gruppen zurück (Art 'deadline' oder 'rest' oder '').
  */
-export function suggestFor(tasks, D) {
-  const names = D > logicalToday() || isNight(); // Abendplanung und nachts: Wochentage statt heute/morgen
+export function suggestFor(tasks, D, names = D > logicalToday() || isNight()) { // names: Wochentage statt heute/morgen (Abendplanung, nachts)
   const active = tasks.filter((t) => !t.done && t.horizon === 'aktiv');
   const open = active.filter((t) => t.planned !== D);
   const rank = (t) => -prioLevel(t);

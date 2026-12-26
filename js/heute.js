@@ -342,7 +342,7 @@ function eveningView(step, wanted) {
       h('div', { class: 'today-grid' },
         h('div', { class: 'col' },
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, `Termine ${longDate(next)}`), evList),
-          h('div', { class: 'card' }, h('h3', { class: 'hand' }, `To-dos für ${weekday(next)}`), todoPicker(next, tasks)),
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, `To-dos für ${weekday(next)}`), todoPicker(next, tasks, { evening: true })),
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, `Ziele für ${weekday(next)}`), h('p', { class: 'muted small' }, `1 bis 3 Dinge, die am ${weekday(next)} wichtig sind.`), goalsEditor(plan, save, 'ngoal'))),
         h('div', { class: 'col' },
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Zeitblöcke'), blockPlanner(next, events, plan, save, blkNext, { compact: true })))),

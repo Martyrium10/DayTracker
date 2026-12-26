@@ -6,7 +6,7 @@
 import { h } from './ui.js';
 import { store } from './store.js';
 import { COLL as DAY_COLL, normalize } from './tracker.js';
-import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, metaShown, todoDemo, addDays, logicalToday, isNight, weekday, DAY_START_HOUR, prioLevel, prioMark } from './todos.js';
+import { COLL as TODO_COLL, loadTasks, loadLists, newTask, dataOf, checkSvg, suggestFor, fmtDue, fmtDeadline, deadlineClass, prioUp, metaShown, todoDemo, addDays, logicalToday, isNight, weekday, DAY_START_HOUR, dayHint, prioLevel, prioMark } from './todos.js';
 import * as gcal from './gcal.js';
 import { HABITS } from './config.js';
 import { demoOn, demoState } from './demo.js';
@@ -396,12 +396,13 @@ export function blockPlanner(day, events, plan, save, state, { compact = false, 
 // ---------- To-do-Auswahl ----------
 /**
  * Aufgaben für Tag D auswählen: oben die gewählten, darunter der Vorschlag in Gruppen.
- * Antippen wählt aus bzw. ab (Feld `planned`).
+ * Antippen wählt aus bzw. ab (Feld `planned`). evening = Abendroutine: auf Wunsch „(heute)“/„(morgen)“ hinter dem Wochentag.
  */
-export function todoPicker(D, tasks, { onChange } = {}) {
+export function todoPicker(D, tasks, { onChange, evening = false } = {}) {
   const wrap = h('div', { class: 'picker', id: 'picker' });
   let showRest = false;
-  const names = D > logicalToday() || isNight(); // wie in suggestFor
+  const names = evening || D > logicalToday() || isNight(); // Wochentage statt heute/morgen
+  const hint = (s) => (evening ? dayHint(s, D) : '');
   const toggle = async (t) => {
     t.planned = t.planned === D ? '' : D;
     await saveTask(t);
@@ -412,8 +413,8 @@ export function todoPicker(D, tasks, { onChange } = {}) {
   const row = (t, up = false) => {
     const on = t.planned === D;
     const meta = [];
-    if (t.deadline && metaShown('deadline')) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline, names)));
-    if (t.due && metaShown('due')) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' missed' : '') }, '📅 ' + fmtDue(t.due, names)));
+    if (t.deadline && metaShown('deadline')) meta.push(h('span', { class: `m-deadline ${deadlineClass(t.deadline)}` }, fmtDeadline(t.deadline, names) + hint(t.deadline)));
+    if (t.due && metaShown('due')) meta.push(h('span', { class: 'm-due' + (t.due < logicalToday() ? ' missed' : '') }, '📅 ' + fmtDue(t.due, names) + hint(t.due)));
     if (metaShown('prio')) meta.push(...[prioMark(prioLevel(t))].filter(Boolean));
     if (t.repeat?.type) meta.push(h('span', {}, '↻'));
     const top = prioLevel(t) >= 5;
@@ -433,7 +434,7 @@ export function todoPicker(D, tasks, { onChange } = {}) {
   };
   const draw = () => {
     const chosen = tasks.filter((t) => t.planned === D && !t.done);
-    const groups = suggestFor(tasks, D);
+    const groups = suggestFor(tasks, D, names);
     const parts = [h('div', { class: 'pgroup', id: 'picker-chosen' },
       h('div', { class: 'pg-title' }, `Ausgewählt (${chosen.length})`),
       chosen.length ? h('ul', {}, chosen.map(row)) : h('p', { class: 'muted small' }, 'Noch nichts ausgewählt. Tippe unten Aufgaben an.'))];
