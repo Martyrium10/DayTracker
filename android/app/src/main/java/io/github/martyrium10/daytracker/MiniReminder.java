@@ -26,7 +26,7 @@ import org.json.JSONObject;
  * Gleiche Uhrzeit = eine gemeinsame Benachrichtigung. Es gibt immer nur einen Wecker für den nächsten
  * Zeitpunkt; danach plant sich der Baustein selbst weiter, auch wenn die App lange nicht geöffnet wird.
  * Abgehaktes wird vermerkt und beim nächsten Öffnen von der App übernommen.
- * Der Tag wechselt um 4 Uhr: 0:30 Uhr gehört noch zum Vortag.
+ * Der Tag wechselt nachts (DayData.DAY_START_HOUR): 0:30 Uhr gehört noch zum Vortag.
  */
 final class MiniReminder {
 
@@ -117,7 +117,7 @@ final class MiniReminder {
 
     // ---------- Zeiten ----------
 
-    /** Zeitpunkt der Erinnerung: Uhrzeiten vor 4 Uhr gehören zur Nacht nach dem Tag. */
+    /** Zeitpunkt der Erinnerung: Uhrzeiten vor dem Tageswechsel gehören zur Nacht nach dem Tag. */
     static LocalDateTime at(LocalDate day, String time) {
         int m = DayData.minOf(time);
         return day.plusDays(m / 1440).atTime(m % 1440 / 60, m % 60);

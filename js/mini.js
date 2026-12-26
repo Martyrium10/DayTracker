@@ -1,22 +1,25 @@
 // Kleine Gewohnheiten (Zahnseide, 3 Min. Zähne putzen …): getrennt von den großen im Tracker, ohne Punkte.
-// Bereich „mini“: ein Eintrag pro Gewohnheit { name, part, days [0–6, 0 = Mo], remind 'HH:MM' | '', timer Minuten,
+// Bereich „mini“: ein Eintrag pro Gewohnheit { name, part (Kategorie), days [0–6, 0 = Mo], remind 'HH:MM' | '', timer Minuten,
 // since, until (erster Tag, an dem sie nicht mehr gilt), kept (Frage „sitzt“ abgelehnt), createdAt }.
 // Bereich „minitag“, ID = Datum: { done [IDs], due [IDs] }. due = was an dem Tag dran war, damit spätere
 // Änderungen (andere Wochentage) alte Tage nicht verfälschen.
-// Erinnerungen am Handy: Java-Baustein MiniReminder. Adressen: #mini, #mini/neu, #mini/<id>.
+// Bereich „minigruppe“: selbst angelegte Kategorien { name, order, gone }; part = ID der Kategorie. Die Startkategorien
+// (GROUPS) gelten, bis ein Eintrag mit ihrer ID gespeichert ist.
+// Erinnerungen am Handy: Java-Baustein MiniReminder. Adressen: #mini, #mini/neu, #mini/kategorien, #mini/<id>.
 
 import { h } from './ui.js';
 import { store, onChange } from './store.js';
 import { demoState } from './demo.js';
 import { randomId } from './crypto.js';
-import { checkSvg, logicalToday, addDays } from './todos.js';
+import { checkSvg, logicalToday, addDays, DAY_START_HOUR } from './todos.js';
 import { hatch } from './pen.js';
 import { isApp, plugin } from './native.js';
 
 export const MINI_COLL = 'mini';
 export const MINI_DAY_COLL = 'minitag';
-// Tageszeiten: ID, Name, vorgeschlagene Uhrzeit für die Erinnerung
-const PARTS = [['morgens', 'Morgens', '08:00'], ['zwischen', 'Zwischendurch', '14:00'], ['abends', 'Abends', '22:00']];
+export const MINI_GROUP_COLL = 'minigruppe';
+// Startkategorien: ID, Name, vorgeschlagene Uhrzeit für die Erinnerung
+const GROUPS = [['morgens', 'Morgens', '08:00'], ['zwischen', 'Zwischendurch', '14:00'], ['abends', 'Abends', '22:00']];
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const TIMERS = [0, 1, 2, 3, 5, 10];
 const QUOTA_DAYS = 30;
@@ -50,31 +53,55 @@ const demo = () => demoState('mini', () => {
     const due = dueOn(habits, null, day);
     days[day] = { due: due.map((x) => x.id), done: due.filter((x) => (i ? (i + 1) % skip[x.id] !== 0 : x.part === 'morgens')).map((x) => x.id) };
   }
-  return { habits, days };
+  return { habits, days, groups: startGroups() };
 });
+const startGroups = () => GROUPS.map(([id, name], i) => ({ id, name, order: i }));
 
 const norm = (id, d) => ({
-  id, name: d.name || '(ohne Namen)', part: PARTS.some(([p]) => p === d.part) ? d.part : 'zwischen',
+  id, name: d.name || '(ohne Namen)', part: d.part || '',
   days: d.days?.length ? d.days : ALL_DAYS, remind: d.remind || '', timer: d.timer || 0,
   since: d.since || '', until: d.until || '', kept: !!d.kept, createdAt: d.createdAt || 0,
 });
 
-/** Reihenfolge: Tageszeit, dann Uhrzeit der Erinnerung (ohne zuletzt), dann Anlegen. Nach Mitternacht zählt zum Abend. */
-const sortKey = (x) => `${PARTS.findIndex(([p]) => p === x.part)}${x.remind ? (x.remind < '04:00' ? 'x' : '') + x.remind : 'z'}`;
-const sorted = (list) => [...list].sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || a.createdAt - b.createdAt);
+/** Kategorien in ihrer Reihenfolge: [{ id, name, order }]. */
+const loadGroups = async () => (demo() ? demo().groups : realGroups());
+async function realGroups() {
+  const saved = new Map((await store.list(MINI_GROUP_COLL)).map((r) => [r.id, r.data]));
+  const all = [...startGroups().filter((g) => !saved.has(g.id)), ...[...saved].filter(([, d]) => !d.gone).map(([id, d]) => ({ id, name: d.name, order: d.order }))];
+  // Auf zwei Geräten gleichzeitig alles gelöscht: lieber eine Kategorie zu viel als keine
+  return all.length ? all.sort((a, b) => a.order - b.order) : startGroups().slice(0, 1);
+}
+/** Liste speichern: neue Reihenfolge und Namen; gone = gelöschte ID. */
+async function saveGroups(list, gone = '') {
+  if (demo()) demo().groups = list.map((g, i) => ({ ...g, order: i }));
+  else {
+    await store.putMany(MINI_GROUP_COLL, [...list.map((g, i) => ({ id: g.id, data: { name: g.name, order: i } })), ...(gone ? [{ id: gone, data: { gone: true } }] : [])]);
+  }
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+/** Reihenfolge: Kategorie, dann Uhrzeit der Erinnerung (ohne zuletzt), dann Anlegen. Nach Mitternacht zählt zum Abend.
+ * Fehlt die Kategorie (gelöscht), gilt die erste. */
+const timeKey = (x) => (x.remind ? (Number(x.remind.slice(0, 2)) < DAY_START_HOUR ? 'x' : '') + x.remind : 'z');
+function sorted(list, groups) {
+  const pos = new Map(groups.map((g, i) => [g.id, i]));
+  return list.map((x) => (pos.has(x.part) ? x : { ...x, part: groups[0].id }))
+    .sort((a, b) => pos.get(a.part) - pos.get(b.part) || timeKey(a).localeCompare(timeKey(b)) || a.createdAt - b.createdAt);
+}
 
 /** Gespeicherte Gewohnheiten und die mitgelieferten, die noch nicht geändert wurden. */
 async function realHabits() {
   const recs = await store.list(MINI_COLL);
   const known = new Set(recs.map((r) => r.id));
-  return sorted([...recs.map((r) => norm(r.id, r.data)), ...PRESETS.filter(([id]) => !known.has(id)).map(([id, d]) => norm(id, d))]);
+  return [...recs.map((r) => norm(r.id, r.data)), ...PRESETS.filter(([id]) => !known.has(id)).map(([id, d]) => norm(id, d))];
 }
 
-/** Alle Gewohnheiten (auch beendete, für alte Tage) und Haken: { habits, days: { [datum]: { done, due } } }. */
+/** Alle Gewohnheiten (auch beendete, für alte Tage) und Haken: { habits, groups, days: { [datum]: { done, due } } }. */
 export async function loadMini() {
-  if (demo()) return { habits: sorted(demo().habits), days: demo().days };
+  const groups = await loadGroups();
+  if (demo()) return { habits: sorted(demo().habits, groups), groups, days: demo().days };
   const [habits, ticks] = await Promise.all([realHabits(), store.list(MINI_DAY_COLL)]);
-  return { habits, days: Object.fromEntries(ticks.map((r) => [r.id, r.data])) };
+  return { habits: sorted(habits, groups), groups, days: Object.fromEntries(ticks.map((r) => [r.id, r.data])) };
 }
 
 /** Was ist an dem Tag dran? Vergangene Tage mit Haken behalten ihren damaligen Stand. */
@@ -175,7 +202,7 @@ function keepFresh(el, load) {
     unsub();
   };
   const unsub = onChange((coll, source) => {
-    if (source === 'sync' && (coll === MINI_COLL || coll === MINI_DAY_COLL)) run();
+    if (source === 'sync' && [MINI_COLL, MINI_DAY_COLL, MINI_GROUP_COLL].includes(coll)) run();
   });
   window.addEventListener(CHANGED, run);
 }
@@ -195,7 +222,7 @@ export function miniCard(day) {
       card.replaceChildren(head, h('p', { class: 'muted small' }, 'Kleinigkeiten wie Zahnseide, mit eigener Erinnerung.'));
       return;
     }
-    card.replaceChildren(head, ...PARTS.map(([part, label]) => {
+    card.replaceChildren(head, ...data.groups.map(({ id: part, name: label }) => {
       const list = due.filter((x) => x.part === part);
       if (!list.length) return null;
       return h('div', { class: 'mini-part' }, h('div', { class: 'mini-part-h muted small' }, label),
@@ -243,8 +270,12 @@ export function miniView(args = []) {
   const root = h('section', { class: 'minis', id: 'minis' }, h('p', { class: 'muted' }, 'Lade …'));
   (async () => {
     const data = await loadMini();
+    if (args[0] === 'kategorien') {
+      groupsPage(root, data);
+      return;
+    }
     const x = data.habits.find((y) => y.id === args[0] && !y.until);
-    if (args[0] === 'neu' || x) return root.replaceChildren(form(x));
+    if (args[0] === 'neu' || x) return root.replaceChildren(form(x, data));
     const load = async () => overview(root, await loadMini());
     overview(root, data);
     keepFresh(root, load);
@@ -252,7 +283,7 @@ export function miniView(args = []) {
   return root;
 }
 
-function overview(root, { habits, days }) {
+function overview(root, { habits, days, groups }) {
   const today = logicalToday();
   const monday = addDays(today, -weekday(today));
   const active = habits.filter((x) => !x.until);
@@ -276,6 +307,7 @@ function overview(root, { habits, days }) {
   root.replaceChildren(...[
     h('a', { class: 'pk-back', href: '#mehr' }, '‹ Mehr'),
     h('div', { class: 'pk-row' }, h('h2', {}, 'Kleine Gewohnheiten'), h('a', { class: 'btn small', href: '#mini/neu', id: 'mini-new' }, '＋ Neu')),
+    h('p', { class: 'mini-links' }, h('a', { class: 'btn small', href: '#mini/kategorien', id: 'mini-groups' }, 'Kategorien bearbeiten')),
     h('p', { class: 'muted small' }, 'Zählen nicht zu den Punkten. Antippen zum Ändern; abgehakt wird auf Heute oder in der Abendroutine.'),
     permissionHint(),
     settled ? h('div', { class: 'banner', id: 'mini-settled' }, h('b', {}, settled.name), ` sitzt: ${Math.round(quota(settled, days) * 100)} % in 30 Tagen. Erinnerung ausschalten?`,
@@ -283,7 +315,7 @@ function overview(root, { habits, days }) {
         h('button', { type: 'button', class: 'btn small', id: 'mini-settled-off', onclick: () => answer({ remind: '' }) }, 'Ausschalten'),
         h('button', { type: 'button', class: 'btn small', id: 'mini-settled-keep', onclick: () => answer({ kept: true }) }, 'Behalten'))) : null,
     active.length ? null : h('div', { class: 'card placeholder' }, 'Noch nichts angelegt, z. B. Zahnseide oder 3 Min. Zähne putzen.'),
-    ...PARTS.map(([part, label]) => {
+    ...groups.map(({ id: part, name: label }) => {
       const list = active.filter((x) => x.part === part);
       return list.length ? h('div', { class: 'card mw-card' }, h('h3', {}, label),
         h('div', { class: 'mw-row mw-head muted small', 'aria-hidden': 'true' }, h('span', {}), ...WEEKDAYS.map((d) => h('span', {}, d)), h('span', { class: 'mw-q' }, '30 T.')),
@@ -300,13 +332,72 @@ function permissionHint() {
   return el;
 }
 
-function form(old) {
-  const x = old ? clone(old) : norm(randomId(), { name: ' ', part: 'abends', remind: PARTS[2][2], since: logicalToday(), createdAt: Date.now() });
+// ---------- Kategorien anlegen, umbenennen, sortieren, löschen ----------
+function groupsPage(root, { groups, habits }) {
+  let list = groups.map((g) => ({ ...g }));
+  const count = (id) => habits.filter((x) => !x.until && x.part === id).length;
+  let sure = ''; // Kategorie, deren Löschen bestätigt werden muss
+  const draw = () => {
+    const move = (i, by) => {
+      [list[i], list[i + by]] = [list[i + by], list[i]];
+      saveGroups(list);
+      draw();
+    };
+    const rows = list.map((g, i) => {
+      const inp = h('input', { type: 'text', value: g.name, maxlength: '40', 'aria-label': 'Name der Kategorie', onchange: () => {
+        const name = inp.value.trim();
+        if (!name) return (inp.value = g.name);
+        g.name = name;
+        saveGroups(list);
+      } });
+      const n = count(g.id);
+      return h('li', { class: 'mg-row', 'data-group': g.id }, inp,
+        h('button', { type: 'button', class: 'btn small', 'aria-label': `${g.name} nach oben`, disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
+        h('button', { type: 'button', class: 'btn small', 'aria-label': `${g.name} nach unten`, disabled: i === list.length - 1, onclick: () => move(i, 1) }, '↓'),
+        h('button', { type: 'button', class: 'btn small danger mg-del', 'aria-label': `${g.name} löschen`, disabled: list.length === 1, onclick: async () => {
+          if (n && sure !== g.id) {
+            sure = g.id;
+            draw();
+            return;
+          }
+          const rest = list.filter((y) => y !== g);
+          for (const x of habits.filter((y) => y.part === g.id)) {
+            x.part = rest[0].id;
+            await saveHabit(x);
+          }
+          list = rest;
+          await saveGroups(list, g.id);
+          draw();
+        } }, sure === g.id ? 'Löschen?' : '×'),
+        sure === g.id ? h('p', { class: 'muted small mg-note' }, `${n === 1 ? 'Eine Gewohnheit kommt' : `${n} Gewohnheiten kommen`} dann nach „${list.find((y) => y !== g).name}“.`) : null);
+    });
+    const add = h('input', { type: 'text', id: 'mg-new', placeholder: 'Neue Kategorie', maxlength: '40', 'aria-label': 'Neue Kategorie' });
+    root.replaceChildren(
+      h('a', { class: 'pk-back', href: '#mini' }, '‹ Kleine Gewohnheiten'),
+      h('h2', {}, 'Kategorien'),
+      h('div', { class: 'card' }, h('ul', { class: 'mg-list' }, rows),
+        h('form', { class: 'mg-add', onsubmit: async (e) => {
+          e.preventDefault();
+          if (!add.value.trim()) return;
+          list.push({ id: randomId(), name: add.value.trim() });
+          await saveGroups(list);
+          draw();
+          document.getElementById('mg-new').focus();
+        } }, add, h('button', { type: 'submit', class: 'btn small', id: 'mg-add' }, '＋ Anlegen'))));
+  };
+  draw();
+}
+
+function form(old, { groups, habits }) {
+  // Vorschlag für die Uhrzeit: wie die anderen in der Kategorie
+  const suggest = (part) => habits.find((y) => !y.until && y.part === part && y.remind)?.remind || GROUPS.find(([id]) => id === part)?.[2] || '20:00';
+  const first = groups.at(-1).id;
+  const x = old ? clone(old) : norm(randomId(), { name: ' ', part: first, remind: suggest(first), since: logicalToday(), createdAt: Date.now() });
   if (!old) x.name = '';
-  let timeTouched = !!old; // eigene Uhrzeit nicht mit dem Vorschlag der Tageszeit überschreiben
+  let timeTouched = !!old; // eigene Uhrzeit nicht mit dem Vorschlag der Kategorie überschreiben
   const name = h('input', { type: 'text', id: 'mini-name', value: x.name, maxlength: '60', placeholder: 'z. B. Zahnseide' });
   const err = h('div', { class: 'msg error', role: 'status' });
-  const time = h('input', { type: 'time', id: 'mini-time', value: x.remind || PARTS.find(([p]) => p === x.part)[2], 'aria-label': 'Uhrzeit der Erinnerung', oninput: () => (timeTouched = true) });
+  const time = h('input', { type: 'time', id: 'mini-time', value: x.remind || suggest(x.part), 'aria-label': 'Uhrzeit der Erinnerung', oninput: () => (timeTouched = true) });
   let remindOn = !!x.remind;
   const remind = h('input', { type: 'checkbox', id: 'mini-remind', onchange: () => {
     remindOn = remind.checked;
@@ -350,10 +441,10 @@ function form(old) {
     h('h2', {}, old ? 'Ändern' : 'Neue kleine Gewohnheit'),
     h('div', { class: 'card' },
       h('label', { for: 'mini-name' }, 'Name'), name,
-      h('label', {}, 'Tageszeit'),
-      chips('mini-part', PARTS, (v) => x.part === v, (v) => {
+      h('label', {}, 'Kategorie'),
+      chips('mini-part', groups.map((g) => [g.id, g.name]), (v) => x.part === v, (v) => {
         x.part = v;
-        if (!timeTouched) time.value = PARTS.find(([p]) => p === v)[2];
+        if (!timeTouched) time.value = suggest(v);
       }),
       h('label', {}, 'Wochentage'),
       chips('mini-days', WEEKDAYS.map((l, i) => [i, l]), (v) => x.days.includes(v), (v) => (x.days = x.days.includes(v) ? x.days.filter((d) => d !== v) : [...x.days, v].sort())),
@@ -375,7 +466,7 @@ export function syncReminders() {
     for (const a of actions) await tick(a.day, a.ids, true, true);
     // Immer die echten Daten, auch wenn gerade Beispieldaten gezeigt werden
     const today = logicalToday();
-    const items = (await realHabits()).filter((x) => x.remind && !x.until).map(({ id, name, remind, days, since }) => ({ id, name, time: remind, days, since }));
+    const items = sorted(await realHabits(), await realGroups()).filter((x) => x.remind && !x.until).map(({ id, name, remind, days, since }) => ({ id, name, time: remind, days, since }));
     await M().configure({ items, day: today, done: (await store.get(MINI_DAY_COLL, today))?.done || [] });
   }).catch((e) => console.warn('Kleine Gewohnheiten: Erinnerungen übergeben fehlgeschlagen', e)));
 }

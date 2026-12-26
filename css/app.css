@@ -1225,3 +1225,12 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .mini-dot.some { border-color: var(--p-pen); color: var(--p-pen); }
 .mini-dot-fill { position: absolute; left: 0; right: 0; bottom: 0; }
 table.month .mcell { border-left: 1px solid var(--p-grid); }
+/* Kategorien der kleinen Gewohnheiten */
+.mini-links { margin: 0 0 12px; }
+.mg-list { list-style: none; margin: 0; padding: 0; }
+.mg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; }
+.mg-row input { flex: 1; min-width: 0; width: 0; }
+.mg-row .btn { min-width: 38px; min-height: 38px; }
+.mg-note { flex-basis: 100%; margin: 0; }
+.mg-add { display: flex; gap: 8px; margin-top: 10px; }
+.mg-add input { flex: 1; min-width: 0; border-style: dashed; }
