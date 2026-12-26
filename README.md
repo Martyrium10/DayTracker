@@ -7,7 +7,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 
 ## Aufbau
 - `index.html`, `css/app.css`
-- `js/main.js` – Start und Navigation (`#heute`, `#kalender`, `#tracker`, `#todos`, `#notizen`, `#einstellungen`), Hell/Dunkel-Schalter oben
+- `js/main.js` – Start und Navigation (`#heute`, `#kalender`, `#tracker`, `#todos`, `#notizen`, `#mehr`, `#packliste`, `#einstellungen`), Hell/Dunkel-Schalter oben
 - `js/gate.js` – Einrichtung, Entsperren, Notfallschlüssel
 - `js/crypto.js` – Verschlüsselung (AES-GCM 256, Hauptschlüssel mit Passwort und Notfallschlüssel verschlossen, PBKDF2-SHA256)
 - `js/db.js`, `js/store.js` – Speicher in IndexedDB (Datenbank `daytracker`, localStorage nur mit Präfix `dt_`)
@@ -16,6 +16,8 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/todos.js` – To-dos: Listen, Aktiv/Irgendwann, Priorität, Fälligkeit, Erinnerung (Hinweis oben in der App), Wiederholung, Teilschritte (Bereiche `todo`, `todoliste`, `todometa`)
 - `js/heute.js` – Heute-Seite (Ziele, Zeitplan, To-dos für heute, Gewohnheiten, Momentstimmung, Morgenabfrage) und Abendroutine (`#heute/abend/1|2`); der Tag wechselt um 4 Uhr
 - `js/plan.js` – gemeinsame Bausteine: Bereich `plan` (pro Datum Ziele, Zeitblöcke, Abschluss), Zeitleiste, To-do-Auswahl, Beispieldaten
+- `js/mehr.js` – Reiter „Mehr“: Kacheln für seltener gebrauchte Seiten (Kalender, Packliste)
+- `js/packliste.js`, `js/packvorlage.js` – Packliste pro Reise und Startvorlage
 - `js/kalender.js`, `js/gcal.js` – Kalender, nur lesen (Wochenansicht): im Browser Google-Kalender, in der Handy-App der Kalender des Handys (`@capacitor/calendar`); Termine werden nie gespeichert oder abgeglichen
 - `js/notizen.js` – Notizen: Text mit Stichpunkten (`• `) und Abhakpunkten (`☐ `/`☑ `), Tags, Anheften, Archiv, Suche (Bereich `notiz`, ein Eintrag pro Notiz)
 - `js/theme.js` – Hell/Dunkel für die ganze App (Tracker: Kästchenpapier / schwarzes Notizbuch)
