@@ -14,6 +14,22 @@ export const HABITS = [
   { id: 'aufstehen', label: 'Aufstehen' },
   { id: 'rausgehen', label: 'Rausgehen' },
   { id: 'sport', label: 'Sport' },
+  { id: 'essen', label: 'Gut essen' },
+  { id: 'kopfarbeit', label: 'Kopfarbeit', hint: 'Arbeit, Lernen, Uni' },
+  { id: 'lesen', label: 'Lesen' },
+  { id: 'kreativ', label: 'Kreativität' },
+  { id: 'posaune', label: 'Posaune' },
+  { id: 'freunde', label: 'Soziales' },
+  { id: 'offline', label: 'Offline', hint: 'Kein Doomscrolling, wenig Bildschirmzeit' },
+  { id: 'schlafen', label: 'Schlafenszeit' },
+];
+
+// Bis Dezember 2026 galten andere Kategorien. Ältere Monate zeigen und zählen weiter diese.
+const HABITS_SINCE = '2027-01';
+const HABITS_2026 = [
+  { id: 'aufstehen', label: 'Aufstehen' },
+  { id: 'rausgehen', label: 'Rausgehen' },
+  { id: 'sport', label: 'Sport' },
   { id: 'kochen', label: 'Kochen' },
   { id: 'lesen', label: 'Lesen' },
   { id: 'kreativ', label: 'Kreativ' },
@@ -22,6 +38,9 @@ export const HABITS = [
   { id: 'gesundheit', label: 'Gesundheit' },
   { id: 'schlafen', label: 'Schlafen gehen' },
 ];
+
+/** Gewohnheiten, die an einem Tag (JJJJ-MM-TT) oder in einem Monat (JJJJ-MM) gelten. */
+export const habitsFor = (day) => (day.slice(0, 7) < HABITS_SINCE ? HABITS_2026 : HABITS);
 
 // Höchstpunktzahl pro Tag (voll = 1, halb = 0,5). Man muss nicht alles machen:
 // Mehr Punkte als das Maximum werden nicht gezählt. Feste Zahl (nicht an die Anzahl gekoppelt).

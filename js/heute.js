@@ -7,7 +7,7 @@
 import { h } from './ui.js';
 import * as sync from './sync.js';
 import * as gcal from './gcal.js';
-import { HABITS } from './config.js';
+import { habitsFor } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown, prioLevel, prioMark, prioClass } from './todos.js';
 import { isApp } from './native.js';
@@ -212,9 +212,9 @@ function todayPage(day) {
 
   // --- Gewohnheiten ---
   function habitsCard() {
-    const grid = h('div', { class: 'hgrid', id: 'today-habits' }, HABITS.map((hb) => {
+    const grid = h('div', { class: 'hgrid', id: 'today-habits' }, habitsFor(day).map((hb) => {
       const st = tag.habits[hb.id] || '';
-      return h('button', { type: 'button', class: 'habit', 'data-habit': hb.id, 'data-state': st || 'leer', 'aria-label': `${hb.label}: ${st || 'leer'}`,
+      return h('button', { type: 'button', class: 'habit', 'data-habit': hb.id, 'data-state': st || 'leer', title: hb.hint, 'aria-label': `${hb.label}: ${st || 'leer'}`,
         onclick: async () => {
           const next = STATES[(STATES.indexOf(st) + 1) % STATES.length];
           await updateDay(day, (d) => {
