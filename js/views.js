@@ -28,7 +28,7 @@ import { demoOn, setDemoOn } from './demo.js';
 export const views = {
   heute: ({ args }) => heuteView(args),
   kalender: ({ args }) => kalenderView(args),
-  mehr: () => mehrView(),
+  mehr: ({ tabs }) => mehrView(tabs),
   packliste: ({ args }) => packlisteView(args),
   tracker: ({ args }) => trackerView(args),
   todos: ({ args }) => todosView(args),
