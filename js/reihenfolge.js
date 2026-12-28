@@ -33,7 +33,7 @@ export function habitOrderCard() {
   const draw = () => ul.replaceChildren(...allHabits(logicalToday()).map((x) => {
     const handle = h('button', { type: 'button', class: 'drag ho-drag', 'aria-label': `${x.label} verschieben (Pfeiltasten hoch und runter)` }, '⋮⋮');
     const li = h('li', { 'data-id': x.id }, handle, h('span', { class: 'ho-name' }, x.label), x.note ? h('small', { class: 'muted' }, x.note) : null);
-    handle.onpointerdown = (e) => e.button || dragRow(e, li, ul, () => save(idsNow()));
+    handle.onpointerdown = (e) => e.button || dragRow(e, li, [ul], () => save(idsNow()));
     handle.onkeydown = (e) => {
       const to = e.key === 'ArrowUp' ? li.previousElementSibling : e.key === 'ArrowDown' ? li.nextElementSibling : null;
       if (!to) return;
@@ -55,18 +55,25 @@ export function habitOrderCard() {
     } }, 'Standard wiederherstellen'));
 }
 
-/** Zeile li in ihrer Liste ziehen; done() nur, wenn sie woanders gelandet ist. */
-function dragRow(e, li, ul, done) {
+/** Zeile li ziehen, innerhalb der Listen uls (eine oder mehrere); done() nur, wenn sie woanders gelandet ist. */
+export function dragRow(e, li, uls, done) {
   e.preventDefault();
+  const home = li.parentElement;
   const before = li.nextElementSibling;
-  let y = e.clientY, moved = false, frame = 0;
+  let x = e.clientX, y = e.clientY, moved = false, frame = 0;
   li.classList.add('dragging');
+  // Abstand des Zeigers zu einer Liste (0 = darüber)
+  const away = (ul) => {
+    const b = ul.getBoundingClientRect();
+    return Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
+  };
   const place = () => {
-    const next = [...ul.children].find((x) => {
-      const b = x.getBoundingClientRect();
-      return x !== li && y < b.top + b.height / 2;
+    const ul = uls.reduce((best, u) => (away(u) < away(best) ? u : best));
+    const next = [...ul.children].find((r) => {
+      const b = r.getBoundingClientRect();
+      return r !== li && y < b.top + b.height / 2;
     }) || null;
-    if (next !== li.nextElementSibling) ul.insertBefore(li, next);
+    if (ul !== li.parentElement || next !== li.nextElementSibling) ul.insertBefore(li, next);
   };
   // Am oberen und unteren Rand mitscrollen
   const scroll = () => {
@@ -80,8 +87,9 @@ function dragRow(e, li, ul, done) {
   };
   const onMove = (ev) => {
     if (ev.pointerId !== e.pointerId) return;
+    x = ev.clientX;
     y = ev.clientY;
-    moved ||= Math.abs(y - e.clientY) >= 4;
+    moved ||= Math.hypot(x - e.clientX, y - e.clientY) >= 4;
     if (moved) place();
   };
   const onEnd = (ev) => {
@@ -91,8 +99,8 @@ function dragRow(e, li, ul, done) {
     window.removeEventListener('pointerup', onEnd);
     window.removeEventListener('pointercancel', onEnd);
     li.classList.remove('dragging');
-    if (ev.type === 'pointercancel') ul.insertBefore(li, before);
-    else if (li.nextElementSibling !== before) done();
+    if (ev.type === 'pointercancel') home.insertBefore(li, before);
+    else if (li.parentElement !== home || li.nextElementSibling !== before) done();
   };
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onEnd);

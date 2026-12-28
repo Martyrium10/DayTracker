@@ -13,6 +13,7 @@ import { habitsFor } from './config.js';
 import { box, dayPage, fmt1, sleepMinutes, fmtDuration, MOMENT_KINDS } from './tracker.js';
 import { checkSvg, applyDone, plannedFor, doneOn, fmtDue, fmtDeadline, deadlineClass, metaShown, prioLevel, prioMark, prioClass } from './todos.js';
 import { isApp } from './native.js';
+import { loadLayouts, currentKind, narrow } from './heuteordnung.js';
 import { demoNight } from './demo.js';
 import { dayNoteOn } from './todos.js';
 import { photoCard } from './fotos.js';
@@ -62,15 +63,15 @@ function todayPage(day) {
         h('a', { class: 'btn small evening-btn', href: '#heute/abend/1', id: 'evening-start' }, '☾ Abendroutine'))),
     body, h('div', { class: 'toast', id: 'htoast', hidden: true, role: 'status' }));
 
-  let plan, tag, tasks, events, calStatus, prevSleep, closedYesterday;
+  let plan, tag, tasks, events, calStatus, prevSleep, closedYesterday, layouts;
   let showPicker = false;
   const blk = { open: false, editId: null }; // Eingabezeile der Zeitblöcke
   const minis = miniCard(day); // lädt und zeichnet sich selbst (Timer läuft beim Neuzeichnen weiter)
 
   async function load() {
     await null;
-    [plan, tag, tasks, { events, status: calStatus }, prevSleep] = await Promise.all([
-      getPlan(day), getDay(day), getTasks(), loadEvents(day, addDays(day, 1)), getDay(addDays(day, -1)).then((d) => d.sleep)]);
+    [plan, tag, tasks, { events, status: calStatus }, prevSleep, layouts] = await Promise.all([
+      getPlan(day), getDay(day), getTasks(), loadEvents(day, addDays(day, 1)), getDay(addDays(day, -1)).then((d) => d.sleep), loadLayouts()]);
     closedYesterday = plan.closedAt;
     draw();
   }
@@ -78,16 +79,38 @@ function todayPage(day) {
 
   function draw() {
     if (!root.isConnected) return;
-    const left = h('div', { class: 'col' }, scheduleCard());
     const top = morningTop();
-    const right = h('div', { class: 'col' }, goalsCard(), todosCard(), habitsCard(), minis, momentCard('mood'), momentCard('energy'), photoCard(day));
+    cards = {};
     body.replaceChildren(...[
       top ? sleepCard(true) : null,
       plan.closedAt ? h('div', { class: 'banner closed', id: 'closed-banner' },
         h('span', {}, '✓ Tag abgeschlossen. '),
         h('a', { href: `#heute/${addDays(day, 1)}` }, `Plan für ${weekday(addDays(day, 1))} ansehen`)) : null,
-      h('div', { class: 'today-grid' }, left, right)].filter(Boolean));
+      grid].filter(Boolean));
+    arrange();
   }
+
+  // --- Karten in der eingestellten Anordnung (Einstellungen → Heute) ---
+  const makeCard = {
+    goals: goalsCard, todos: todosCard, schedule: scheduleCard, habits: habitsCard, minis: () => minis,
+    mood: () => momentCard('mood'), energy: () => momentCard('energy'), photo: () => photoCard(day),
+  };
+  const grid = h('div', { class: 'today-grid' });
+  let cards = {}; // seit dem letzten Zeichnen gebaute Karten
+  function arrange() {
+    const { cols, hidden } = layouts[currentKind()];
+    const shown = cols.map((ids) => ids.filter((id) => !hidden.includes(id))).filter((ids) => ids.length);
+    grid.classList.toggle('one', shown.length < 2);
+    grid.replaceChildren(...(shown.length
+      ? shown.map((ids) => h('div', { class: 'col' }, ids.map((id) => (cards[id] ||= makeCard[id]()))))
+      : [h('p', { class: 'muted', id: 'all-hidden' }, 'Alle Karten sind ausgeblendet. ', h('a', { href: '#einstellungen/heute' }, 'Karten einblenden'))]));
+  }
+  // Fenster schmaler oder breiter gezogen: nur umstellen, Eingaben bleiben stehen.
+  const onWidth = () => {
+    if (!root.isConnected) return narrow.removeEventListener('change', onWidth);
+    if (layouts) arrange();
+  };
+  narrow.addEventListener('change', onWidth);
 
   // --- Morgenkarte: Aufstehzeit heute, Schlafenszeit gestern, Dauer, Qualität ---
   // Nur solange Aufstehzeit oder Schlafenszeit fehlt (und nicht weggeklickt); sonst im Tracker eintragen.
