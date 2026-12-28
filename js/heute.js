@@ -16,6 +16,7 @@ import { isApp } from './native.js';
 import { demoNight } from './demo.js';
 import { dayNoteOn } from './todos.js';
 import { photoCard } from './fotos.js';
+import { suggestNight, setSuggestOn, openUsageSettings, whenVisible } from './schlaf.js';
 import {
   isDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
   timeline, goalsEditor, blockPlanner, todoPicker, logicalToday, addDays, validDay, longDate, fmtClock,
@@ -73,6 +74,7 @@ function todayPage(day) {
       getPlan(day), getDay(day), getTasks(), loadEvents(day, addDays(day, 1)), getDay(addDays(day, -1)).then((d) => d.sleep)]);
     closedYesterday = plan.closedAt;
     draw();
+    suggestSleep();
   }
   const save = () => savePlan(day, plan);
 
@@ -94,8 +96,27 @@ function todayPage(day) {
   const morningTop = () => isToday && (!tag.wake || !prevSleep) && (isDemo() || localStorage.getItem(MORNING_SKIP_KEY) !== day);
   // Eingaben bleiben stehen, bis „Speichern“ gedrückt wird (Entwurf in sleepDraft).
   let sleepDraft = null;
+  // Vorschlag aus der Handynutzung: füllt nur leere Felder, die noch nicht angefasst wurden.
+  let suggest = { status: 'nein', night: null };
+  async function suggestSleep() {
+    if (!morningTop()) return;
+    const next = isDemo() ? { status: 'ok', night: { sleep: '23:48', wake: '07:12' } } : await suggestNight(day);
+    if (!root.isConnected || !morningTop() || JSON.stringify(next) === JSON.stringify(suggest)) return;
+    suggest = next;
+    const old = document.getElementById('morning-card');
+    // Nicht neu zeichnen, während gerade ein Feld der Karte bedient wird.
+    if (old && !old.contains(document.activeElement)) old.replaceWith(sleepCard(true));
+  }
+  function fillSuggested(d) {
+    for (const [f, saved] of [['sleep', prevSleep], ['wake', tag.wake]]) {
+      if (saved || d.touched[f]) continue;
+      d[f] = suggest.night?.[f] || '';
+    }
+  }
+  const suggested = (d, f) => !!d[f] && !d.touched[f] && d[f] === suggest.night?.[f] && !(f === 'sleep' ? prevSleep : tag.wake);
   function sleepCard(top) {
-    const d = sleepDraft || (sleepDraft = { wake: tag.wake, sleep: prevSleep, q: tag.sleepQ });
+    const d = sleepDraft || (sleepDraft = { wake: tag.wake, sleep: prevSleep, q: tag.sleepQ, touched: {} });
+    if (top) fillSuggested(d);
     const wake = h('input', { type: 'time', id: 'mc-wake', value: d.wake });
     const sleep = h('input', { type: 'time', id: 'mc-sleep', value: d.sleep });
     const durEl = h('span', { class: 'hand mc-dur', id: 'mc-duration' });
@@ -104,8 +125,30 @@ function todayPage(day) {
       durEl.textContent = m == null ? '–' : fmtDuration(m);
     };
     showDur();
-    wake.oninput = wake.onchange = () => ((d.wake = wake.value), showDur());
-    sleep.oninput = sleep.onchange = () => ((d.sleep = sleep.value), showDur());
+    const hint = h('p', { class: 'small muted mc-hint', id: 'mc-hint' });
+    const showHint = () => {
+      const parts = [suggested(d, 'sleep') && `${d.sleep} zuletzt am Handy`, suggested(d, 'wake') && `${d.wake} zuerst am Handy`].filter(Boolean);
+      hint.textContent = parts.length ? `Vorschlag${isDemo() ? ' (Beispiel)' : ''}: ${parts.join(' · ')}` : '';
+      hint.hidden = !parts.length;
+    };
+    showHint();
+    const edit = (f, el) => () => {
+      if (d[f] !== el.value) d.touched[f] = true;
+      d[f] = el.value;
+      showDur();
+      showHint();
+    };
+    wake.oninput = wake.onchange = edit('wake', wake);
+    sleep.oninput = sleep.onchange = edit('sleep', sleep);
+    const ask = top && suggest.status === 'erlaubnis' ? h('div', { class: 'row tight mc-ask', id: 'mc-ask' },
+      h('span', { class: 'small muted' }, 'Zeiten aus der Handynutzung vorschlagen?'),
+      h('button', { type: 'button', class: 'btn small', id: 'mc-allow', onclick: openUsageSettings }, 'Erlauben'),
+      h('button', { type: 'button', class: 'btn small', id: 'mc-no', onclick: () => {
+        setSuggestOn(false);
+        suggest = { status: 'nein', night: null };
+        ask.remove();
+        toast('Wieder einschalten: Einstellungen → Sonstiges');
+      } }, 'Nein')) : null;
     const qual = h('span', { class: 'sq-pick', id: 'mc-quality', role: 'group', 'aria-label': 'Schlafqualität' });
     const drawQ = () => qual.replaceChildren(...[['schlecht', 'schlecht'], ['mittel', 'mittel'], ['gut', 'gut']].map(([v, l]) =>
       h('button', { type: 'button', class: 'chip sq ' + v + (d.q === v ? ' on' : ''), 'data-v': v, 'aria-pressed': String(d.q === v), onclick: () => {
@@ -140,6 +183,7 @@ function todayPage(day) {
         h('label', { for: 'mc-wake' }, '↑ Aufstehzeit'), wake,
         h('span', { class: 'mc-l' }, '☾ Schlafdauer'), durEl,
         h('span', { class: 'mc-l' }, '☾ Qualität'), qual),
+      hint, ask,
       h('div', { class: 'row end mc-btns' }, saveBtn));
   }
 
@@ -272,6 +316,7 @@ function todayPage(day) {
     const editing = root.contains(document.activeElement) && document.activeElement.matches('input, textarea');
     if (st.status === 'ok' && !isDemo() && !editing) load();
   });
+  whenVisible(root, suggestSleep);
   load();
   return root;
 }

@@ -229,6 +229,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Tagesübersicht nach Neustart des Handys wieder zeigen -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Schlaf-Vorschläge: Bildschirm an/aus und Entsperren; der Nutzer erlaubt es in den Android-Einstellungen -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- Kalender nur lesen: Schreibrecht des Kalender-Bausteins entfernen -->
     <uses-permission android:name="android.permission.WRITE_CALENDAR" tools:node="remove" />
 </manifest>
