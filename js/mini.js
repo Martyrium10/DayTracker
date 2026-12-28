@@ -26,9 +26,11 @@ const TIMERS = [0, 1, 2, 3, 5, 10];
 const QUOTA_DAYS = 30;
 const SETTLED = 0.9; // ab dieser Quote (über volle 30 Tage) fragt die App, ob die Erinnerung weg kann
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+// Alle Routinen starten an diesem Tag, auch früher angelegte. Haken von davor bleiben gespeichert, werden aber nicht gezeigt.
+const MINI_START = '2027-01-01';
 // Von Anfang an dabei, bis man es in der App ändert oder löscht (dann gilt der gespeicherte Eintrag mit dieser ID).
 // Lesen war bis Dezember 2026 eine Spalte im Tracker.
-const PRESETS = [['lesen', { name: 'Lesen', part: 'abends', since: '2027-01-01' }]];
+const PRESETS = [['lesen', { name: 'Lesen', part: 'abends', since: MINI_START }]];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 const weekday = (day) => {
@@ -101,7 +103,8 @@ function sorted(list, groups) {
 async function realHabits() {
   const recs = await store.list(MINI_COLL);
   const known = new Set(recs.map((r) => r.id));
-  return [...recs.map((r) => norm(r.id, r.data)), ...PRESETS.filter(([id]) => !known.has(id)).map(([id, d]) => norm(id, d))];
+  return [...recs.map((r) => norm(r.id, r.data)), ...PRESETS.filter(([id]) => !known.has(id)).map(([id, d]) => norm(id, d))]
+    .map((x) => (x.since < MINI_START ? { ...x, since: MINI_START } : x));
 }
 
 /** Alle Gewohnheiten (auch beendete, für alte Tage) und Haken: { habits, groups, days: { [datum]: { done, due } } }.
@@ -110,7 +113,7 @@ export async function loadMini({ month = false } = {}) {
   const groups = await loadGroups();
   if (demo()) return { habits: sorted(demo().habits, groups), groups, days: month ? demoAhead() : demo().days, demo: true };
   const [habits, ticks] = await Promise.all([realHabits(), store.list(MINI_DAY_COLL)]);
-  return { habits: sorted(habits, groups), groups, days: Object.fromEntries(ticks.map((r) => [r.id, r.data])) };
+  return { habits: sorted(habits, groups), groups, days: Object.fromEntries(ticks.filter((r) => r.id >= MINI_START).map((r) => [r.id, r.data])) };
 }
 
 function demoAhead() {
@@ -239,7 +242,8 @@ export function miniCard(day) {
     const data = await loadMini();
     const due = dueOn(data.habits, data.days, day);
     const done = new Set(data.days[day]?.done || []);
-    card.hidden = !due.length && data.habits.some((x) => !x.until && x.since <= day); // angelegt, aber heute nichts dran
+    // Vor dem Start, oder angelegt, aber heute nichts dran
+    card.hidden = !due.length && ((!data.demo && day < MINI_START) || data.habits.some((x) => !x.until && x.since <= day));
     const head = h('div', { class: 'card-head' },
       h('h3', { class: 'hand' }, 'Routinen', due.length ? h('span', { class: 'count' }, ` ${due.filter((x) => done.has(x.id)).length}/${due.length}`) : null),
       h('a', { class: 'btn small', href: due.length ? '#mini' : '#mini/neu', id: 'mini-manage' }, due.length ? 'Ändern' : '＋ Anlegen'));
@@ -288,7 +292,8 @@ export function miniDot(share, seed) {
 export async function miniSummary() {
   const data = await loadMini();
   const s = miniShare(data, logicalToday());
-  return s ? `Heute ${s.done} von ${s.due}` : 'Zahnseide & Co. mit Erinnerung';
+  if (s) return `Heute ${s.done} von ${s.due}`;
+  return !data.demo && logicalToday() < MINI_START ? 'Ab 1. Januar' : 'Zahnseide & Co. mit Erinnerung';
 }
 
 export function miniView(args = []) {
