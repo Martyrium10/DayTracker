@@ -8,4 +8,9 @@
     <string name="wg_todos_empty">Keine offenen To-dos.</string>
     <string name="wg_channel">Tagesübersicht</string>
     <string name="wg_channel_desc">Dauerhafte Übersicht: Zeitblöcke, Tagesziele, To-dos</string>
+    <string name="ev_channel">Abendroutine</string>
+    <string name="ev_title">☾ Abendroutine noch offen</string>
+    <string name="ev_text">Seit %1$s: Tag abschließen, morgen planen</string>
+    <string name="ev_listener">Tagwerk: Musikstart erkennen</string>
+    <string name="ev_start">Jetzt starten</string>
 </resources>

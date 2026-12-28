@@ -1,19 +1,19 @@
-// Benachrichtigungen der Handy-App (lokal geplant, kein Server): To-do-Erinnerungen und
-// Abendroutine. Im Browser tut dieses Modul nichts. Geplant wird bei jedem Öffnen und nach
-// jeder Änderung an To-dos oder Plänen (auch durch den Abgleich) neu: alte weg, neue rein.
+// Benachrichtigungen der Handy-App (lokal geplant, kein Server): To-do-Erinnerungen, Tagesfoto,
+// Abendroutine (die zeigt der eigene Android-Baustein, siehe EveningReminder.java). Im Browser
+// tut dieses Modul nichts. Geplant wird bei jedem Öffnen und nach jeder Änderung an To-dos,
+// Plänen oder Fotos (auch durch den Abgleich) neu: alte weg, neue rein.
 
 import { store, onChange } from './store.js';
 import { isApp, plugin } from './native.js';
-import { eveningTime } from './heute.js';
+import { eveningTime, EVENING_LATER_KEY, EVENING_EVENT } from './heute.js';
+import { logicalToday } from './todos.js';
 import { allPhotos } from './photos.js';
 
 const LN = () => plugin('LocalNotifications');
 const TODO_BASE = 100000; // IDs ab hier: To-dos (aus der Aufgaben-ID berechnet)
-const EVENING_BASE = 1000; // 1000–1006: Abendroutine der nächsten 7 Tage
 const PHOTO_BASE = 2000; // 2000–2006: Tagesfoto der nächsten 7 Tage
 const TEST_ID = 999;
 const MAX_TODOS = 60;
-const DAY_START_HOUR = 4;
 const STYLE = { smallIcon: 'ic_stat_daytracker', iconColor: '#A37BF5' };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -57,7 +57,7 @@ export function photoMinute(day, cfg) {
 }
 
 /** Welche Benachrichtigungen gelten jetzt? (ohne Plugin, damit testbar) */
-export function plan({ tasks, eveningTime: time, closedDays, photo = null, photoDays = new Set(), now = new Date() }) {
+export function plan({ tasks, photo = null, photoDays = new Set(), now = new Date() }) {
   const out = [];
   const nowMs = now.getTime();
   const open = tasks
@@ -74,24 +74,6 @@ export function plan({ tasks, eveningTime: time, closedDays, photo = null, photo
       extra: { hash: `#todos/aktiv/alle/!${t.id}` }, // Reiter öffnen, Aufgabe aufblinken
       ...STYLE,
     });
-  }
-  if (/^\d\d:\d\d$/.test(time || '')) {
-    const [hh, mm] = time.split(':').map(Number);
-    for (let i = 0; i < 7; i++) {
-      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hh, mm);
-      if (at.getTime() <= nowMs) continue;
-      const day = isoDay(new Date(at.getTime() - DAY_START_HOUR * 3600e3)); // Tag, den die Routine abschließt
-      if (closedDays.has(day)) continue;
-      out.push({
-        id: EVENING_BASE + i,
-        title: 'Abendroutine',
-        body: 'Zeit, den Tag abzuschließen und morgen zu planen.',
-        channelId: 'abend',
-        schedule: { at, allowWhileIdle: true },
-        extra: { hash: '#heute/abend/1' },
-        ...STYLE,
-      });
-    }
   }
   if (photo?.on) {
     for (let i = 0; i < 7; i++) {
@@ -119,7 +101,6 @@ function channels() {
   if (!channelsReady) {
     channelsReady = Promise.all([
       LN().createChannel({ id: 'erinnerungen', name: 'To-do-Erinnerungen', importance: 4, visibility: 0 }),
-      LN().createChannel({ id: 'abend', name: 'Abendroutine', importance: 4, visibility: 0 }),
       LN().createChannel({ id: 'tagesfoto', name: 'Tagesfoto', importance: 4, visibility: 0 }),
     ]).catch(() => (channelsReady = null));
   }
@@ -133,7 +114,10 @@ export async function permission() {
 
 export async function requestPermission() {
   const r = await LN().requestPermissions();
-  if (r.display === 'granted') await reschedule();
+  if (r.display === 'granted') {
+    await reschedule();
+    await syncEvening();
+  }
   return r.display;
 }
 
@@ -145,6 +129,33 @@ export async function exactAllowed() {
   }
 }
 export const openExactSetting = () => LN().changeExactNotificationSetting().finally(reschedule);
+
+// ---------- Abendroutine (pro Gerät) ----------
+export const EVENING_EVERY_KEY = 'dt_eveningEvery'; // Minuten bis zum erneuten Einblenden
+export const EVENING_EVERY = [10, 15, 30, 60];
+export const eveningEvery = () => {
+  const v = Number(localStorage.getItem(EVENING_EVERY_KEY));
+  return EVENING_EVERY.includes(v) ? v : 15;
+};
+// Player-App (Paketname), deren Musikstart am Abend auch erinnert; leer = aus
+export const EVENING_PLAYER_KEY = 'dt_eveningPlayer';
+export const eveningPlayer = () => localStorage.getItem(EVENING_PLAYER_KEY) || '';
+/** { players: [{ id, name }], access: Benachrichtigungszugriff erlaubt? } */
+export const musicPlayers = () => plugin('DayWidget').players();
+export const openPlayerAccess = () => plugin('DayWidget').openAccess();
+/** Uhrzeit, Abstand, Player und erledigte Tage an Android geben; dort läuft die Erinnerung ohne die App. */
+export async function syncEvening() {
+  const W = plugin('DayWidget');
+  if (!W) return;
+  try {
+    const today = logicalToday();
+    const done = (await store.list('plan')).filter((r) => r.data?.closedAt && r.id >= today).map((r) => r.id);
+    if (localStorage.getItem(EVENING_LATER_KEY) === today) done.push(today); // „Heute nicht“
+    await W.setEvening({ time: eveningTime(), every: eveningEvery(), done, player: eveningPlayer() });
+  } catch (e) {
+    console.warn('Abendroutine-Erinnerung übergeben fehlgeschlagen', e);
+  }
+}
 
 let running = null;
 let again = false;
@@ -160,10 +171,8 @@ export async function reschedule() {
       if ((await permission()) !== 'granted') return;
       await channels();
       const tasks = (await store.list('todo')).map((r) => ({ ...r.data, id: r.id }));
-      const plans = await store.list('plan');
-      const closedDays = new Set(plans.filter((r) => r.data?.closedAt).map((r) => r.id));
       const photoDays = new Set((await allPhotos()).map((p) => p.day));
-      const next = plan({ tasks, eveningTime: eveningTime(), closedDays, photo: photoRemind(), photoDays });
+      const next = plan({ tasks, photo: photoRemind(), photoDays });
       const pending = (await LN().getPending()).notifications || [];
       const old = pending.filter((n) => n.id !== TEST_ID);
       if (old.length) await LN().cancel({ notifications: old.map((n) => ({ id: n.id })) });
@@ -201,11 +210,15 @@ const soon = () => {
 /** Beim Start der App (nach dem Entsperren) einmal aufrufen. */
 export async function initNotify() {
   if (!isApp() || !LN()) return;
+  window.addEventListener(EVENING_EVENT, syncEvening);
   onChange((coll) => {
-    if (coll === 'todo' || coll === 'plan' || coll === 'foto') soon();
+    if (coll === 'plan') syncEvening(); // sofort, damit sie nach „Fertig“ gleich verschwindet
+    if (coll === 'todo' || coll === 'foto') soon();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') soon();
+    if (document.visibilityState !== 'visible') return;
+    soon();
+    syncEvening();
   });
   // Beim ersten Start einmal fragen; danach nur noch über die Einstellungen.
   if ((await permission()) === 'prompt' && !localStorage.getItem('dt_notifyAsked')) {
@@ -213,6 +226,7 @@ export async function initNotify() {
     await LN().requestPermissions().catch(() => {});
   }
   reschedule();
+  syncEvening();
 }
 
 /** Antippen einer Benachrichtigung öffnet die passende Seite. Früh registrieren. */
