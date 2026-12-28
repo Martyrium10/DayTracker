@@ -18,6 +18,7 @@ export const LIST_COLL = 'todoliste';
 export const META_COLL = 'todometa';
 const SORT_KEY = 'dt_todoSort';
 const STEPS_DONE_KEY = 'dt_stepsDoneOpen'; // '1' = abgehakte Teilschritte im Bearbeiten ausgeklappt
+const DRAFT_OPEN_KEY = 'dt_newTaskOpen'; // '1' = Angaben unter „Neue Aufgabe“ ausgeklappt
 const STEP_FADE_MS = 1000; // abgehakter Teilschritt verblasst so lange, dann ausgeblendet
 const DAY = 864e5;
 export const STALE_DAYS = 30; // aktive Aufgabe so lange unberührt → Frage „nach Irgendwann?“
@@ -429,6 +430,45 @@ export function checkSvg(seed, on, animate = false) {
   return svg;
 }
 
+// ---------- Neue Aufgabe mit Angaben (To-dos und todoPicker in js/plan.js) ----------
+/** Entwurf einer neuen Aufgabe; gespeichert wird erst mit ＋. */
+export const blankDraft = () => ({ title: '', due: '', deadline: '', prio: PRIO_DEFAULT, remindBefore: null, list: '' });
+export const draftToggleText = (open) => `${open ? '▾' : '▸'} Deadline, Vorgenommen für, Priorität …`;
+
+/** Felder zum Entwurf `draft` (wird direkt geändert). list = false: ohne Listenwahl (Einkauf, eigene Listen). */
+export function draftFields(draft, lists, { list = true, defaultList = firstList(lists), onList } = {}) {
+  const field = (label, el) => h('div', { class: 'field' }, h('label', { for: el.id }, label), h('div', { class: 'frow' }, el));
+  const select = (id, opts, cur, set) => {
+    const el = h('select', { id }, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(cur) }, l)));
+    el.onchange = () => set(el.value);
+    return el;
+  };
+  const date = (id, key, after) => {
+    const el = h('input', { type: 'date', id, value: draft[key] });
+    el.onchange = () => {
+      draft[key] = el.value;
+      after?.();
+    };
+    return el;
+  };
+  const remind = select('new-remind', [['', 'Keine'], ...REMIND_BEFORE.map(([v, l]) => [v, v === '0' ? l : v === '1' ? '1 Tag vorher' : `${l} Tage vorher`])], draft.remindBefore ?? '', (v) => (draft.remindBefore = v === '' ? null : Number(v)));
+  const remindState = () => {
+    remind.disabled = !draft.due;
+    remind.title = draft.due ? '' : 'Erst „Vorgenommen für“ wählen';
+    if (!draft.due) ((draft.remindBefore = null), (remind.value = ''));
+  };
+  remindState();
+  return h('div', { class: 'fgrid draft-fields', id: 'draft-fields' },
+    field('Deadline', date('new-deadline', 'deadline')),
+    field('Vorgenommen für', date('new-due', 'due', remindState)),
+    field('Erinnerung', remind),
+    field('Priorität', select('new-prio', [...PRIO_LEVELS].reverse().map(([v, l]) => [v, `${v} – ${l}`]), draft.prio, (v) => (draft.prio = Number(v)))),
+    list && sortOn() ? field('Liste', select('new-task-list', lists.map((l) => [l.id, l.name]), draft.list || defaultList, (v) => {
+      draft.list = v;
+      onList?.();
+    })) : null);
+}
+
 // ---------- Hinweisleiste für Erinnerungen (oben in der App) ----------
 let barEl = null;
 async function refreshBar() {
@@ -483,6 +523,7 @@ export function todosView(args = []) {
   // (z. B. beim Ändern der Priorität); neu sortiert wird erst nach dem Schließen.
   let frozen = null;
   let frozenLow = null; // IDs unten („Ohne Datum“/„Ohne Deadline“), fest solange bearbeitet wird
+  let draft = blankDraft(); // neue Aufgabe, bleibt beim Neuzeichnen stehen
   let showTime = false; // „+ Uhrzeit“ gedrückt (offene Aufgabe)
 
   const root = h('section', { class: 'todos', id: 'todos' });
@@ -684,23 +725,48 @@ export function todosView(args = []) {
   }
 
   function addForm() {
-    const inp = h('input', { type: 'text', id: 'new-task', autocomplete: 'off', placeholder: tab === SHOP_LIST ? 'Auf die Einkaufsliste …' : apart ? `Neu in ${listName(tab)} …` : `Neue Aufgabe${tab === 'irgendwann' ? ' für irgendwann' : ''}${sorting ? ` in ${listName(defaultList())}` : ''} …` });
-    return h('form', {
+    if (draft.list && !lists.some((l) => l.id === draft.list)) draft.list = ''; // Liste inzwischen gelöscht
+    const target = () => draft.list || defaultList();
+    const inp = h('input', { type: 'text', id: 'new-task', autocomplete: 'off', value: draft.title });
+    const hint = () => (inp.placeholder = tab === SHOP_LIST ? 'Auf die Einkaufsliste …' : apart ? `Neu in ${listName(tab)} …` : `Neue Aufgabe${tab === 'irgendwann' ? ' für irgendwann' : ''}${sorting ? ` in ${listName(target())}` : ''} …`);
+    hint();
+    inp.oninput = () => (draft.title = inp.value);
+    const form = h('form', {
       class: 'addform',
       onsubmit: async (e) => {
         e.preventDefault();
         const title = inp.value.trim();
         if (!title || !lists.length) return;
-        const t = { id: '', ...newTask({ title, list: defaultList(), horizon: apart ? 'aktiv' : tab }) };
+        const t = { id: '', ...newTask({ ...draft, title, list: target(), horizon: apart ? 'aktiv' : tab }) };
+        draft = { ...blankDraft(), list: draft.list }; // Liste bleibt für die nächste Aufgabe
+        syncRemind(t);
         const minOrder = Math.min(0, ...tasks.map((x) => x.order));
         t.order = Math.min(t.order, minOrder - 1);
         t.id = await db.put(COLL, dataOf(t));
         tasks.push(t);
-        inp.value = '';
         draw();
         document.getElementById('new-task')?.focus();
+        // In eine andere Liste gelegt: hier nicht zu sehen, deshalb kurz Bescheid geben
+        if (!apart && (isApart(t) || (listSel !== 'alle' && t.list !== listSel))) showToast(`In „${listName(t.list)}“ gespeichert`);
       },
     }, inp, h('button', { class: 'btn primary', type: 'submit' }, '＋'));
+    if (tab === 'irgendwann') return form; // dort gibt es weder Datum noch Priorität
+    // Klappt nur um, ohne neu zu zeichnen, damit halb Getipptes in einer offenen Aufgabe stehen bleibt.
+    const more = h('button', { type: 'button', class: 'link small draft-more', id: 'new-task-more' });
+    const show = (open) => {
+      form.querySelector('#draft-fields')?.remove();
+      if (open) form.append(draftFields(draft, lists, { list: !apart, defaultList: defaultList(), onList: hint }));
+      more.setAttribute('aria-expanded', String(open));
+      more.textContent = draftToggleText(open);
+    };
+    more.onclick = () => {
+      const open = more.getAttribute('aria-expanded') !== 'true';
+      localStorage.setItem(DRAFT_OPEN_KEY, open ? '1' : '');
+      show(open);
+    };
+    form.append(more);
+    show(localStorage.getItem(DRAFT_OPEN_KEY) === '1');
+    return form;
   }
 
   function reviewBanner() {
