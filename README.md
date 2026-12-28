@@ -16,6 +16,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/todos.js` – To-dos: Listen, Aktiv/Irgendwann, Priorität, Fälligkeit, Erinnerung (Hinweis oben in der App), Wiederholung, Teilschritte (Bereiche `todo`, `todoliste`, `todometa`)
 - `js/listen.js` – Einstellungen zu den To-do-Listen: Einteilung an/aus, bis zu zwei eigene Listen neben Einkauf (Bereich `todometa`, ID `listen`)
 - `js/heute.js` – Heute-Seite (Ziele, Zeitplan, To-dos für heute, Gewohnheiten, Momentstimmung, Morgenabfrage) und Abendroutine (`#heute/abend/1|2`); der Tag wechselt um 5 Uhr
+- `js/heuteordnung.js` – Anordnung der Karten auf Heute (Einstellungen → Heute): Reihenfolge, Spalte und Ausblenden, für Handy und PC getrennt
 - `js/plan.js` – gemeinsame Bausteine: Bereich `plan` (pro Datum Ziele, Zeitblöcke, Abschluss), Zeitleiste, To-do-Auswahl, Beispieldaten
 - `js/mehr.js` – Reiter „Mehr“: Kacheln für seltener gebrauchte Seiten (Kalender, Packliste)
 - `js/packliste.js`, `js/packvorlage.js` – Packliste pro Reise und Startvorlage

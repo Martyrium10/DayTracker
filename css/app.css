@@ -600,6 +600,7 @@ html.light button.btn.primary, html.light .tseg .on, html.light .wdays button.on
 .today h3 .count { font-family: system-ui, sans-serif; font-size: 0.85rem; color: var(--muted); font-weight: 400; }
 .today-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
 .today-grid .card { margin-bottom: 16px; }
+.today-grid.one { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 820px) { .today-grid { grid-template-columns: minmax(0, 1fr); } }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card-head h3 { margin-bottom: 8px; }
@@ -764,11 +765,10 @@ a.btn.small { padding: 4px 10px; }
 }
 .tl-item.short { flex-direction: row; gap: 6px; align-items: baseline; white-space: nowrap; padding-top: 1px; }
 .tl-item.short .tl-t { flex: none; }
-/* Handy/schmal: Ziele und To-dos zuerst, dann Zeitplan, dann Gewohnheiten */
+/* Handy/schmal: eine Spalte, Anordnung aus js/heuteordnung.js */
 @media (max-width: 820px) {
   #heute .today-grid { display: flex; flex-direction: column; gap: 0; }
   #heute .today-grid .col { display: contents; }
-  #heute .c-goals { order: 1; } #heute .c-todos { order: 2; } #heute .c-sched { order: 3; } #heute .c-habits { order: 4; }
 }
 /* Blöcke: Start – Ende · Dauer, Inhalt als Feld mit ▾ für Gewohnheiten */
 .brow { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; }
@@ -806,7 +806,6 @@ button.tl-item.short { align-items: baseline; }
 .c-moment .mlist { border-top: 1px solid var(--line); padding-top: 8px; }
 .mlist li { padding: 2px 0; }
 .mlist .mw { flex: 1; }
-@media (max-width: 820px) { #heute .c-moment { order: 5; } }
 .k-energy .mlist .mv, .k-energy .mom-val { color: var(--energy); }
 .k-energy .mom-row input[type='range'] { accent-color: var(--energy); }
 /* Schlaf-Karte (morgens oben, sonst rechts) */
@@ -820,7 +819,6 @@ button.tl-item.short { align-items: baseline; }
 .sq-pick .chip.on.gut { border-color: #5b7cfa; color: #5b7cfa; }
 .sq-pick .chip.on.mittel { border-color: #25b3cc; color: #25b3cc; }
 .sq-pick .chip.on.schlecht { border-color: #d9a23b; color: #d9a23b; }
-@media (max-width: 820px) { #heute .c-sleep { order: 6; } }
 @media (max-width: 820px) { #heute .today-grid { align-items: stretch; } }
 .tl-item.short .tl-n { order: -1; font-weight: 600; }
 .tl-item.short .tl-t { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
@@ -1308,3 +1306,12 @@ table.mini-month .mini-dot { width: 16px; height: 16px; }
 .ho-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); min-height: 44px; }
 .ho-drag { border: 0; background: none; font: inherit; padding: 10px 14px 10px 6px; -webkit-user-select: none; }
 .ho-list li.dragging { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+/* Heute-Seite anordnen: am PC zwei Listen nebeneinander (gleich hoch, damit man auch unter die kürzere ziehen kann) */
+.lo-cols { margin-top: 12px; }
+.lo-col { display: flex; flex-direction: column; min-width: 0; }
+.lo-col p { margin: 0; }
+.lo-col .ho-list { flex: 1; min-height: 44px; }
+.lo-name { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 44px; margin: 0; cursor: pointer; }
+.lo-name input { flex: none; width: 18px; height: 18px; margin: 0 6px 0 0; accent-color: var(--accent); }
+.lo-off .ho-name { color: var(--muted); text-decoration: line-through; }
+@media (min-width: 641px) { .lo-cols.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }

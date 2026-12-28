@@ -12,6 +12,7 @@ import { mehrView } from './mehr.js';
 import { packlisteView } from './packliste.js';
 import { miniView } from './mini.js';
 import { habitOrderCard } from './reihenfolge.js';
+import { layoutCard } from './heuteordnung.js';
 import { listSortCard, extraListsCard } from './listen.js';
 import { notizenView } from './notizen.js';
 import { fotosView, importCard } from './fotos.js';
@@ -47,6 +48,7 @@ export const views = {
 // #einstellungen alle Bereiche untereinander mit Überschrift.
 const SETTING_GROUPS = [
   ['design', 'Design', 'Aussehen der App auf diesem Gerät'],
+  ['heute', 'Heute', 'Karten anordnen und ausblenden'],
   ['gewohnheiten', 'Gewohnheiten', 'Reihenfolge im Tracker und auf Heute'],
   ['todos', 'To-dos', 'Listen und Einteilung'],
   ['hinweise', 'Benachrichtigungen', 'Abendroutine, Tagesfoto-Erinnerung und Tagesübersicht'],
@@ -67,6 +69,8 @@ function settingCards(id, onLock) {
         symbolCard(),
         isApp() ? widgetCard() : null,
       ];
+    case 'heute':
+      return [layoutCard()];
     case 'gewohnheiten':
       return [habitOrderCard()];
     case 'todos':
