@@ -20,6 +20,7 @@ import { preparePending } from './photos.js';
 import { initHabitOrder } from './reihenfolge.js';
 import { initListConf } from './listen.js';
 import { demoOn, setDemoOn } from './demo.js';
+import { APP_VERSION } from './config.js';
 
 const TABS = [
   ['heute', 'Heute'],
@@ -118,7 +119,9 @@ function render() {
   const gearTop = h('a', { href: '#einstellungen', class: 'gear-top' + (name === 'einstellungen' ? ' active' : ''), 'aria-label': 'Einstellungen', id: 'gear-top' }, svgIcon('einstellungen'));
   mount(
     h('div', {},
-      h('header', { class: 'top' }, h('h1', {}, 'Tag', h('span', {}, 'werk')), nav, syncPill(), moreTop, gearTop),
+      h('header', { class: 'top' },
+        h('div', { class: 'brand' }, h('h1', {}, 'Tag', h('span', {}, 'werk')), h('span', { class: 'version', id: 'app-version', title: `Version ${APP_VERSION}` }, `v${APP_VERSION}`)),
+        nav, syncPill(), moreTop, gearTop),
       reminderBar(),
       eveningBar(),
       demoBar(),
