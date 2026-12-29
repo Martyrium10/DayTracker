@@ -213,7 +213,7 @@ function syncCard() {
         h('label', { class: 'check', for: 'auto-sync' }, auto, 'Automatisch anmelden und abgleichen'),
         h('p', { class: 'small muted' }, isApp()
           ? 'Ist die Google-Anmeldung abgelaufen, meldet sich die App beim Öffnen selbst wieder an. Gilt pro Gerät.'
-          : 'Ist die Google-Anmeldung abgelaufen (nach einer Stunde), meldet sich Tagwerk beim nächsten Klick selbst wieder an; dabei geht kurz ein Google-Fenster auf. Sind Pop-ups für diese Seite im Browser erlaubt, geht es beim Öffnen auch ohne Klick. Gilt pro Gerät.')
+          : 'Ist die Google-Anmeldung abgelaufen (nach einer Stunde), meldet sich Tagwerk beim nächsten Klick selbst wieder an; dabei geht kurz ein Google-Fenster auf. Sind Pop-ups für diese Seite im Browser erlaubt, geht es beim Öffnen auch ohne Klick. Solange Tagwerk offen ist, schaut es alle 15 Minuten nach Neuem von deinen anderen Geräten. Gilt pro Gerät.')
       );
     }
     children.push(msg);

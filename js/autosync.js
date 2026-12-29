@@ -16,6 +16,7 @@ export const setAutoSync = (on) => (on ? localStorage.removeItem(AUTO_SYNC_KEY) 
 
 const PAUSE_MS = 30 * 60e3; // Fenster geschlossen oder abgelehnt: so lange nicht mehr von selbst fragen
 const RETRY_MS = 5 * 60e3; // nach einem Fehler (z. B. kein Netz)
+const LOOK_MS = 15 * 60e3; // im Browser: so oft nach Änderungen anderer Geräte schauen
 const ARRIVE_MS = 15e3; // so lange nach Öffnen/Zurückkehren gilt der direkte Versuch
 
 let pauseUntil = 0;
@@ -74,4 +75,6 @@ export function initAutoSync() {
   };
   window.addEventListener('online', again);
   setInterval(() => sync.syncState().status === 'error' && again(), RETRY_MS);
+  // Ein dauerhaft offener Tab bekäme sonst nichts Neues mit. Die Handy-App schaut beim Öffnen.
+  if (!isApp()) setInterval(again, LOOK_MS);
 }
