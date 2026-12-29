@@ -271,9 +271,19 @@ function calendarCard() {
         });
       }
     }
+    if (gcal.isOn() && !isApp()) {
+      const auto = h('input', { type: 'checkbox', id: 'cal-auto', checked: gcal.autoOn() });
+      auto.onchange = () => gcal.setAuto(auto.checked);
+      children.push(
+        h('label', { class: 'check', for: 'cal-auto' }, auto, 'Termine automatisch aktuell halten'),
+        h('p', { class: 'small muted' }, 'Solange Tagwerk offen ist, holt es alle 5 Minuten und beim Zurückkehren neue Termine. Ist die Google-Anmeldung abgelaufen, meldet es sich beim nächsten Klick selbst wieder an, beim selben Google-Konto zusammen mit dem Abgleich. Gilt pro Gerät.'));
+    }
     children.push(msg);
     card.replaceChildren(...children);
+    loggedIn = gcal.hasToken();
   };
+  let loggedIn = null;
+  gcal.onRefresh(() => gcal.hasToken() !== loggedIn && render(), card);
   render();
   return card;
 }

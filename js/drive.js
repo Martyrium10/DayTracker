@@ -28,6 +28,13 @@ export async function withPopup(fn) {
 
 export const configured = () => !!GOOGLE_CLIENT_ID;
 
+// Der Kalender (gcal.js) kann sich hier anhängen: Bei gleichem Google-Konto reicht dann ein Fenster für beides.
+// { scope, wanted(konto), save(token, sekunden) }
+let partner = null;
+export const setPartner = (p) => (partner = p);
+/** Erneuert die nächste Drive-Anmeldung den Kalender mit? */
+export const sharesSignIn = () => !isApp() && !!partner?.wanted(localStorage.getItem(HINT_KEY));
+
 export function loadGis() {
   if (gisLoaded) return gisLoaded;
   gisLoaded = new Promise((resolve, reject) => {
@@ -53,6 +60,9 @@ function savedToken() {
   }
 }
 
+/** Ist das gerade das Token des Abgleichs (gemeinsame Anmeldung)? */
+export const usesToken = (token) => !!token && savedToken() === token;
+
 export function hasToken() {
   return !!savedToken();
 }
@@ -72,14 +82,16 @@ async function doSignIn({ consent = false } = {}) {
   if (isApp()) return appSignIn();
   await loadGis();
   const hint = consent ? null : localStorage.getItem(HINT_KEY);
+  const shared = !consent && sharesSignIn() ? partner : null;
   await new Promise((resolve, reject) => {
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
-      scope: SCOPE,
+      scope: shared ? `${SCOPE} ${shared.scope}` : SCOPE,
       ...(hint ? { login_hint: hint } : {}),
       callback: (resp) => {
         if (resp.error) return reject(new Error(resp.error_description || resp.error));
         saveToken(resp.access_token, resp.expires_in);
+        if (shared && google.accounts.oauth2.hasGrantedAllScopes(resp, shared.scope)) shared.save(resp.access_token, resp.expires_in);
         resolve();
       },
       error_callback: (err) => reject(Object.assign(new Error(err.message || 'Anmeldung abgebrochen.'), { retry: err.type === 'popup_failed_to_open' })),

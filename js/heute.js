@@ -212,13 +212,30 @@ function todayPage(day) {
   }
 
   // --- Zeitplan ---
+  let planner = null;
+  const calBox = h('div', { id: 'cal-line' });
+  // Termine neu geladen: nur Hinweis und Zeitleiste tauschen, Eingaben bleiben stehen.
+  gcal.onRefresh(async () => {
+    const r = await loadEvents(day, addDays(day, 1));
+    if (!plan || !root.isConnected) return; // erstes Laden läuft noch
+    ({ events, status: calStatus } = r);
+    drawCalLine();
+    planner?.setEvents(events);
+  }, root);
   function scheduleCard() {
-    const planner = blockPlanner(day, events, plan, save, blk, { collapsible: true, onChange: () => toggleBtn.replaceChildren(blk.open ? 'Fertig' : '＋ Block') });
+    planner = blockPlanner(day, events, plan, save, blk, { collapsible: true, onChange: () => toggleBtn.replaceChildren(blk.open ? 'Fertig' : '＋ Block') });
     const toggleBtn = h('button', { type: 'button', class: 'btn small', id: 'blocks-toggle', onclick: () => {
       blk.open = !blk.open;
       blk.editId = null;
       draw();
     } }, blk.open ? 'Fertig' : '＋ Block');
+    drawCalLine();
+    return h('div', { class: 'card c-sched' },
+      h('div', { class: 'card-head' }, h('h3', { class: 'hand' }, 'Zeitplan'), toggleBtn),
+      calBox, planner,
+      h('div', { class: 'legend-row muted small' }, h('span', { class: 'lg ev' }), 'Termine', h('span', { class: 'lg blk' }), 'eigene Blöcke'));
+  }
+  function drawCalLine() {
     const calLine = calStatus === 'off' && gcal.configured() && !isDemo()
       ? h('p', { class: 'muted small cal-hint' }, isApp() ? 'Termine aus dem Handy-Kalender: ' : 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen/sync' }, 'Kalender verbinden'))
       : calStatus === 'auth'
@@ -232,10 +249,7 @@ function todayPage(day) {
             }
           } }, 'Termine laden'))
         : calStatus === 'error' ? h('p', { class: 'muted small cal-hint' }, 'Termine konnten nicht geladen werden.') : null;
-    return h('div', { class: 'card c-sched' },
-      h('div', { class: 'card-head' }, h('h3', { class: 'hand' }, 'Zeitplan'), toggleBtn),
-      calLine, planner,
-      h('div', { class: 'legend-row muted small' }, h('span', { class: 'lg ev' }), 'Termine', h('span', { class: 'lg blk' }), 'eigene Blöcke'));
+    calBox.replaceChildren(...[calLine].filter(Boolean));
   }
 
   // --- Ziele ---
@@ -404,21 +418,35 @@ function eveningView(step, wanted) {
     draw();
   })();
 
-  function draw() {
-    if (!root.isConnected) return;
+  let evBox = null, planner = null;
+  gcal.onRefresh(async () => {
+    const r = await loadEvents(next, addDays(next, 1));
+    if (!planner || !root.isConnected) return;
+    ({ events, status: calStatus } = r);
+    evBox.replaceChildren(evList());
+    planner.setEvents(events);
+  }, root);
+
+  function evList() {
     const dayEv = gcal.onDay(events, next);
-    const evList = dayEv.length
+    return dayEv.length
       ? h('ul', { class: 'evlist', id: 'next-events' }, dayEv.map((ev) =>
         h('li', {}, h('span', { class: 'ev-time' }, ev.allDay ? 'ganztägig' : `${fmtClock(ev.start)}–${fmtClock(ev.end)}`), h('span', {}, ev.title))))
       : h('p', { class: 'muted small', id: 'next-events' }, calStatus === 'off' ? 'Kalender nicht verbunden (Einstellungen).' : calStatus === 'ok' ? 'Keine Termine.' : 'Termine konnten nicht geladen werden.');
+  }
+
+  function draw() {
+    if (!root.isConnected) return;
+    evBox = h('div', {}, evList());
+    planner = blockPlanner(next, events, plan, save, blkNext, { compact: true });
     body.replaceChildren(
       h('div', { class: 'today-grid' },
         h('div', { class: 'col' },
-          h('div', { class: 'card' }, h('h3', { class: 'hand' }, `Termine ${longDate(next)}`), evList),
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, `Termine ${longDate(next)}`), evBox),
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, `To-dos für ${weekday(next)}`), todoPicker(next, tasks, { evening: true })),
           h('div', { class: 'card' }, h('h3', { class: 'hand' }, `Ziele für ${weekday(next)}`), h('p', { class: 'muted small' }, `1 bis 3 Dinge, die am ${weekday(next)} wichtig sind.`), goalsEditor(plan, save, 'ngoal'))),
         h('div', { class: 'col' },
-          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Zeitblöcke'), blockPlanner(next, events, plan, save, blkNext, { compact: true })))),
+          h('div', { class: 'card' }, h('h3', { class: 'hand' }, 'Zeitblöcke'), planner))),
       h('div', { class: 'row end' },
         h('a', { class: 'btn', href: link(1) }, '← Zurück'),
         h('button', { type: 'button', class: 'btn primary', id: 'evening-done', onclick: async () => {

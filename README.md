@@ -20,7 +20,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/plan.js` – gemeinsame Bausteine: Bereich `plan` (pro Datum Ziele, Zeitblöcke, Abschluss), Zeitleiste, To-do-Auswahl, Beispieldaten
 - `js/mehr.js` – Reiter „Mehr“: Kacheln für seltener gebrauchte Seiten (Kalender, Packliste)
 - `js/packliste.js`, `js/packvorlage.js` – Packliste pro Reise und Startvorlage
-- `js/kalender.js`, `js/gcal.js` – Kalender, nur lesen (Wochenansicht): im Browser Google-Kalender, in der Handy-App der Kalender des Handys (`@capacitor/calendar`); Termine werden nie gespeichert oder abgeglichen
+- `js/kalender.js`, `js/gcal.js` – Kalender, nur lesen (Wochenansicht): im Browser Google-Kalender, in der Handy-App der Kalender des Handys (`@capacitor/calendar`); Termine werden nie gespeichert oder abgeglichen, aber alle 5 Minuten neu geholt (`js/autosync.js`)
 - `js/notizen.js` – Notizen: Text mit Stichpunkten (`• `) und Abhakpunkten (`☐ `/`☑ `), Tags, Anheften, Archiv, Suche (Bereich `notiz`, ein Eintrag pro Notiz)
 - `js/theme.js` – Hell/Dunkel für die ganze App (Tracker: Kästchenpapier / schwarzes Notizbuch)
 - `js/notify.js` – Handy-App: Benachrichtigungen für To-do-Erinnerungen und Abendroutine (lokal geplant, `@capacitor/local-notifications`)

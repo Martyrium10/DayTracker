@@ -32,11 +32,15 @@ export function kalenderView(args = []) {
         start === monday(today) ? null : h('a', { class: 'btn small', href: '#kalender' }, 'Diese Woche'))),
     body);
 
-  (async () => {
+  let shown = '';
+  async function load() {
     await null;
     const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
     const [{ events, status, error }, plans] = await Promise.all([loadEvents(start, end), Promise.all(days.map(getPlan))]);
     if (!root.isConnected) return;
+    const sig = JSON.stringify([events, status, error, plans.map((p) => p.blocks)]);
+    if (sig === shown) return; // nichts Neues
+    shown = sig;
     const parts = [];
     if (status !== 'ok') parts.push(connectCard(status, error));
     parts.push(h('div', { class: 'week', id: 'week' }, days.map((d, i) => {
@@ -54,7 +58,9 @@ export function kalenderView(args = []) {
     })));
     parts.push(h('div', { class: 'legend-row muted small' }, h('span', { class: 'lg ev' }), isApp() ? 'Termine (Handy-Kalender)' : 'Termine (Google-Kalender)', h('span', { class: 'lg blk' }), 'eigene Blöcke'));
     body.replaceChildren(...parts);
-  })();
+  }
+  gcal.onRefresh(load, root);
+  load();
   return root;
 }
 

@@ -3,12 +3,16 @@
 // Im Browser braucht das Google-Fenster einen Klick, sonst blockt es der Pop-up-Schutz. Deshalb:
 //   1. beim Öffnen und Zurückkehren direkt versuchen (klappt, wenn Pop-ups für die Seite erlaubt sind),
 //   2. sonst beim nächsten Klick irgendwo in der App (nicht in Textfeldern).
+// Dasselbe gilt für den Google-Kalender (Schalter in dessen Karte); bei gleichem Konto mit einem Fenster.
+// Außerdem hier: Termine regelmäßig und beim Zurückkehren neu holen.
 // In der Handy-App erneuert drive.trySilent() ohne Fenster; nur wenn das scheitert, wird hier angemeldet.
 
 import * as drive from './drive.js';
 import * as sync from './sync.js';
 import { keyring } from './store.js';
+import * as gcal from './gcal.js';
 import { isApp } from './native.js';
+import { demoOn } from './demo.js';
 
 export const AUTO_SYNC_KEY = 'dt_autoSync'; // „aus“ = nicht automatisch
 export const autoSyncOn = () => localStorage.getItem(AUTO_SYNC_KEY) !== 'aus';
@@ -17,6 +21,7 @@ export const setAutoSync = (on) => (on ? localStorage.removeItem(AUTO_SYNC_KEY) 
 const PAUSE_MS = 30 * 60e3; // Fenster geschlossen oder abgelehnt: so lange nicht mehr von selbst fragen
 const RETRY_MS = 5 * 60e3; // nach einem Fehler (z. B. kein Netz)
 const LOOK_MS = 15 * 60e3; // im Browser: so oft nach Änderungen anderer Geräte schauen
+const EVENTS_MS = 5 * 60e3; // so oft neue Termine holen
 const ARRIVE_MS = 15e3; // so lange nach Öffnen/Zurückkehren gilt der direkte Versuch
 
 let pauseUntil = 0;
@@ -26,17 +31,24 @@ let fileClickAt = 0;
 
 const TEXT = 'input, textarea, select, label, [contenteditable]';
 // Klicks, die selbst etwas öffnen oder anmelden
-const SKIP = `${TEXT}, a[target], a[download], #sync-pill, #sync-card`;
+const SKIP = `${TEXT}, a[target], a[download], #sync-pill, #sync-card, #cal-card, #cal-connect, #cal-relogin`;
 
+const driveWaits = () => autoSyncOn() && sync.syncState().status === 'auth';
+const calWaits = () => !isApp() && gcal.autoOn() && !demoOn() && gcal.status() === 'auth';
 // Nie während die Kamera offen ist (.cam-video)
-const waiting = () => autoSyncOn() && !running && !document.querySelector('.cam-video') && !drive.popupOpen() && !!keyring.key
-  && sync.syncState().status === 'auth' && navigator.onLine && Date.now() >= pauseUntil;
+const waiting = () => (driveWaits() || calWaits()) && !running && !document.querySelector('.cam-video') && !drive.popupOpen() && !!keyring.key
+  && navigator.onLine && Date.now() >= pauseUntil;
 
 async function attempt() {
   running = true;
   try {
-    if (!drive.hasToken()) await drive.signIn();
-    await sync.syncNow({ quiet: true });
+    // Pro Klick lässt der Browser nur ein Fenster zu. Verschiedene Konten: der Kalender folgt beim nächsten Klick.
+    const together = calWaits() && autoSyncOn() && sync.syncState().status !== 'off' && drive.sharesSignIn();
+    if (driveWaits() || together) {
+      if (together || !drive.hasToken()) await drive.signIn();
+      if (together && calWaits()) pauseUntil = Date.now() + PAUSE_MS; // Kalender nicht erlaubt: nicht bei jedem Klick fragen
+      await sync.syncNow({ quiet: true });
+    } else await gcal.connect();
   } catch (e) {
     // Vom Pop-up-Schutz geblockt oder Google nicht geladen: beim nächsten Klick wieder.
     if (!e.retry) pauseUntil = Date.now() + PAUSE_MS;
@@ -45,8 +57,8 @@ async function attempt() {
   }
 }
 
-function onState(st) {
-  if (st.status !== 'auth' || !autoSyncOn()) return;
+function tryNow() {
+  if (!driveWaits() && !calWaits()) return;
   if (!isApp()) drive.loadGis().catch(() => {}); // vorladen, damit das Fenster direkt am Klick hängt
   if (Date.now() - arrivedAt > ARRIVE_MS || document.visibilityState !== 'visible') return;
   if (document.activeElement?.matches(TEXT)) return; // nicht beim Tippen stören
@@ -64,8 +76,14 @@ function onClick(e) {
 export function initAutoSync() {
   const arrive = () => (arrivedAt = Date.now());
   arrive();
-  sync.onSyncState(onState);
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && arrive());
+  sync.onSyncState((st) => st.status !== 'busy' && tryNow());
+  setTimeout(tryNow, 1000); // Kalender auch ohne eingerichteten Abgleich
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    arrive();
+    freshEvents();
+    setTimeout(tryNow, 1000);
+  });
   document.addEventListener('click', (e) => {
     if (e.target.type === 'file') fileClickAt = Date.now();
   }, true);
@@ -73,7 +91,14 @@ export function initAutoSync() {
   const again = () => {
     if (autoSyncOn() && document.visibilityState === 'visible') sync.syncNow({ quiet: true });
   };
+  const freshEvents = () => {
+    if (!gcal.autoOn() || document.visibilityState !== 'visible') return;
+    gcal.refresh();
+    if (calWaits()) drive.loadGis().catch(() => {}); // vorladen für den nächsten Klick
+  };
   window.addEventListener('online', again);
+  window.addEventListener('online', freshEvents);
+  setInterval(freshEvents, EVENTS_MS);
   setInterval(() => sync.syncState().status === 'error' && again(), RETRY_MS);
   // Ein dauerhaft offener Tab bekäme sonst nichts Neues mit. Die Handy-App schaut beim Öffnen.
   if (!isApp()) setInterval(again, LOOK_MS);
