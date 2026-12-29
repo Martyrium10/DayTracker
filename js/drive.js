@@ -8,9 +8,23 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const TOKEN_KEY = 'dt_driveToken';
+// Konto der letzten Anmeldung, nur auf diesem Gerät: Google fragt dann nicht jedes Mal nach dem Konto.
+const HINT_KEY = 'dt_driveHint';
 
 let gisLoaded = null;
 let tokenClient = null;
+let popups = 0;
+
+/** Ist gerade ein Google-Fenster (Drive oder Kalender) offen? */
+export const popupOpen = () => popups > 0;
+export async function withPopup(fn) {
+  popups++;
+  try {
+    return await fn();
+  } finally {
+    popups--;
+  }
+}
 
 export const configured = () => !!GOOGLE_CLIENT_ID;
 
@@ -23,7 +37,7 @@ export function loadGis() {
     s.onload = resolve;
     s.onerror = () => {
       gisLoaded = null;
-      reject(new Error('Google-Anmeldung konnte nicht geladen werden.'));
+      reject(Object.assign(new Error('Google-Anmeldung konnte nicht geladen werden.'), { retry: true }));
     };
     document.head.appendChild(s);
   });
@@ -47,24 +61,46 @@ export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-/** Öffnet das Google-Fenster. Muss aus einem Klick heraus aufgerufen werden. */
-export async function signIn({ consent = false } = {}) {
+/**
+ * Öffnet das Google-Fenster. Ohne Klick blockt es meist der Pop-up-Schutz (Fehler mit retry: true).
+ * consent = beim ersten Verbinden, dann ist auch das Konto frei wählbar.
+ */
+export const signIn = (opts) => withPopup(() => doSignIn(opts));
+
+async function doSignIn({ consent = false } = {}) {
   if (!configured()) throw new Error('Abgleich ist noch nicht eingerichtet (Google-Client-ID fehlt).');
   if (isApp()) return appSignIn();
   await loadGis();
-  return new Promise((resolve, reject) => {
+  const hint = consent ? null : localStorage.getItem(HINT_KEY);
+  await new Promise((resolve, reject) => {
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
       scope: SCOPE,
+      ...(hint ? { login_hint: hint } : {}),
       callback: (resp) => {
         if (resp.error) return reject(new Error(resp.error_description || resp.error));
         saveToken(resp.access_token, resp.expires_in);
         resolve();
       },
-      error_callback: (err) => reject(new Error(err.message || 'Anmeldung abgebrochen.')),
+      error_callback: (err) => reject(Object.assign(new Error(err.message || 'Anmeldung abgebrochen.'), { retry: err.type === 'popup_failed_to_open' })),
     });
     tokenClient.requestAccessToken({ prompt: consent ? 'consent' : '' });
   });
+  if (consent || !hint) rememberAccount();
+}
+
+async function rememberAccount() {
+  try {
+    const { user } = await (await call(`${API}/about?fields=user(emailAddress)`)).json();
+    if (user?.emailAddress) localStorage.setItem(HINT_KEY, user.emailAddress);
+  } catch {
+    /* dann fragt Google beim nächsten Mal nach dem Konto */
+  }
+}
+
+/** Beim Trennen auch das gemerkte Konto vergessen. */
+export function forgetAccount() {
+  localStorage.removeItem(HINT_KEY);
 }
 
 function saveToken(token, seconds) {

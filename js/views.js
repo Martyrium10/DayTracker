@@ -20,6 +20,7 @@ import * as gcal from './gcal.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
+import { autoSyncOn, setAutoSync } from './autosync.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
 import * as widget from './widget.js';
@@ -203,10 +204,16 @@ function syncCard() {
         await sync.disconnect();
         render();
       };
+      const auto = h('input', { type: 'checkbox', id: 'auto-sync', checked: autoSyncOn() });
+      auto.onchange = () => setAutoSync(auto.checked);
       children.push(
         h('p', { class: 'small' }, `Status: ${st.message || '–'}`),
         h('p', { class: 'small muted' }, `Letzter Abgleich: ${formatTime(st.lastSync)}`),
-        h('div', { class: 'row' }, now, off)
+        h('div', { class: 'row' }, now, off),
+        h('label', { class: 'check', for: 'auto-sync' }, auto, 'Automatisch anmelden und abgleichen'),
+        h('p', { class: 'small muted' }, isApp()
+          ? 'Ist die Google-Anmeldung abgelaufen, meldet sich die App beim Öffnen selbst wieder an. Gilt pro Gerät.'
+          : 'Ist die Google-Anmeldung abgelaufen (nach einer Stunde), meldet sich Tagwerk beim nächsten Klick selbst wieder an; dabei geht kurz ein Google-Fenster auf. Sind Pop-ups für diese Seite im Browser erlaubt, geht es beim Öffnen auch ohne Klick. Gilt pro Gerät.')
       );
     }
     children.push(msg);

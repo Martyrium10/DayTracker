@@ -85,6 +85,7 @@ export async function disconnect() {
   m.known = {};
   await saveSyncMeta(m);
   drive.clearToken();
+  drive.forgetAccount();
   drive.appSignOut();
   setState({ status: 'off', message: 'Nicht mit Google verbunden' });
 }
