@@ -194,6 +194,7 @@ export async function initWidget() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refresh();
   });
+  gcal.onRefresh(soon);
   W().addListener('actions', () => refresh());
   // Beispieldaten an/aus (Einstellungen) zeichnet die Seite neu: dann auch die Widgets
   let demo = isDemo();

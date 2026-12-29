@@ -79,11 +79,12 @@ export async function addTask(title, planned, over = {}) {
 export async function loadEvents(from, to) {
   if (D()) return { events: demoEvents(from, to), status: 'ok' };
   const status = gcal.status();
-  if (status !== 'ok') return { events: [], status };
+  const last = () => gcal.lastEvents(from, to); // lieber der letzte Stand als eine leere Liste
+  if (status !== 'ok') return { events: status === 'auth' ? last() : [], status };
   try {
     return { events: await gcal.events(from, to), status };
   } catch (e) {
-    return { events: [], status: e instanceof gcal.CalAuthError ? 'auth' : 'error', error: e.message };
+    return { events: last(), status: e instanceof gcal.CalAuthError ? 'auth' : 'error', error: e.message };
   }
 }
 
@@ -345,18 +346,14 @@ function contentCombo({ title = '', habit = '' } = {}, onPick, { habits, id, pla
 export function blockPlanner(day, events, plan, save, state, { compact = false, collapsible = false, onChange } = {}) {
   const root = h('div', { class: 'planner' });
   if (!collapsible) state.open = true;
-  const draw = () => {
-    const parts = [];
-    if (state.open) parts.push(form());
-    parts.push(timeline(day, events, plan.blocks, { compact, selected: state.editId, onBlock: (b) => {
-      state.editId = b.id;
-      state.open = true;
-      draw();
-      onChange?.('edit');
-      root.querySelector('#block-title')?.focus();
-    } }));
-    root.replaceChildren(...parts);
-  };
+  const line = () => timeline(day, events, plan.blocks, { compact, selected: state.editId, onBlock: (b) => {
+    state.editId = b.id;
+    state.open = true;
+    draw();
+    onChange?.('edit');
+    root.querySelector('#block-title')?.focus();
+  } });
+  const draw = () => root.replaceChildren(...[state.open ? form() : null, line()].filter(Boolean));
   const done = () => {
     state.editId = null;
     draw();
@@ -395,6 +392,11 @@ export function blockPlanner(day, events, plan, save, state, { compact = false, 
       timeRow(nb, () => {}, 'block'), combo, h('div', { class: 'bform-btns' }, buttons), err);
   }
   draw();
+  /** Neue Termine zeigen, ohne die Eingabezeile anzufassen. */
+  root.setEvents = (list) => {
+    events = list;
+    root.lastElementChild.replaceWith(line());
+  };
   return root;
 }
 

@@ -1,10 +1,12 @@
 // Google-Kalender, nur lesen. Termine werden nur angezeigt: nie gespeichert und nie
 // abgeglichen (nur kurz im Speicher der Seite, damit nicht jeder Seitenwechsel neu lädt).
-// Eigene Anmeldung mit eigener Berechtigung (calendar.readonly), unabhängig vom Drive-Abgleich.
+// Eigene Berechtigung (calendar.readonly). Läuft der Drive-Abgleich über dasselbe Google-Konto, erneuert
+// dessen Anmeldung den Kalender mit (setPartner); sonst eigenes Google-Fenster.
+// Aktuell halten: refresh() (Takt und Anlässe in autosync.js) meldet EVENTS_EVENT, offene Seiten laden dann nach.
 // In der Handy-App stattdessen direkt der Kalender des Handys (alle Konten dort, ohne Google-Login).
 
 import { GOOGLE_CLIENT_ID } from './config.js';
-import { loadGis, withPopup } from './drive.js';
+import { loadGis, withPopup, setPartner, usesToken } from './drive.js';
 import { isApp, plugin } from './native.js';
 
 const Cal = () => plugin('Calendar');
@@ -14,6 +16,9 @@ const API = 'https://www.googleapis.com/calendar/v3';
 const TOKEN_KEY = 'dt_calToken';
 const ON_KEY = 'dt_calOn'; // „1“ = auf diesem Gerät verbunden
 const SEL_KEY = 'dt_calSel'; // gewählte Kalender (IDs), fehlt = in Google sichtbare Kalender
+const HINT_KEY = 'dt_calHint'; // Konto des Kalenders, nur auf diesem Gerät
+const AUTO_KEY = 'dt_calAuto'; // „aus“ = Termine nicht automatisch aktuell halten
+const EVENTS_EVENT = 'dt-termine';
 const CACHE_MS = 5 * 60e3;
 
 const cache = new Map(); // `${von}|${bis}` → { at, events }
@@ -30,6 +35,39 @@ function savedToken() {
     return null;
   }
 }
+const saveToken = (token, seconds) => localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, exp: Date.now() + seconds * 1000 }));
+
+/** Automatik pro Gerät. In der App immer an: Dort wird nur der Kalender des Handys gelesen. */
+export const autoOn = () => isApp() || localStorage.getItem(AUTO_KEY) !== 'aus';
+export const setAuto = (on) => (on ? localStorage.removeItem(AUTO_KEY) : localStorage.setItem(AUTO_KEY, 'aus'));
+
+const account = (mail) => (mail || '').toLowerCase().replace('@googlemail.com', '@gmail.com');
+setPartner({
+  scope: SCOPE,
+  wanted: (driveAccount) => isOn() && !!driveAccount && account(driveAccount) === account(localStorage.getItem(HINT_KEY)),
+  save: (token, seconds) => {
+    saveToken(token, seconds);
+    refresh();
+  },
+});
+
+/** Termine beim nächsten Lesen neu holen und offene Seiten benachrichtigen. */
+export function refresh() {
+  if (!isOn()) return;
+  cache.forEach((c) => (c.at = 0));
+  calendarsCache = null;
+  window.dispatchEvent(new Event(EVENTS_EVENT));
+}
+
+/** fn aufrufen, wenn Termine neu zu laden sind, solange `root` auf der Seite steht (ohne root: immer). */
+export function onRefresh(fn, root) {
+  const run = () => (!root || root.isConnected ? fn() : window.removeEventListener(EVENTS_EVENT, run));
+  window.addEventListener(EVENTS_EVENT, run);
+}
+
+/** Zuletzt geladene Termine eines Zeitraums (falls gerade nicht geladen werden kann). */
+export const lastEvents = (from, to) => cache.get(`${from}|${to}`)?.events || [];
+
 // App: Erlaubnis fehlt erst beim Lesen auf (dann Status „auth“).
 export const hasToken = () => isApp() || !!savedToken();
 
@@ -45,22 +83,26 @@ async function doConnect({ consent = false } = {}) {
   if (isApp()) return connectDevice();
   if (!configured()) throw new Error('Google ist noch nicht eingerichtet (Client-ID fehlt).');
   await loadGis();
+  if (consent) localStorage.removeItem(HINT_KEY);
+  const hint = localStorage.getItem(HINT_KEY);
   await new Promise((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
       scope: SCOPE,
+      ...(hint ? { login_hint: hint } : {}),
       callback: (resp) => {
         if (resp.error) return reject(new Error(resp.error_description || resp.error));
         if (!google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPE)) return reject(new Error('Kalender-Zugriff wurde nicht erlaubt.'));
-        localStorage.setItem(TOKEN_KEY, JSON.stringify({ token: resp.access_token, exp: Date.now() + resp.expires_in * 1000 }));
+        saveToken(resp.access_token, resp.expires_in);
         resolve();
       },
-      error_callback: (err) => reject(new Error(err.message || 'Anmeldung abgebrochen.')),
+      error_callback: (err) => reject(Object.assign(new Error(err.message || 'Anmeldung abgebrochen.'), { retry: err.type === 'popup_failed_to_open' })),
     });
     client.requestAccessToken({ prompt: consent ? 'consent' : '' });
   });
   localStorage.setItem(ON_KEY, '1');
   cache.clear();
+  refresh();
 }
 
 async function connectDevice() {
@@ -76,8 +118,9 @@ async function connectDevice() {
 
 export function disconnect() {
   const t = savedToken();
-  if (t && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t, () => {});
-  [TOKEN_KEY, ON_KEY, SEL_KEY].forEach((k) => localStorage.removeItem(k));
+  // Gemeinsames Token nicht widerrufen, sonst wäre auch der Abgleich abgemeldet.
+  if (t && !usesToken(t) && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t, () => {});
+  [TOKEN_KEY, ON_KEY, SEL_KEY, HINT_KEY].forEach((k) => localStorage.removeItem(k));
   cache.clear();
   calendarsCache = null;
 }
@@ -114,6 +157,8 @@ export async function calendars() {
   if (!calendarsCache) {
     const data = await call('/users/me/calendarList', { fields: 'items(id,summary,summaryOverride,primary,selected)', maxResults: '250' });
     calendarsCache = data.items || [];
+    const main = calendarsCache.find((c) => c.primary)?.id; // = Adresse des Kontos
+    if (main) localStorage.setItem(HINT_KEY, main);
   }
   const sel = selection();
   return calendarsCache.map((c) => ({
