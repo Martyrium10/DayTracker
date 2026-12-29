@@ -13,6 +13,7 @@ import { applyTheme } from './theme.js';
 import { applySymbol, syncAppSymbol } from './symbol.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
+import { initAutoSync } from './autosync.js';
 import { initNotify, listenTaps } from './notify.js';
 import { initWidget, listenOpen } from './widget.js';
 import { initMini } from './mini.js';
@@ -53,6 +54,7 @@ async function boot() {
 function startApp() {
   if (!started) {
     started = true;
+    initAutoSync(); // vor initSync, damit der erste Status ankommt
     sync.initSync();
     initNotify();
     initWidget();

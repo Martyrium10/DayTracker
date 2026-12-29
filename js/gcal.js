@@ -4,7 +4,7 @@
 // In der Handy-App stattdessen direkt der Kalender des Handys (alle Konten dort, ohne Google-Login).
 
 import { GOOGLE_CLIENT_ID } from './config.js';
-import { loadGis } from './drive.js';
+import { loadGis, withPopup } from './drive.js';
 import { isApp, plugin } from './native.js';
 
 const Cal = () => plugin('Calendar');
@@ -39,7 +39,9 @@ export const status = () => (!isOn() ? 'off' : hasToken() ? 'ok' : 'auth');
 export class CalAuthError extends Error {}
 
 /** Google-Fenster öffnen (muss aus einem Klick kommen). consent = beim ersten Verbinden. */
-export async function connect({ consent = false } = {}) {
+export const connect = (opts) => withPopup(() => doConnect(opts));
+
+async function doConnect({ consent = false } = {}) {
   if (isApp()) return connectDevice();
   if (!configured()) throw new Error('Google ist noch nicht eingerichtet (Client-ID fehlt).');
   await loadGis();
