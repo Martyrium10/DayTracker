@@ -32,7 +32,7 @@ header.top {
 header.top h1 { font-size: 1.1rem; margin: 0; font-weight: 600; }
 header.top h1 span { color: var(--accent); }
 header.top .brand { flex: none; line-height: 1.15; }
-header.top .version { display: block; font-size: 0.68rem; color: var(--muted); }
+header.top .version { display: block; font-size: 0.56rem; color: var(--muted); }
 nav.tabs { display: flex; gap: 4px; margin-left: 12px; flex: 1; overflow-x: auto; }
 nav.tabs a {
   color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 999px; white-space: nowrap;
