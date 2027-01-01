@@ -244,7 +244,7 @@
         </provider>
     </application>
 
-    <!-- Musik-Apps finden (Auswahl „Musikstart“ bei der Abendroutine) -->
+    <!-- Apps für die Auswahl „Musikstart“ bei der Abendroutine: Musik-Player und alle, die man öffnen kann -->
     <queries>
         <intent>
             <action android:name="android.media.browse.MediaBrowserService" />
@@ -256,6 +256,10 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_MUSIC" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 

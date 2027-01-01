@@ -8,6 +8,7 @@ import { isApp, plugin } from './native.js';
 import { eveningTime, EVENING_LATER_KEY, EVENING_EVENT } from './heute.js';
 import { logicalToday } from './todos.js';
 import { allPhotos } from './photos.js';
+import { allSeconds, SECOND_EVENT } from './sekunden.js';
 
 const LN = () => plugin('LocalNotifications');
 const TODO_BASE = 100000; // IDs ab hier: To-dos (aus der Aufgaben-ID berechnet)
@@ -57,7 +58,7 @@ export function photoMinute(day, cfg) {
 }
 
 /** Welche Benachrichtigungen gelten jetzt? (ohne Plugin, damit testbar) */
-export function plan({ tasks, photo = null, photoDays = new Set(), now = new Date() }) {
+export function plan({ tasks, photo = null, photoDays = new Set(), secondDays = new Set(), now = new Date() }) {
   const out = [];
   const nowMs = now.getTime();
   const open = tasks
@@ -78,17 +79,19 @@ export function plan({ tasks, photo = null, photoDays = new Set(), now = new Dat
   if (photo?.on) {
     for (let i = 0; i < 7; i++) {
       const day = isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i));
-      if (photoDays.has(day)) continue;
+      const noPhoto = !photoDays.has(day);
+      const noSecond = !secondDays.has(day);
+      if (!noPhoto && !noSecond) continue;
       const min = photoMinute(day, photo);
       const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, Math.floor(min / 60), min % 60);
       if (at.getTime() <= nowMs) continue;
       out.push({
         id: PHOTO_BASE + i,
-        title: 'Zeit für dein Tagesfoto',
-        body: 'Rück- und Frontkamera, ganz ohne Zeitdruck.',
+        title: noPhoto ? 'Zeit für dein Tagesfoto' : 'Zeit für deine Sekunde des Tages',
+        body: !noPhoto ? 'Zwei bis drei Sekunden filmen reichen.' : noSecond ? 'Und für die Sekunde des Tages, ganz ohne Zeitdruck.' : 'Rück- und Frontkamera, ganz ohne Zeitdruck.',
         channelId: 'tagesfoto',
         schedule: { at, allowWhileIdle: true },
-        extra: { hash: '#fotos/neu' },
+        extra: { hash: noPhoto ? '#fotos/neu' : '#fotos/filmen' },
         ...STYLE,
       });
     }
@@ -140,7 +143,7 @@ export const eveningEvery = () => {
 // Player-App (Paketname), deren Musikstart am Abend auch erinnert; leer = aus
 export const EVENING_PLAYER_KEY = 'dt_eveningPlayer';
 export const eveningPlayer = () => localStorage.getItem(EVENING_PLAYER_KEY) || '';
-/** { players: [{ id, name }], access: Benachrichtigungszugriff erlaubt? } */
+/** { players: [{ id, name, music: als Musik-Player gemeldet? }], access: Benachrichtigungszugriff erlaubt?, seen: letzter erkannter Musikstart (ms, 0 = keiner) } */
 export const musicPlayers = () => plugin('DayWidget').players();
 export const openPlayerAccess = () => plugin('DayWidget').openAccess();
 /** Uhrzeit, Abstand, Player und erledigte Tage an Android geben; dort läuft die Erinnerung ohne die App. */
@@ -172,7 +175,8 @@ export async function reschedule() {
       await channels();
       const tasks = (await store.list('todo')).map((r) => ({ ...r.data, id: r.id }));
       const photoDays = new Set((await allPhotos()).map((p) => p.day));
-      const next = plan({ tasks, photo: photoRemind(), photoDays });
+      const secondDays = new Set((await allSeconds()).map((s) => s.day));
+      const next = plan({ tasks, photo: photoRemind(), photoDays, secondDays });
       const pending = (await LN().getPending()).notifications || [];
       const old = pending.filter((n) => n.id !== TEST_ID);
       if (old.length) await LN().cancel({ notifications: old.map((n) => ({ id: n.id })) });
@@ -215,6 +219,7 @@ export async function initNotify() {
     if (coll === 'plan') syncEvening(); // sofort, damit sie nach „Fertig“ gleich verschwindet
     if (coll === 'todo' || coll === 'foto') soon();
   });
+  window.addEventListener(SECOND_EVENT, soon);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     soon();
