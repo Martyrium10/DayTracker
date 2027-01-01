@@ -143,7 +143,7 @@ export const eveningEvery = () => {
 // Player-App (Paketname), deren Musikstart am Abend auch erinnert; leer = aus
 export const EVENING_PLAYER_KEY = 'dt_eveningPlayer';
 export const eveningPlayer = () => localStorage.getItem(EVENING_PLAYER_KEY) || '';
-/** { players: [{ id, name }], access: Benachrichtigungszugriff erlaubt? } */
+/** { players: [{ id, name, music: als Musik-Player gemeldet? }], access: Benachrichtigungszugriff erlaubt?, seen: letzter erkannter Musikstart (ms, 0 = keiner) } */
 export const musicPlayers = () => plugin('DayWidget').players();
 export const openPlayerAccess = () => plugin('DayWidget').openAccess();
 /** Uhrzeit, Abstand, Player und erledigte Tage an Android geben; dort läuft die Erinnerung ohne die App. */

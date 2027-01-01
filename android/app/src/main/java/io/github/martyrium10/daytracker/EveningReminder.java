@@ -42,14 +42,28 @@ final class EveningReminder {
 
     /** time: „HH:MM“ oder „aus“; every: Minuten; done: erledigte bzw. ausgelassene Tage (JJJJ-MM-TT); player: Paketname oder leer. */
     static void configure(Context c, String time, int every, String[] done, String player) {
-        prefs(c).edit().putString("time", time).putInt("every", Math.max(10, every)).putString("player", player)
-            .putStringSet("done", new HashSet<>(Arrays.asList(done))).apply();
+        boolean other = !player.equals(player(c));
+        SharedPreferences.Editor e = prefs(c).edit().putString("time", time).putInt("every", Math.max(10, every)).putString("player", player)
+            .putStringSet("done", new HashSet<>(Arrays.asList(done)));
+        if (other) e.remove("playerSeen");
+        e.apply();
+        if (other) PlayerListener.playerChanged();
         refresh(c, false);
     }
 
     /** Player-App, deren Musikstart auch erinnert (Paketname), sonst leer. */
     static String player(Context c) {
         return prefs(c).getString("player", "");
+    }
+
+    /** Musikstart der gewählten App erkannt (auch tagsüber): Zeitpunkt für die Anzeige in den Einstellungen. */
+    static void playerSeen(Context c) {
+        prefs(c).edit().putLong("playerSeen", System.currentTimeMillis()).apply();
+    }
+
+    /** Letzter erkannter Musikstart (Millisekunden), 0 = noch keiner. */
+    static long lastPlayerSeen(Context c) {
+        return prefs(c).getLong("playerSeen", 0);
     }
 
     static boolean isDue(Context c) {

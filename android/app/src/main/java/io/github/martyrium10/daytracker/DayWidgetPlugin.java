@@ -16,8 +16,10 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.json.JSONException;
 
@@ -63,16 +65,22 @@ public class DayWidgetPlugin extends Plugin {
         call.resolve();
     }
 
-    /** Musik-Apps auf dem Handy und ob der Benachrichtigungszugriff erlaubt ist. */
+    /**
+     * Alle Apps auf dem Handy, die man öffnen kann (music: meldet sich bei Android als Musik-Player; selbst gebaute
+     * Player tun das oft nicht), ob der Benachrichtigungszugriff erlaubt ist und der letzte erkannte Musikstart.
+     */
     @PluginMethod
     public void players(PluginCall call) {
         PackageManager pm = getContext().getPackageManager();
         List<ResolveInfo> found = new ArrayList<>(pm.queryIntentServices(new Intent("android.media.browse.MediaBrowserService"), 0));
         found.addAll(pm.queryIntentActivities(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://x/a.mp3"), "audio/mpeg"), 0));
         found.addAll(pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC), 0));
+        Set<String> music = new HashSet<>();
+        for (ResolveInfo r : found) music.add(appOf(r).packageName);
+        found.addAll(pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0));
         TreeMap<String, String> byName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (ResolveInfo r : found) {
-            ApplicationInfo a = r.activityInfo != null ? r.activityInfo.applicationInfo : r.serviceInfo.applicationInfo;
+            ApplicationInfo a = appOf(r);
             if (!a.packageName.equals(getContext().getPackageName())) byName.put(a.loadLabel(pm) + "\n" + a.packageName, a.packageName);
         }
         JSArray list = new JSArray();
@@ -80,13 +88,19 @@ public class DayWidgetPlugin extends Plugin {
             JSObject o = new JSObject();
             o.put("name", e.getKey().substring(0, e.getKey().lastIndexOf('\n')));
             o.put("id", e.getValue());
+            o.put("music", music.contains(e.getValue()));
             list.put(o);
         }
         JSObject r = new JSObject();
         r.put("players", list);
         NotificationManager nm = getContext().getSystemService(NotificationManager.class);
         r.put("access", Build.VERSION.SDK_INT >= 27 && nm.isNotificationListenerAccessGranted(new ComponentName(getContext(), PlayerListener.class)));
+        r.put("seen", EveningReminder.lastPlayerSeen(getContext()));
         call.resolve(r);
+    }
+
+    private static ApplicationInfo appOf(ResolveInfo r) {
+        return r.activityInfo != null ? r.activityInfo.applicationInfo : r.serviceInfo.applicationInfo;
     }
 
     /** Android-Seite „Benachrichtigungszugriff“ öffnen (ab Android 11 direkt für Tagwerk). */

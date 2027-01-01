@@ -378,6 +378,10 @@ function eveningCard() {
     deadlineRow());
 }
 
+const playerGroup = (label, apps, cur) => apps.length
+  ? h('optgroup', { label }, apps.map((p) => h('option', { value: p.id, selected: p.id === cur }, p.name)))
+  : null;
+
 // Musikstart in der gewählten Player-App erinnert auch (nur Handy-App, braucht Benachrichtigungszugriff).
 function playerRow() {
   const box = h('div', { id: 'evening-player-box' });
@@ -391,17 +395,22 @@ function playerRow() {
     const cur = notify.eveningPlayer();
     const sel = h('select', { id: 'evening-player' },
       h('option', { value: '', selected: !cur }, 'aus'),
-      (r.players || []).map((p) => h('option', { value: p.id, selected: p.id === cur }, p.name)));
-    sel.onchange = () => {
+      playerGroup('Musik-Apps', r.players.filter((p) => p.music), cur),
+      playerGroup('Alle anderen Apps', r.players.filter((p) => !p.music), cur));
+    sel.onchange = async () => {
       localStorage.setItem(notify.EVENING_PLAYER_KEY, sel.value);
-      notify.syncEvening();
+      await notify.syncEvening();
       render();
     };
     const parts = [h('div', { class: 'row' }, h('label', { for: 'evening-player' }, 'Auch bei Musikstart in'), sel)];
     if (cur && !r.access) {
       const btn = h('button', { class: 'btn', type: 'button', id: 'evening-player-access', onclick: () => notify.openPlayerAccess() }, 'Zugriff erlauben');
-      parts.push(h('p', { class: 'small muted' }, 'Dafür braucht Tagwerk den Benachrichtigungszugriff. Ausgewertet wird nur, ob dieser Player spielt; nichts wird gespeichert.'),
+      parts.push(h('p', { class: 'small muted' }, 'Dafür braucht Tagwerk den Benachrichtigungszugriff. Ausgewertet wird nur, ob diese App spielt; gespeichert wird nur die Uhrzeit des letzten Starts.'),
         h('div', { class: 'row' }, btn));
+    } else if (cur) {
+      parts.push(h('p', { class: 'small muted', id: 'evening-player-seen' }, r.seen
+        ? `✓ Zuletzt erkannt: ${new Date(r.seen).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+        : 'Noch kein Musikstart erkannt. Zum Testen dort kurz etwas abspielen und hierher zurückkommen (geht zu jeder Uhrzeit).'));
     }
     box.replaceChildren(...parts);
   };
