@@ -69,7 +69,7 @@ function connectCard(status, error) {
   const msg = h('div', { class: 'msg' });
   const btn = h('button', { class: 'btn primary small', type: 'button', id: 'cal-connect', onclick: async () => {
     try {
-      await gcal.connect({ consent: status === 'off' });
+      await gcal.loadNow(status);
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (e) {
       msg.textContent = e.message;
@@ -78,6 +78,6 @@ function connectCard(status, error) {
   } }, status === 'off' ? 'Kalender verbinden' : 'Termine laden');
   const text = status === 'off'
     ? (isApp() ? 'Erlaube den Zugriff auf den Handy-Kalender, um Termine hier und auf der Heute-Seite zu sehen (nur lesen).' : 'Verbinde deinen Google-Kalender, um Termine hier und auf der Heute-Seite zu sehen (nur lesen).')
-    : status === 'auth' ? (isApp() ? 'Der Zugriff auf den Handy-Kalender ist nicht erlaubt.' : 'Die Kalender-Anmeldung ist abgelaufen.') : `Termine konnten nicht geladen werden. ${error || ''}`;
+    : status === 'auth' ? (isApp() ? 'Der Zugriff auf den Handy-Kalender ist nicht erlaubt.' : 'Die Kalender-Anmeldung ist abgelaufen.') : status === 'manual' ? 'Termine werden nur per Klick geladen.' : `Termine konnten nicht geladen werden. ${error || ''}`;
   return h('div', { class: 'card cal-connect' }, h('p', { class: 'small' }, text), h('div', { class: 'row' }, btn), msg);
 }

@@ -238,11 +238,11 @@ function todayPage(day) {
   function drawCalLine() {
     const calLine = calStatus === 'off' && gcal.configured() && !isDemo()
       ? h('p', { class: 'muted small cal-hint' }, isApp() ? 'Termine aus dem Handy-Kalender: ' : 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen/sync' }, 'Kalender verbinden'))
-      : calStatus === 'auth'
-        ? h('p', { class: 'muted small cal-hint' }, 'Kalender-Anmeldung abgelaufen. ',
+      : calStatus === 'auth' || calStatus === 'manual'
+        ? h('p', { class: 'muted small cal-hint' }, calStatus === 'auth' ? 'Kalender-Anmeldung abgelaufen. ' : 'Termine werden nur per Klick geladen. ',
           h('button', { type: 'button', class: 'link', id: 'cal-relogin', onclick: async () => {
             try {
-              await gcal.connect();
+              await gcal.loadNow(calStatus);
               load();
             } catch (e) {
               toast(e.message);
@@ -432,7 +432,7 @@ function eveningView(step, wanted) {
     return dayEv.length
       ? h('ul', { class: 'evlist', id: 'next-events' }, dayEv.map((ev) =>
         h('li', {}, h('span', { class: 'ev-time' }, ev.allDay ? 'ganztägig' : `${fmtClock(ev.start)}–${fmtClock(ev.end)}`), h('span', {}, ev.title))))
-      : h('p', { class: 'muted small', id: 'next-events' }, calStatus === 'off' ? 'Kalender nicht verbunden (Einstellungen).' : calStatus === 'ok' ? 'Keine Termine.' : 'Termine konnten nicht geladen werden.');
+      : h('p', { class: 'muted small', id: 'next-events' }, calStatus === 'off' ? 'Kalender nicht verbunden (Einstellungen).' : calStatus === 'ok' ? 'Keine Termine.' : calStatus === 'manual' ? 'Termine werden nur per Klick geladen (Knopf oben rechts).' : 'Termine konnten nicht geladen werden.');
   }
 
   function draw() {
