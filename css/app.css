@@ -1335,6 +1335,26 @@ table.mini-month .mm-week td.ok { color: var(--p-accent); font-weight: 600; }
 .lo-off .ho-name { color: var(--muted); text-decoration: line-through; }
 @media (min-width: 641px) { .lo-cols.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
 
+/* Sekunde des Tages und Jahresfilm */
+.sek:focus { outline: none; }
+.sek .cam-stage { padding: 0 16px; }
+.sek-video { display: block; max-width: 100%; max-height: 100%; height: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 14px; background: #111; cursor: pointer; }
+.sek-tools { width: 100%; max-width: 520px; margin: 12px auto 0; padding: 0 16px; }
+.sek-strip { position: relative; display: flex; height: 56px; border-radius: 8px; overflow: hidden; background: #222; touch-action: none; cursor: grab; }
+.sek-strip canvas { flex: 1; min-width: 0; width: 0; height: 100%; object-fit: cover; }
+.sek-frame { position: absolute; top: 0; bottom: 0; border: 4px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.55); }
+.sek-fine { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 8px; }
+.sek-fine .btn { color: #eee; border-color: #555; background: none; min-width: 44px; }
+.sek-info { min-width: 11em; text-align: center; font-size: 0.9rem; color: #ccc; }
+.sek .cam-controls { min-height: 0; }
+.sek-error { color: #ff8a80; }
+.sek-file { display: inline-flex; }
+button.sek-day { cursor: pointer; }
+button.sek-day:not(.has) { border-style: dashed; }
+.film-video { display: block; max-width: 100%; max-height: 70vh; aspect-ratio: 9 / 16; margin: 0 auto 12px; border-radius: 12px; background: #000; }
+.film-video[hidden], .film-card [hidden] { display: none; }
+.film-card { margin-bottom: 18px; }
+
 /* Protokoll der Abgleiche (Einstellungen → Sync) */
 #log-card summary { cursor: pointer; color: var(--accent); }
 .sync-log { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; font-size: 0.85rem; }

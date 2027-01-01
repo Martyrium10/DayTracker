@@ -17,6 +17,7 @@ import { initNotify, listenTaps } from './notify.js';
 import { initWidget, listenOpen } from './widget.js';
 import { initMini } from './mini.js';
 import { preparePending } from './photos.js';
+import { prepareSeconds } from './sekunden.js';
 import { initHabitOrder } from './reihenfolge.js';
 import { initListConf } from './listen.js';
 import { demoOn, setDemoOn } from './demo.js';
@@ -59,6 +60,7 @@ function startApp() {
     initWidget();
     initMini();
     preparePending(); // Fotos fertig speichern, falls die App vorher beendet wurde
+    prepareSeconds(); // ebenso die Sekunde des Tages
     window.addEventListener('hashchange', render);
   }
   Promise.all([initHabitOrder(), initListConf()]).then(render); // Reihenfolge der Gewohnheiten und To-do-Listen vor dem ersten Zeichnen
