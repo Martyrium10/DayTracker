@@ -57,6 +57,14 @@ export function formatTime(ts) {
   return new Date(ts).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
 }
 
+/** Kurz für die Kopfzeile: heute die Uhrzeit, sonst der Tag. */
+export function shortTime(ts) {
+  const d = new Date(ts);
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+}
+
 // Linien-Symbole für Reiter und Kacheln (feste Texte, keine Nutzerdaten)
 const ICONS = {
   heute: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
