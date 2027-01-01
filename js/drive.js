@@ -67,6 +67,9 @@ export function hasToken() {
   return !!savedToken();
 }
 
+/** Bis wann die Anmeldung noch benutzt wird (ms), null = abgelaufen. */
+export const tokenUntil = () => (savedToken() ? JSON.parse(localStorage.getItem(TOKEN_KEY)).exp - 60000 : null);
+
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
