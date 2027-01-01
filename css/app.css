@@ -1254,6 +1254,14 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .mini-timer { flex: none; padding: 6px 12px; font-variant-numeric: tabular-nums; }
 .mini-timer.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .mini-at { flex: none; font-variant-numeric: tabular-nums; }
+/* Wochenziel: Balken und Stand */
+.mini-name small, .mw-q small { display: block; }
+.mini-reached { color: var(--accent); }
+.mini-week { flex: none; display: flex; align-items: center; gap: 8px; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.mini-pips { display: flex; gap: 3px; }
+.mini-pips i { width: 15px; height: 8px; border-radius: 4px; background: var(--line); }
+.mini-pips i:nth-last-child(n + 4), .mini-pips i:nth-last-child(n + 4) ~ i { width: 8px; }
+.mini-pips i.on { background: var(--accent); }
 /* Seite unter „Mehr“ */
 .mw-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 20px) 44px; gap: 4px; align-items: center; padding: 9px 0; color: var(--text); text-decoration: none; border-top: 1px solid var(--line); }
 .mw-head { border: 0; padding: 0 0 4px; text-align: center; }
@@ -1264,6 +1272,7 @@ html.light { --prio-5: #d1343a; --prio-4: #d9761e; --prio-2: #5b6a86; --prio-1: 
 .mw-dot.on { background: var(--accent); border-color: var(--accent); }
 .mw-dot.future { opacity: 0.4; }
 .mw-dot.none { width: 4px; height: 4px; border: 0; background: var(--line); }
+.mw-q .mini-reached { white-space: nowrap; }
 .minis .chips { margin: 4px 0 10px; }
 .minis button.chip { padding: 7px 13px; }
 .minis .chip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -1306,6 +1315,11 @@ table.mini-month .mm-sum .mini-dot { margin-right: 7px; }
 .mm-tick { border: 0; background: none; color: inherit; padding: 5px 10px; margin: 0; cursor: pointer; line-height: 0; border-radius: 8px; }
 .mm-tick:hover, .mm-tick:focus-visible { background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
 table.mini-month .mini-dot { width: 16px; height: 16px; }
+/* Wochenziele im Monat: freier Tag = kleiner Punkt, Wochenstand unter dem Sonntag */
+.mm-free { display: inline-block; width: 16px; height: 16px; background: radial-gradient(circle, var(--p-muted) 2px, transparent 2.5px); vertical-align: middle; }
+table.mini-month .mm-week td { height: 27px; font-size: 0.8rem; text-align: center; white-space: nowrap; color: var(--p-muted); font-variant-numeric: tabular-nums; }
+table.mini-month .mm-week td:first-child { text-align: left; padding-left: 6px; }
+table.mini-month .mm-week td.ok { color: var(--p-accent); font-weight: 600; }
 /* Einstellungen: Reihenfolge der Gewohnheiten */
 .ho-list { list-style: none; margin: 0 0 12px; padding: 0; }
 .ho-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); min-height: 44px; }

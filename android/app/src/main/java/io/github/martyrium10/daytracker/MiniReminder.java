@@ -45,7 +45,8 @@ final class MiniReminder {
 
     // ---------- Daten ----------
 
-    /** items: [{ id, name, time "HH:MM", days [0–6, 0 = Mo], since "JJJJ-MM-TT" }]; done: IDs, die am Tag day schon abgehakt sind. */
+    /** items: [{ id, name, time "HH:MM", days [0–6, 0 = Mo], since "JJJJ-MM-TT",
+     * goal (Wochenziel, 0 = jeden Tag), ticked [Tage dieser Woche mit Haken] }]; done: IDs, die am Tag day schon abgehakt sind. */
     static synchronized void configure(Context c, String items, String day, String done) {
         SharedPreferences p = prefs(c);
         SharedPreferences.Editor e = p.edit().putString("items", items).putString("doneDay", day);
@@ -94,6 +95,7 @@ final class MiniReminder {
             JSONObject x = items.optJSONObject(i);
             if (x == null || !time.equals(x.optString("time")) || done.contains(x.optString("id"))) continue;
             if (x.optString("since").compareTo(day.toString()) > 0) continue; // gilt erst später
+            if (goalReached(p, x, day)) continue;
             JSONArray days = x.optJSONArray("days");
             for (int k = 0; days != null && k < days.length(); k++) {
                 if (days.optInt(k, -1) == day.getDayOfWeek().getValue() - 1) {
@@ -103,6 +105,22 @@ final class MiniReminder {
             }
         }
         return out;
+    }
+
+    /** Wochenziel in der Woche (Mo–So) von day erreicht? Zählt auch Haken, die die App noch nicht abgeholt hat. */
+    private static boolean goalReached(SharedPreferences p, JSONObject x, LocalDate day) {
+        int goal = x.optInt("goal");
+        if (goal <= 0) return false;
+        Set<String> ticked = new HashSet<>(strings(x.optJSONArray("ticked")));
+        JSONArray actions = array(p.getString("actions", "[]"));
+        for (int i = 0; i < actions.length(); i++) {
+            JSONObject a = actions.optJSONObject(i);
+            if (a != null && strings(a.optJSONArray("ids")).contains(x.optString("id"))) ticked.add(a.optString("day"));
+        }
+        LocalDate monday = day.minusDays(day.getDayOfWeek().getValue() - 1);
+        int n = 0;
+        for (int i = 0; i < 7; i++) if (ticked.contains(monday.plusDays(i).toString())) n++;
+        return n >= goal;
     }
 
     private static Set<String> times(Context c) {
