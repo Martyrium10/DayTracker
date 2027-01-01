@@ -1,7 +1,7 @@
 // Start der App: entsperren, dann Navigation über #hash.
 
 import { demoNight } from './demo.js';
-import { h, mount, svgIcon } from './ui.js';
+import { h, mount, svgIcon, formatTime, shortTime } from './ui.js';
 import { meta } from './db.js';
 import { keyring } from './store.js';
 import { showGate } from './gate.js';
@@ -12,8 +12,7 @@ import { eveningBar } from './heute.js';
 import { applyTheme } from './theme.js';
 import { applySymbol, syncAppSymbol } from './symbol.js';
 import * as sync from './sync.js';
-import * as drive from './drive.js';
-import { initAutoSync } from './autosync.js';
+import { initAutoSync, syncAll, overall, onOverall } from './autosync.js';
 import { initNotify, listenTaps } from './notify.js';
 import { initWidget, listenOpen } from './widget.js';
 import { initMini } from './mini.js';
@@ -70,26 +69,22 @@ function lock() {
   showGate(startApp);
 }
 
+// Knopf oben: Stand und Zeitpunkt des letzten vollständigen Abgleichs. Ein Klick gleicht Daten und Kalender ab.
 function syncPill() {
-  const pill = h('button', { class: 'sync-pill', id: 'sync-pill', title: 'Abgleich' });
+  const pill = h('button', { class: 'sync-pill', id: 'sync-pill', type: 'button' });
+  const line = (name, x) => x && `${name}: ${formatTime(x.last)}${x.text ? ` (${x.text})` : ''}`;
   const update = (st) => {
-    pill.className = 'sync-pill ' + st.status;
-    pill.textContent = { ok: 'Abgeglichen', busy: 'Abgleich …', error: 'Abgleich-Fehler', auth: 'Anmelden', off: 'Nur lokal' }[st.status] || '';
-    pill.title = st.message || '';
+    pill.className = `sync-pill ${st.status}` + (st.pending ? ' pending' : '');
+    const label = { ok: 'Abgeglichen', busy: 'Abgleich …', error: 'Fehler', auth: 'Anmelden', off: 'Nur lokal', manual: st.pending ? 'Abgleichen' : 'Zuletzt' }[st.status];
+    const time = st.last && st.status !== 'busy' ? shortTime(st.last) : '';
+    pill.replaceChildren(h('span', { class: 'pill-label' }, label), ...(time ? [' ', h('span', { class: 'pill-time' }, time)] : []));
+    pill.title = [line('Daten', st.drive), line('Google-Kalender', st.cal), st.status === 'off' ? 'Nicht mit Google verbunden' : 'Klicken gleicht alles ab'].filter(Boolean).join('\n');
   };
-  update(sync.syncState());
-  const unsub = sync.onSyncState((st) => (pill.isConnected ? update(st) : unsub()));
-  pill.onclick = async () => {
-    const st = sync.syncState();
-    if (st.status === 'auth') {
-      try {
-        if (!(await drive.trySilent())) await drive.signIn();
-        await sync.syncNow();
-      } catch {
-        /* Status zeigt den Fehler */
-      }
-    } else if (st.status === 'off') location.hash = '#einstellungen';
-    else sync.syncNow({ quiet: true });
+  update(overall());
+  const unsub = onOverall((st) => (pill.isConnected ? update(st) : unsub()));
+  pill.onclick = () => {
+    if (overall().status === 'off') location.hash = '#einstellungen/sync';
+    else syncAll().catch(() => {}); // der Knopf zeigt den Stand
   };
   return pill;
 }

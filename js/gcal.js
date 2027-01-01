@@ -3,11 +3,13 @@
 // Eigene Berechtigung (calendar.readonly). Läuft der Drive-Abgleich über dasselbe Google-Konto, erneuert
 // dessen Anmeldung den Kalender mit (setPartner); sonst eigenes Google-Fenster.
 // Aktuell halten: refresh() (Takt und Anlässe in autosync.js) meldet EVENTS_EVENT, offene Seiten laden dann nach.
+// Automatik aus (auto.js): Nach dem Öffnen wird erst nach einem Klick geladen, Geladenes bleibt bis zum nächsten Klick.
 // In der Handy-App stattdessen direkt der Kalender des Handys (alle Konten dort, ohne Google-Login).
 
 import { GOOGLE_CLIENT_ID } from './config.js';
 import { loadGis, withPopup, setPartner, usesToken } from './drive.js';
 import { isApp, plugin } from './native.js';
+import { autoOn } from './auto.js';
 
 const Cal = () => plugin('Calendar');
 
@@ -17,8 +19,9 @@ const TOKEN_KEY = 'dt_calToken';
 const ON_KEY = 'dt_calOn'; // „1“ = auf diesem Gerät verbunden
 const SEL_KEY = 'dt_calSel'; // gewählte Kalender (IDs), fehlt = in Google sichtbare Kalender
 const HINT_KEY = 'dt_calHint'; // Konto des Kalenders, nur auf diesem Gerät
-const AUTO_KEY = 'dt_calAuto'; // „aus“ = Termine nicht automatisch aktuell halten
+const LAST_KEY = 'dt_calLast'; // wann zuletzt Termine geholt wurden (nur die Zeit)
 const EVENTS_EVENT = 'dt-termine';
+export const INFO_EVENT = 'dt-kalenderstand';
 const CACHE_MS = 5 * 60e3;
 
 const cache = new Map(); // `${von}|${bis}` → { at, events }
@@ -37,9 +40,18 @@ function savedToken() {
 }
 const saveToken = (token, seconds) => localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, exp: Date.now() + seconds * 1000 }));
 
-/** Automatik pro Gerät. In der App immer an: Dort wird nur der Kalender des Handys gelesen. */
-export const autoOn = () => isApp() || localStorage.getItem(AUTO_KEY) !== 'aus';
-export const setAuto = (on) => (on ? localStorage.removeItem(AUTO_KEY) : localStorage.setItem(AUTO_KEY, 'aus'));
+let lastError = '';
+/** Stand für die Anzeige: { last: Zeitpunkt oder null, error } */
+export const info = () => ({ last: Number(localStorage.getItem(LAST_KEY)) || null, error: lastError });
+function setInfo(error) {
+  lastError = error;
+  if (!error) localStorage.setItem(LAST_KEY, Date.now());
+  window.dispatchEvent(new Event(INFO_EVENT));
+}
+
+let released = false; // Automatik aus: Seit dem Öffnen wurde schon per Klick geladen
+// Die App liest nur den Kalender des Handys, dort gilt der Schalter nicht.
+const manual = () => !isApp() && !autoOn();
 
 const account = (mail) => (mail || '').toLowerCase().replace('@googlemail.com', '@gmail.com');
 setPartner({
@@ -51,11 +63,16 @@ setPartner({
   },
 });
 
-/** Termine beim nächsten Lesen neu holen und offene Seiten benachrichtigen. */
-export function refresh() {
+/** Termine von heute neu holen und offene Seiten benachrichtigen, die dann ihren Zeitraum neu laden. */
+export async function refresh() {
   if (!isOn()) return;
+  released = true;
   cache.forEach((c) => (c.at = 0));
   calendarsCache = null;
+  if (hasToken()) {
+    const now = new Date();
+    await events(isoDay(now), isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))).catch(() => {}); // Fehler steht in info()
+  }
   window.dispatchEvent(new Event(EVENTS_EVENT));
 }
 
@@ -75,6 +92,11 @@ export const hasToken = () => isApp() || !!savedToken();
 export const status = () => (!isOn() ? 'off' : hasToken() ? 'ok' : 'auth');
 
 export class CalAuthError extends Error {}
+/** Automatik aus und noch nicht geklickt. */
+export class CalManualError extends Error {}
+
+/** Termine auf Klick laden, mit Google-Fenster nur wenn nötig. state = Status der Anzeige. */
+export const loadNow = (state) => (state === 'auth' || state === 'off' || !hasToken() ? connect({ consent: state === 'off' }) : refresh());
 
 /** Google-Fenster öffnen (muss aus einem Klick kommen). consent = beim ersten Verbinden. */
 export const connect = (opts) => withPopup(() => doConnect(opts));
@@ -102,7 +124,7 @@ async function doConnect({ consent = false } = {}) {
   });
   localStorage.setItem(ON_KEY, '1');
   cache.clear();
-  refresh();
+  await refresh();
 }
 
 async function connectDevice() {
@@ -120,9 +142,11 @@ export function disconnect() {
   const t = savedToken();
   // Gemeinsames Token nicht widerrufen, sonst wäre auch der Abgleich abgemeldet.
   if (t && !usesToken(t) && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t, () => {});
-  [TOKEN_KEY, ON_KEY, SEL_KEY, HINT_KEY].forEach((k) => localStorage.removeItem(k));
+  [TOKEN_KEY, ON_KEY, SEL_KEY, HINT_KEY, LAST_KEY].forEach((k) => localStorage.removeItem(k));
   cache.clear();
   calendarsCache = null;
+  lastError = '';
+  window.dispatchEvent(new Event(INFO_EVENT));
 }
 
 async function call(path, params = {}) {
@@ -194,14 +218,28 @@ export async function events(from, to) {
   const key = `${from}|${to}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.events;
+  if (manual()) {
+    if (hit?.at) return hit.events;
+    if (!released) throw new CalManualError('Termine werden nur per Klick geladen.');
+  }
+  try {
+    const out = await load(from, to);
+    cache.set(key, { at: Date.now(), events: out });
+    setInfo('');
+    return out;
+  } catch (e) {
+    if (!(e instanceof CalAuthError)) setInfo(e.message);
+    throw e;
+  }
+}
+
+async function load(from, to) {
   const cals = (await calendars()).filter((c) => c.on);
   if (isApp()) {
     const byId = new Map(cals.map((c) => [c.id, c]));
     const r = await deviceCall((c) => c.findEvents({ startDate: parseDay(from).getTime(), endDate: parseDay(to).getTime() }));
-    const out = (r.events || []).filter((e) => byId.has(String(e.calendarId))).map((e) => fromDevice(e, byId.get(String(e.calendarId))))
+    return (r.events || []).filter((e) => byId.has(String(e.calendarId))).map((e) => fromDevice(e, byId.get(String(e.calendarId))))
       .sort((a, b) => a.start - b.start);
-    cache.set(key, { at: Date.now(), events: out });
-    return out;
   }
   const lists = await Promise.all(cals.map(async (c) => {
     const data = await call(`/calendars/${encodeURIComponent(c.id)}/events`, {
@@ -214,9 +252,7 @@ export async function events(from, to) {
     });
     return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => toEvent(e, c));
   }));
-  const out = lists.flat().sort((a, b) => a.start - b.start);
-  cache.set(key, { at: Date.now(), events: out });
-  return out;
+  return lists.flat().sort((a, b) => a.start - b.start);
 }
 
 function toEvent(e, cal) {

@@ -46,7 +46,8 @@ nav.tabs a.active { color: var(--text); background: var(--panel); }
 }
 .sync-pill::before { content: '●'; margin-right: 6px; color: var(--muted); }
 .sync-pill.ok::before { color: var(--ok); }
-.sync-pill.busy::before { color: var(--accent); }
+.sync-pill.pending { color: var(--text); border-color: var(--accent); }
+.sync-pill.busy::before, .sync-pill.pending::before { color: var(--accent); }
 .sync-pill.error::before, .sync-pill.auth::before { color: var(--danger); }
 
 nav.tabs .ticon { display: none; }

@@ -3,8 +3,9 @@
 // Im Browser braucht das Google-Fenster einen Klick, sonst blockt es der Pop-up-Schutz. Deshalb:
 //   1. beim Öffnen und Zurückkehren direkt versuchen (klappt, wenn Pop-ups für die Seite erlaubt sind),
 //   2. sonst beim nächsten Klick irgendwo in der App (nicht in Textfeldern).
-// Dasselbe gilt für den Google-Kalender (Schalter in dessen Karte); bei gleichem Konto mit einem Fenster.
-// Außerdem hier: Termine regelmäßig und beim Zurückkehren neu holen.
+// Dasselbe gilt für den Google-Kalender; bei gleichem Konto mit einem Fenster.
+// Außerdem hier: Termine regelmäßig und beim Zurückkehren neu holen, der Abgleich per Klick (syncAll)
+// und der gemeinsame Stand von Abgleich und Kalender für den Knopf oben (overall).
 // In der Handy-App erneuert drive.trySilent() ohne Fenster; nur wenn das scheitert, wird hier angemeldet.
 
 import * as drive from './drive.js';
@@ -13,10 +14,8 @@ import { keyring } from './store.js';
 import * as gcal from './gcal.js';
 import { isApp } from './native.js';
 import { demoOn } from './demo.js';
-
-export const AUTO_SYNC_KEY = 'dt_autoSync'; // „aus“ = nicht automatisch
-export const autoSyncOn = () => localStorage.getItem(AUTO_SYNC_KEY) !== 'aus';
-export const setAutoSync = (on) => (on ? localStorage.removeItem(AUTO_SYNC_KEY) : localStorage.setItem(AUTO_SYNC_KEY, 'aus'));
+import { autoOn, AUTO_EVENT } from './auto.js';
+import { uploadPending, resolvePlaces } from './photos.js';
 
 const PAUSE_MS = 30 * 60e3; // Fenster geschlossen oder abgelehnt: so lange nicht mehr von selbst fragen
 const RETRY_MS = 5 * 60e3; // nach einem Fehler (z. B. kein Netz)
@@ -33,8 +32,10 @@ const TEXT = 'input, textarea, select, label, [contenteditable]';
 // Klicks, die selbst etwas öffnen oder anmelden
 const SKIP = `${TEXT}, a[target], a[download], #sync-pill, #sync-card, #cal-card, #cal-connect, #cal-relogin`;
 
-const driveWaits = () => autoSyncOn() && sync.syncState().status === 'auth';
-const calWaits = () => !isApp() && gcal.autoOn() && !demoOn() && gcal.status() === 'auth';
+const driveWaits = () => autoOn() && sync.syncState().status === 'auth';
+// Zählt der Google-Kalender mit? In der App nicht (Kalender des Handys), mit Beispieldaten auch nicht.
+const calCounts = () => !isApp() && gcal.isOn() && !demoOn();
+const calWaits = () => autoOn() && calCounts() && gcal.status() === 'auth';
 // Nie während die Kamera offen ist (.cam-video)
 const waiting = () => (driveWaits() || calWaits()) && !running && !document.querySelector('.cam-video') && !drive.popupOpen() && !!keyring.key
   && navigator.onLine && Date.now() >= pauseUntil;
@@ -43,7 +44,7 @@ async function attempt() {
   running = true;
   try {
     // Pro Klick lässt der Browser nur ein Fenster zu. Verschiedene Konten: der Kalender folgt beim nächsten Klick.
-    const together = calWaits() && autoSyncOn() && sync.syncState().status !== 'off' && drive.sharesSignIn();
+    const together = calWaits() && sync.syncState().status !== 'off' && drive.sharesSignIn();
     if (driveWaits() || together) {
       if (together || !drive.hasToken()) await drive.signIn();
       if (together && calWaits()) pauseUntil = Date.now() + PAUSE_MS; // Kalender nicht erlaubt: nicht bei jedem Klick fragen
@@ -73,11 +74,90 @@ function onClick(e) {
   attempt();
 }
 
+let working = false; // Abgleich per Klick läuft
+
+/** Alles auf Klick: Daten (Drive) und Google-Kalender, mit Anmeldung, falls nötig. */
+export async function syncAll() {
+  const driveOn = sync.syncState().status !== 'off';
+  let error = null;
+  try {
+    if (driveOn && !drive.hasToken() && !(await drive.trySilent())) await drive.signIn(); // gleiches Konto: gilt auch für den Kalender
+    pauseUntil = 0;
+  } catch (e) {
+    error = e;
+  }
+  try {
+    // Zweites Fenster (anderes Konto) kann der Pop-up-Schutz blocken: Dann zeigt der Knopf weiter „Anmelden“.
+    if (calCounts() && !gcal.hasToken() && !error) await gcal.connect();
+  } catch (e) {
+    error = e;
+  }
+  setWorking(true);
+  try {
+    await Promise.all([gcal.refresh(), driveOn && drive.hasToken() && syncDrive()]);
+  } finally {
+    setWorking(false);
+  }
+  if (error) throw error;
+}
+
+async function syncDrive() {
+  await sync.syncNow();
+  if (autoOn() || sync.syncState().status !== 'ok') return;
+  // Ohne Automatik muss ein Klick reichen: wartende Fotos mitnehmen und deren Einträge gleich hochladen.
+  await Promise.all([uploadPending(), resolvePlaces()]);
+  if (await sync.hasPending()) await sync.syncNow();
+}
+
+const overallListeners = new Set();
+const notifyOverall = () => overallListeners.forEach((fn) => fn(overall()));
+function setWorking(on) {
+  working = on;
+  notifyOverall();
+}
+sync.onSyncState(notifyOverall);
+[gcal.INFO_EVENT, 'dt-termine', AUTO_EVENT].forEach((n) => window.addEventListener(n, notifyOverall));
+export const onOverall = (fn) => (overallListeners.add(fn), () => overallListeners.delete(fn));
+
+/**
+ * Gemeinsamer Stand: { status, pending, last, drive, cal }. last = seit wann wirklich alles abgeglichen ist,
+ * also der ältere der beiden Zeitpunkte; null, wenn einer fehlt. drive/cal: { last, text } oder null (nicht verbunden).
+ */
+export function overall() {
+  const d = sync.syncState();
+  const c = gcal.info();
+  const driveOn = d.status !== 'off';
+  const calOn = calCounts();
+  const calAuth = calOn && gcal.status() === 'auth';
+  const times = [...(driveOn ? [d.lastSync] : []), ...(calOn ? [c.last] : [])];
+  let status = 'ok';
+  if (!driveOn && !calOn) status = 'off';
+  else if (working || d.status === 'busy') status = 'busy';
+  else if (d.status === 'error') status = 'error';
+  else if (d.status === 'manual' || (!driveOn && !autoOn())) status = 'manual';
+  else if (d.status === 'auth' || calAuth) status = 'auth';
+  else if (calOn && c.error) status = 'error';
+  return {
+    status,
+    pending: driveOn && d.pending && d.status === 'manual',
+    last: times.length && times.every(Boolean) ? Math.min(...times) : null,
+    drive: driveOn ? { last: d.lastSync, text: d.message } : null,
+    cal: calOn ? { last: c.last, text: calAuth ? 'Anmeldung abgelaufen' : c.error } : null,
+  };
+}
+
 export function initAutoSync() {
   const arrive = () => (arrivedAt = Date.now());
   arrive();
   sync.onSyncState((st) => st.status !== 'busy' && tryNow());
-  setTimeout(tryNow, 1000); // Kalender auch ohne eingerichteten Abgleich
+  setTimeout(() => {
+    tryNow(); // Kalender auch ohne eingerichteten Abgleich
+    if (Date.now() - (gcal.info().last || 0) > EVENTS_MS) freshEvents(); // Seiten ohne Termine holen sie sonst nicht
+  }, 1000);
+  window.addEventListener(AUTO_EVENT, () => {
+    sync.autoSync();
+    freshEvents();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     arrive();
@@ -89,10 +169,10 @@ export function initAutoSync() {
   }, true);
   document.addEventListener('click', onClick);
   const again = () => {
-    if (autoSyncOn() && document.visibilityState === 'visible') sync.syncNow({ quiet: true });
+    if (document.visibilityState === 'visible') sync.autoSync();
   };
   const freshEvents = () => {
-    if (!gcal.autoOn() || document.visibilityState !== 'visible') return;
+    if ((!autoOn() && !isApp()) || document.visibilityState !== 'visible') return;
     gcal.refresh();
     if (calWaits()) drive.loadGis().catch(() => {}); // vorladen für den nächsten Klick
   };

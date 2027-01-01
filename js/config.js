@@ -6,7 +6,7 @@ export const GOOGLE_CLIENT_ID = '430278202598-4tpl8gjm70tdl785oeo43kbsei92jn76.a
 
 // Steht in der Kopfzeile. Jeder Pull Request bekommt eine neue Version: hier, in package.json und
 // in package-lock.json ändern (npm version <neu> --no-git-tag-version). Android liest package.json.
-export const APP_VERSION = '0.17.0';
+export const APP_VERSION = '1.27';
 
 // Gewohnheiten im Tracker (Reihenfolge = Spalten). Die ID ist der Speicher-Schlüssel:
 // Namen dürfen sich ändern, die ID einer bestehenden Gewohnheit nicht.
