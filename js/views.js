@@ -119,7 +119,7 @@ function deviceCard(onLock) {
           onLock();
         },
       }, 'Auf diesem Gerät sperren')),
-    h('p', { class: 'small muted' }, `Version ${APP_VERSION}`));
+    h('p', { class: 'small muted' }, `Tagwerk v${APP_VERSION}`));
 }
 
 function prioCard() {
