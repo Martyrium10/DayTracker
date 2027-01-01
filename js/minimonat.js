@@ -1,14 +1,17 @@
 // Monatstracker der Routinen: Tracker → Monat, Umschalter oben. Adresse #tracker/klein/JJJJ-MM.
-// Zeile pro Tag, Spalte pro Routine, nach Kategorien geordnet, Wochenziele zuletzt (Wochenstand nach jedem Sonntag;
-// eine Woche zählt zu dem Monat, in dem ihr Sonntag liegt). Kreise bis heute lassen sich antippen.
+// Oben die Wochenziele: Zeile pro Routine, Spalte pro Woche; Antippen klappt die sieben Tage auf. Für die Monatsquote
+// zählt eine Woche zu dem Monat, in dem ihr Sonntag liegt. Darunter die täglichen Routinen: Zeile pro Tag, Spalte pro
+// Routine, nach Kategorien geordnet. Kreise bis heute lassen sich antippen.
 
 import { h } from './ui.js';
 import { logicalToday } from './plan.js';
+import { addDays } from './todos.js';
 import { paperTheme } from './theme.js';
 import { hatch } from './pen.js';
 import { loadMini, dueOn, miniShare, miniDot, miniCounts, tick, keepFresh, weeklyOn, weekStat, weekShare } from './mini.js';
 import { quotaCell, modeSwitch, kindSwitch } from './tracker.js';
 
+const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const pad = (n) => String(n).padStart(2, '0');
 
 export function miniMonth(param) {
@@ -35,58 +38,42 @@ export function miniMonth(param) {
     body,
     h('p', { class: 'mm-edit' }, h('a', { class: 'pbtn small', href: '#mini', id: 'mm-week' }, 'Wochenansicht und Bearbeiten')));
 
+  let open = ''; // aufgeklappte Woche: „ID|Montag“
   async function load() {
     const data = await loadMini({ month: true });
     const dueBy = Object.fromEntries(days.map((d) => [d, new Set(dueOn(data.habits, data.days, d).map((x) => x.id))]));
     const cols = data.habits.filter((x) => days.some((d) => dueBy[d].has(x.id)));
-    const weekBy = Object.fromEntries(days.map((d) => [d, new Set(weeklyOn(data.habits, d).map((x) => x.id))]));
-    const weekly = data.habits.filter((x) => days.some((d) => weekBy[d].has(x.id)));
-    const sundays = days.filter((d) => new Date(y, m - 1, Number(d.slice(8))).getDay() === 0);
+    const weekly = data.habits.filter((x) => days.some((d) => weeklyOn([x], d).length));
     if (!cols.length && !weekly.length) {
       body.replaceChildren(h('p', { class: 'pmuted' }, 'In diesem Monat gibt es keine Routinen.'));
       return;
     }
     const first = (i) => (i === 0 || cols[i - 1].part !== cols[i].part ? ' gfirst' : ''); // Trennlinie zwischen Kategorien
     const isDone = (x, d) => !!data.days[d]?.done?.includes(x.id);
-    const dot = (x, d) => {
-      const week = weekBy[d].has(x.id);
-      if (!week && !dueBy[d].has(x.id)) return '';
+    const circle = (x, d, on) => h('span', { class: 'mini-dot' + (on ? ' some' : '') }, on ? h('span', { class: 'mini-dot-fill', style: 'height:100%' }, hatch({ seed: `mm${d}${x.id}`, width: 1, density: 1.2 })) : null);
+    /** Kreis zum Antippen; free = Tag eines Wochenziels: ohne Haken nur ein Punkt, weil nichts verpasst ist. */
+    const dot = (x, d, free) => {
       const on = isDone(x, d);
-      const c = week && !on ? h('span', { class: 'mm-free' }) : h('span', { class: 'mini-dot' + (on ? ' some' : '') }, on ? h('span', { class: 'mini-dot-fill', style: 'height:100%' }, hatch({ seed: `mm${d}${x.id}`, width: 1, density: 1.2 })) : null);
+      const c = free && !on ? h('span', { class: 'mm-free' }) : circle(x, d, on);
       if (d > today) return c;
-      return h('button', { type: 'button', class: 'mm-tick', 'aria-pressed': String(on), 'aria-label': `${x.name}, ${Number(d.slice(8))}. ${monthName}`, onclick: () => tick(d, [x.id], !on) }, c);
+      const date = new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+      return h('button', { type: 'button', class: 'mm-tick', 'aria-pressed': String(on), 'aria-label': `${x.name}, ${date}`, onclick: () => tick(d, [x.id], !on) }, c);
     };
     const groups = data.groups.map((g) => [g.name, cols.filter((x) => x.part === g.id).length]).filter(([, n]) => n);
-    if (weekly.length) groups.push(['Wochenziele', weekly.length]);
-    const wfirst = (i) => (i ? '' : ' gfirst');
-    /** Wochenstand unter dem Sonntag; kommende Wochen bleiben weg. */
-    const weekRow = (sunday) => {
-      const stats = weekly.map((x) => weekStat(data, x, sunday));
-      const monday = new Date(y, m - 1, Number(sunday.slice(8)) - 6);
-      if (!data.demo && `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}` > today) return null;
-      return h('tr', { class: 'mm-week', 'data-week': sunday },
-        h('td', { colspan: String(cols.length + 1) }, !data.demo && sunday >= today ? 'Woche bisher' : 'Woche'),
-        stats.map((s, i) => {
-          const ok = s.goal && s.done >= s.goal;
-          return h('td', { class: (ok ? 'ok' : '') + wfirst(i), 'data-mini': weekly[i].id, title: s.start && !ok ? 'Startwoche: zählt nicht für die Quote' : '' }, s.goal && weekBy[sunday].has(weekly[i].id) ? `${s.done}/${s.goal}${ok ? ' ✓' : ''}` : '');
-        }), h('td', { class: 'gfirst' }));
-    };
-    const wrap = body.querySelector('.table-wrap');
+    const wrap = body.querySelector('.mm-daily');
     const scroll = wrap?.scrollLeft || 0;
-    body.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'month mini-month', id: 'mini-month-table' },
+    const daily = () => h('div', { class: 'table-wrap mm-daily' }, h('table', { class: 'month mini-month', id: 'mini-month-table' },
       h('thead', {},
-        h('tr', { class: 'mm-groups' }, h('th', {}), groups.map(([name, n]) => h('th', { class: 'gfirst', colspan: String(n) }, name)), h('th', { class: 'gfirst' })),
+        h('tr', { class: 'mm-groups' }, h('th', {}), groups.map(([name, n]) => h('th', { class: 'gfirst', colspan: String(n), title: name }, name)), h('th', { class: 'gfirst' })),
         h('tr', {}, h('th', {}), cols.map((x, i) => h('th', { class: 'vhead' + first(i), title: x.name }, h('span', {}, x.name))),
-          weekly.map((x, i) => h('th', { class: 'vhead' + wfirst(i), title: `${x.name}, Wochenziel` }, h('span', {}, x.name))), h('th', { class: 'vhead gfirst' }, h('span', {}, 'Geschafft')))),
-      h('tbody', {}, days.flatMap((d) => {
+          h('th', { class: 'vhead gfirst' }, h('span', {}, 'Geschafft')))),
+      h('tbody', {}, days.map((d) => {
         const date = new Date(y, m - 1, Number(d.slice(8)));
         const share = miniShare(data, d);
-        const tr = h('tr', { 'data-day': d, class: [d === today ? 'today' : '', d > today && !data.demo ? 'future' : '', date.getDay() === 0 ? 'sunday' : ''].join(' ').trim() },
+        return h('tr', { 'data-day': d, class: [d === today ? 'today' : '', d > today && !data.demo ? 'future' : '', date.getDay() === 0 ? 'sunday' : ''].join(' ').trim() },
           h('td', { class: 'dnum' }, h('span', {}, String(date.getDate())), h('span', { class: 'wd' }, date.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2))),
           cols.map((x, i) => h('td', { class: 'hcell' + first(i), 'data-mini': x.id }, dueBy[d].has(x.id) ? dot(x, d) : '')),
-          weekly.map((x, i) => h('td', { class: 'hcell' + wfirst(i), 'data-mini': x.id }, weekBy[d].has(x.id) ? dot(x, d) : '')),
           h('td', { class: 'mm-sum gfirst' }, share ? [miniDot(share, d), h('span', {}, `${share.done}/${share.due}`)] : ''));
-        return [tr, weekly.length && sundays.includes(d) ? weekRow(d) : null].filter(Boolean);
       })),
       h('tfoot', {}, h('tr', {}, h('td', {}),
         cols.map((x, i) => {
@@ -95,14 +82,61 @@ export function miniMonth(param) {
           cell.className += first(i);
           return cell;
         }),
-        weekly.map((x, i) => {
-          const stats = sundays.map((d) => weekStat(data, x, d, !!data.demo)).filter((s) => s.closed);
-          const cell = quotaCell(ym, x.id, x.name, weekShare(stats), `in ${stats.length} ${stats.length === 1 ? 'Woche' : 'Wochen'}`);
-          cell.className += wfirst(i);
-          return cell;
-        }),
-        monthQuota(ym, data, days, 'Gesamt'))))));
-    body.querySelector('.table-wrap').scrollLeft = scroll;
+        monthQuota(ym, data, days, 'Gesamt')))));
+    const title = (t) => (weekly.length && cols.length ? h('h3', { class: 'mm-title' }, t) : null);
+    body.replaceChildren(...[
+      weekly.length ? h('h3', { class: 'mm-title' }, 'Wochenziele') : null,
+      weekly.length ? weekTable(data, weekly, dot) : null,
+      title('Jeden Tag'),
+      cols.length ? daily() : null,
+    ].filter(Boolean));
+    if (cols.length) body.querySelector('.mm-daily').scrollLeft = scroll;
+  }
+  /** Wochenziele: ein Feld pro Woche mit Balken und Stand, rechts die Monatsquote. */
+  function weekTable(data, weekly, dot) {
+    const weeks = []; // Montage aller Wochen, die den Monat berühren
+    const shift = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+    for (let d = addDays(days[0], -shift); d <= days.at(-1); d = addDays(d, 7)) weeks.push(d);
+    const nr = (d) => Number(d.slice(8));
+    /** Nur die Tage im Monat, z. B. „1.–3.“ */
+    const span = (mon) => {
+      const a = mon < days[0] ? days[0] : mon;
+      const b = addDays(mon, 6) > days.at(-1) ? days.at(-1) : addDays(mon, 6);
+      return a === b ? `${nr(a)}.` : `${nr(a)}.–${nr(b)}.`;
+    };
+    const isNow = (mon) => mon <= today && today <= addDays(mon, 6);
+    const now = (mon) => (isNow(mon) ? ' now' : '');
+    const table = h('table', { class: 'month mm-weeks', id: 'mini-week-table' });
+    const draw = () => table.replaceChildren(
+      h('thead', {}, h('tr', {}, h('th', {}), weeks.map((w) => h('th', { class: now(w).trim() }, span(w))), h('th', {}, '%'))),
+      h('tbody', {}, weekly.flatMap((x) => {
+        const q = weekShare(weeks.filter((w) => addDays(w, 6) <= days.at(-1)).map((w) => weekStat(data, x, w, !!data.demo)));
+        const cell = (w) => {
+          const s = weekStat(data, x, w);
+          const key = `${x.id}|${w}`;
+          const applies = s.goal && WEEKDAYS.some((_, i) => weeklyOn([x], addDays(w, i)).length);
+          if (!applies || (w > today && !data.demo)) return h('td', { class: 'mw-none' }, applies ? '·' : '');
+          const ok = s.done >= s.goal;
+          return h('td', { class: (ok ? 'ok' : '') + now(w) + (open === key ? ' open' : '') },
+            h('button', { type: 'button', 'data-week': w, 'aria-expanded': String(open === key), 'aria-label': `${x.name}, ${span(w)} ${monthName}: ${s.done} von ${s.goal}`,
+              title: s.start && !ok ? 'Startwoche: zählt nicht für die Quote' : '', onclick: () => {
+                open = open === key ? '' : key;
+                draw();
+              } },
+            h('span', { class: 'mm-pips', 'aria-hidden': 'true' }, Array.from({ length: s.goal }, (_, i) => h('i', { class: i < s.done ? 'on' : '' }))),
+            h('span', {}, `${s.done}/${s.goal}${ok ? ' ✓' : ''}`)));
+        };
+        const w = open.startsWith(`${x.id}|`) ? open.slice(x.id.length + 1) : '';
+        return [
+          h('tr', { 'data-mini': x.id }, h('th', { scope: 'row', class: 'mm-name' }, x.name), weeks.map(cell), h('td', { class: 'mm-q' }, q == null ? '–' : String(Math.round(q * 100)))),
+          w ? h('tr', { class: 'mm-open' }, h('td', { colspan: String(weeks.length + 2) }, h('div', { class: 'mm-days' }, WEEKDAYS.map((l, i) => {
+            const d = addDays(w, i);
+            return h('span', { class: d > today ? 'future' : '', 'data-day': d }, h('small', {}, `${l} ${nr(d)}.`), weeklyOn([x], d).length ? dot(x, d, true) : '');
+          })))) : null,
+        ].filter(Boolean);
+      })));
+    draw();
+    return h('div', { class: 'table-wrap mm-weekly' }, table);
   }
   keepFresh(paper, load);
   load();
