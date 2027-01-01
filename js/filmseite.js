@@ -265,7 +265,10 @@ export function secondCard(day) {
 }
 
 // ---------- Film ----------
-export const filmLink = () => h('a', { class: 'btn small', href: `#fotos/film/${logicalToday().slice(0, 4)}`, id: 'film-link' }, '🎬 Film');
+/** Umschalter oben in SeiEcht: Fotos | Film, auf beiden Seiten an derselben Stelle. */
+export const modeSwitch = (now) => h('div', { class: 'tseg sek-mode', id: 'seiecht-mode', role: 'group', 'aria-label': 'Fotos oder Film' },
+  [['fotos', 'Fotos', '#fotos'], ['film', 'Film', '#fotos/film']].map(([id, label, href]) =>
+    h('a', { href, class: id === now ? 'on' : '', 'aria-current': id === now ? 'page' : null }, label)));
 
 /** Fertigen Film ablegen: Handy → Galerie (Filme/Tagwerk), PC → Download. Gibt den Ort zurück. */
 async function saveFilm(blob, name, onProgress, signal) {
@@ -306,7 +309,7 @@ export function filmView(arg) {
   const root = h('section', { class: 'fotos film', id: 'film' });
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
   const grid = h('div', { class: 'ph-months' });
-  root.append(body);
+  root.append(modeSwitch('film'), body);
   const video = h('video', { class: 'film-video', controls: true, playsinline: true, hidden: true, id: 'film-video' });
   const msg = h('p', { class: 'small', role: 'status', id: 'film-msg' });
   const bar = h('div', { class: 'ph-progress', hidden: true, id: 'film-progress' }, h('span', { style: 'width:0%' }));
@@ -314,7 +317,7 @@ export function filmView(arg) {
   const play = h('button', { class: 'btn primary', type: 'button', id: 'film-play' }, '▶ Film abspielen');
   const save = h('button', { class: 'btn', type: 'button', id: 'film-save' }, 'Als Video speichern');
   const stop = h('button', { class: 'btn', type: 'button', id: 'film-stop', hidden: true }, 'Abbrechen');
-  const count = h('p', { class: 'muted', id: 'film-count' });
+  const count = h('span', { class: 'day-sub', id: 'film-count' });
   let list = [];
   let signal = null;
 
@@ -407,9 +410,9 @@ export function filmView(arg) {
     count.textContent = list.length ? `${days(list.length)} · ${fmtLen(list.length)}${missing ? ` · ${missing === 1 ? '1 Tag fehlt' : `${missing} Tage fehlen`}` : ''}` : 'Noch keine Sekunde. Tippe auf einen Tag, um eine hinzuzufügen.';
     if (!body.querySelector('#film-play')) {
       body.replaceChildren(
-        h('div', { class: 'thead' }, h('h2', {}, `Film ${year}`),
-          h('div', { class: 'row tight' }, h('a', { class: 'btn small', href: '#fotos' }, '‹ SeiEcht'), years.length > 1 ? years.filter((y) => y !== year).map((y) => h('a', { class: 'btn small', href: `#fotos/film/${y}` }, y)) : null)),
-        h('div', { class: 'card film-card' }, count, video,
+        h('div', { class: 'thead' }, h('h2', {}, `Film ${year}`, count),
+          h('div', { class: 'row tight ph-years' }, years.length > 1 ? years.filter((y) => y !== year).map((y) => h('a', { class: 'btn small', href: `#fotos/film/${y}` }, y)) : null)),
+        h('div', { class: 'card film-card' }, video,
           h('div', { class: 'row' }, play, save, stop),
           h('label', { class: 'check', for: 'film-date' }, date, h('span', {}, 'Datum im gespeicherten Video einblenden (dauert länger)')),
           bar, msg),
