@@ -32,7 +32,7 @@ header.top {
 header.top h1 { font-size: 1.1rem; margin: 0; font-weight: 600; }
 header.top h1 span { color: var(--accent); }
 header.top .brand { flex: none; line-height: 1.15; }
-header.top .version { display: block; font-size: 0.68rem; color: var(--muted); }
+header.top .version { display: block; font-size: 0.56rem; color: var(--muted); }
 nav.tabs { display: flex; gap: 4px; margin-left: 12px; flex: 1; overflow-x: auto; }
 nav.tabs a {
   color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 999px; white-space: nowrap;
@@ -46,8 +46,11 @@ nav.tabs a.active { color: var(--text); background: var(--panel); }
 }
 .sync-pill::before { content: '●'; margin-right: 6px; color: var(--muted); }
 .sync-pill.ok::before { color: var(--ok); }
-.sync-pill.busy::before { color: var(--accent); }
+.sync-pill.pending { color: var(--text); border-color: var(--accent); }
+.sync-pill.busy::before, .sync-pill.pending::before { color: var(--accent); }
 .sync-pill.error::before, .sync-pill.auth::before { color: var(--danger); }
+.sync-pill.stale { color: var(--danger); border-color: var(--danger); }
+.sync-pill.stale::before { color: var(--danger); }
 
 nav.tabs .ticon { display: none; }
 .ticon { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -1331,3 +1334,11 @@ table.mini-month .mm-week td.ok { color: var(--p-accent); font-weight: 600; }
 .lo-name input { flex: none; width: 18px; height: 18px; margin: 0 6px 0 0; accent-color: var(--accent); }
 .lo-off .ho-name { color: var(--muted); text-decoration: line-through; }
 @media (min-width: 641px) { .lo-cols.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
+
+/* Protokoll der Abgleiche (Einstellungen → Sync) */
+#log-card summary { cursor: pointer; color: var(--accent); }
+.sync-log { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; font-size: 0.85rem; }
+.sync-log li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); line-height: 1.4; }
+.sync-log .sl-time { flex: none; width: 104px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sync-log li strong { font-weight: 500; }
+.sync-log li.bad strong { color: var(--danger); }

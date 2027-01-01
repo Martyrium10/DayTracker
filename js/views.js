@@ -20,7 +20,9 @@ import * as gcal from './gcal.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
-import { autoSyncOn, setAutoSync } from './autosync.js';
+import { syncAll, signInInfo, expireSignIn, onOverall } from './autosync.js';
+import { autoOn, setAuto } from './auto.js';
+import { entries, LOG_EVENT } from './synclog.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
 import * as widget from './widget.js';
@@ -79,7 +81,7 @@ function settingCards(id, onLock) {
     case 'hinweise':
       return [isApp() ? notifyCard() : null, eveningCard(), isApp() ? photoRemindCard() : null, isApp() ? ongoingCard() : null];
     case 'sync':
-      return [syncCard(), calendarCard(), isApp() ? null : importCard()];
+      return [autoCard(), syncCard(), calendarCard(), logCard(), isApp() ? null : importCard()];
     case 'sicherheit':
       return [passwordCard(), deviceCard(onLock)];
     case 'sonstiges':
@@ -119,7 +121,7 @@ function deviceCard(onLock) {
           onLock();
         },
       }, 'Auf diesem Gerät sperren')),
-    h('p', { class: 'small muted' }, `Version ${APP_VERSION}`));
+    h('p', { class: 'small muted' }, `Tagwerk v${APP_VERSION}`));
 }
 
 function prioCard() {
@@ -171,6 +173,76 @@ function demoCard() {
       } }, demoNight() ? 'Wieder echte Uhrzeit' : 'Abendroutine um 0:30 Uhr zeigen')));
 }
 
+/** Ein Schalter für Abgleich und Google-Kalender. */
+function autoCard() {
+  const auto = h('input', { type: 'checkbox', id: 'auto-sync', checked: autoOn() });
+  const text = h('p', { class: 'small muted', id: 'auto-text' });
+  const fill = () => {
+    text.textContent = !autoOn()
+      ? `Aus: Tagwerk gleicht nur ab, wenn du oben auf den Knopf klickst${isApp() ? '. Termine kommen weiter direkt aus dem Handy-Kalender' : '; das gilt auch für Google-Termine'}. Neue Einträge bleiben bis dahin nur auf diesem Gerät. Gilt pro Gerät.`
+      : isApp()
+        ? 'Gleicht beim Öffnen und nach Änderungen ab und meldet sich bei Google selbst wieder an. Gilt pro Gerät.'
+        : 'Gleicht beim Öffnen, nach Änderungen und alle 15 Minuten ab, Termine alle 5 Minuten. Die Google-Anmeldung gilt im Browser nur eine Stunde; danach geht beim nächsten Klick kurz ein Google-Fenster auf. Sind Pop-ups für diese Seite erlaubt, geht es beim Öffnen auch ohne Klick. Gilt pro Gerät.';
+  };
+  auto.onchange = () => {
+    setAuto(auto.checked);
+    fill();
+  };
+  fill();
+  const info = h('p', { class: 'small', id: 'auth-info' });
+  const test = h('button', { class: 'btn small', type: 'button', id: 'auth-expire', onclick: expireSignIn }, 'Anmeldung ablaufen lassen');
+  const testBox = h('div', {}, h('div', { class: 'row' }, test),
+    h('p', { class: 'small muted' }, isApp()
+      ? 'Zum Testen: App danach schließen und neu öffnen, sie muss sich selbst wieder anmelden.'
+      : 'Zum Testen: tut so, als wäre die Stunde um. Mit Automatik holt der nächste Klick die Anmeldung zurück.'));
+  const clock = (ts) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const fillInfo = () => {
+    const s = signInInfo();
+    info.hidden = testBox.hidden = !s.on;
+    info.textContent = 'Google-Anmeldung: ' + (s.until ? `gültig bis ${clock(s.until)}`
+      : s.pausedUntil ? `abgelaufen, pausiert bis ${clock(s.pausedUntil)} (Google-Fenster geschlossen). Der Knopf oben geht sofort.`
+      : !autoOn() ? 'abgelaufen, der Knopf oben meldet wieder an'
+      : isApp() ? 'abgelaufen, erneuert sich beim nächsten Abgleich' : 'abgelaufen, der nächste Klick meldet wieder an');
+  };
+  fillInfo();
+  let shown = false;
+  const unsub = onOverall(() => {
+    if (!card.isConnected && shown) return unsub();
+    shown ||= card.isConnected;
+    fillInfo();
+  });
+  const card = h('div', { class: 'card', id: 'auto-card' },
+    h('h3', {}, 'Automatik'),
+    h('label', { class: 'check', for: 'auto-sync' }, auto, isApp() ? 'Automatisch anmelden und abgleichen' : 'Automatisch anmelden und abgleichen (Daten und Google-Kalender)'),
+    text, info, testBox);
+  return card;
+}
+
+/** Was wann abgeglichen wurde und woran es lag, wenn nicht. Neueste zuerst. */
+function logCard() {
+  const list = h('ul', { class: 'sync-log', id: 'sync-log' });
+  const fill = () => {
+    const all = entries().reverse();
+    list.replaceChildren(...(all.length ? all.map((e) => h('li', { class: e.ok ? 'ok' : 'bad' },
+      h('span', { class: 'sl-time' }, formatTime(e.t)),
+      h('span', {}, h('strong', {}, `${e.what}: ${e.text}`),
+        h('span', { class: 'muted' }, ` · ${e.why}${e.n > 1 ? ` · ${e.n}× seit ${formatTime(e.since)}` : ''}`)))) : [h('li', { class: 'muted' }, 'Noch keine Einträge.')]));
+  };
+  const card = h('div', { class: 'card', id: 'log-card' },
+    h('h3', {}, 'Protokoll'),
+    h('p', { class: 'small muted' }, 'Die letzten 100 Abgleiche und Anmeldungen mit Auslöser und Ergebnis. Bleibt auf diesem Gerät, enthält keine Inhalte.'),
+    h('details', {}, h('summary', {}, 'Anzeigen'), list));
+  let shown = false;
+  const update = () => {
+    if (!card.isConnected && shown) return window.removeEventListener(LOG_EVENT, update);
+    shown ||= card.isConnected;
+    fill();
+  };
+  fill();
+  window.addEventListener(LOG_EVENT, update);
+  return card;
+}
+
 function syncCard() {
   const card = h('div', { class: 'card', id: 'sync-card' });
   const msg = msgLine();
@@ -194,26 +266,16 @@ function syncCard() {
       );
     } else {
       const now = h('button', { class: 'btn primary' }, 'Jetzt abgleichen');
-      now.onclick = () =>
-        busy(now, msg, async () => {
-          if (!drive.hasToken() && !(await drive.trySilent())) await drive.signIn();
-          await sync.syncNow();
-        });
+      now.onclick = () => busy(now, msg, syncAll);
       const off = h('button', { class: 'btn danger' }, 'Trennen');
       off.onclick = async () => {
         await sync.disconnect();
         render();
       };
-      const auto = h('input', { type: 'checkbox', id: 'auto-sync', checked: autoSyncOn() });
-      auto.onchange = () => setAutoSync(auto.checked);
       children.push(
         h('p', { class: 'small' }, `Status: ${st.message || '–'}`),
         h('p', { class: 'small muted' }, `Letzter Abgleich: ${formatTime(st.lastSync)}`),
-        h('div', { class: 'row' }, now, off),
-        h('label', { class: 'check', for: 'auto-sync' }, auto, 'Automatisch anmelden und abgleichen'),
-        h('p', { class: 'small muted' }, isApp()
-          ? 'Ist die Google-Anmeldung abgelaufen, meldet sich die App beim Öffnen selbst wieder an. Gilt pro Gerät.'
-          : 'Ist die Google-Anmeldung abgelaufen (nach einer Stunde), meldet sich Tagwerk beim nächsten Klick selbst wieder an; dabei geht kurz ein Google-Fenster auf. Sind Pop-ups für diese Seite im Browser erlaubt, geht es beim Öffnen auch ohne Klick. Solange Tagwerk offen ist, schaut es alle 15 Minuten nach Neuem von deinen anderen Geräten. Gilt pro Gerät.')
+        h('div', { class: 'row' }, now, off)
       );
     }
     children.push(msg);
@@ -226,6 +288,16 @@ function syncCard() {
 
 function calendarCard() {
   const card = h('div', { class: 'card', id: 'cal-card' });
+  const lastLine = h('p', { class: 'small muted', id: 'cal-last' });
+  const fillLast = () => {
+    if (!card.isConnected && shown) return window.removeEventListener(gcal.INFO_EVENT, fillLast);
+    shown ||= card.isConnected;
+    const { last, error } = gcal.info();
+    lastLine.textContent = `Termine zuletzt geholt: ${formatTime(last)}${error ? ` (${error})` : ''}`;
+  };
+  let shown = false;
+  fillLast();
+  window.addEventListener(gcal.INFO_EVENT, fillLast);
   const msg = msgLine();
   const render = async () => {
     const children = [h('h3', {}, isApp() ? 'Kalender (Handy, nur lesen)' : 'Kalender (Google, nur lesen)')];
@@ -271,13 +343,7 @@ function calendarCard() {
         });
       }
     }
-    if (gcal.isOn() && !isApp()) {
-      const auto = h('input', { type: 'checkbox', id: 'cal-auto', checked: gcal.autoOn() });
-      auto.onchange = () => gcal.setAuto(auto.checked);
-      children.push(
-        h('label', { class: 'check', for: 'cal-auto' }, auto, 'Termine automatisch aktuell halten'),
-        h('p', { class: 'small muted' }, 'Solange Tagwerk offen ist, holt es alle 5 Minuten und beim Zurückkehren neue Termine. Ist die Google-Anmeldung abgelaufen, meldet es sich beim nächsten Klick selbst wieder an, beim selben Google-Konto zusammen mit dem Abgleich. Gilt pro Gerät.'));
-    }
+    if (gcal.isOn() && !isApp()) children.splice(1, 0, lastLine);
     children.push(msg);
     card.replaceChildren(...children);
     loggedIn = gcal.hasToken();
