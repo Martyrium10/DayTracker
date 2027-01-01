@@ -107,6 +107,7 @@ export async function oldMonth(ym, daysIn, own, rating) {
   const head = (label, title = label, cls = '') => h('th', { class: `vhead ${cls}`.trim(), title }, h('span', {}, label));
   const cell = (d, state, seed) => h('td', { class: 'hcell' }, d && !d.own ? box(state || '', seed, true) : '');
 
+  // Aufstehen/Ins Bett ohne Angabe: gar kein Kästchen, weil ein leeres „spät“ heißt
   const rows = ids.map((id, i) => {
     const d = data[i];
     const date = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1, i + 1);
@@ -115,8 +116,8 @@ export async function oldMonth(ym, daysIn, own, rating) {
     return h('tr', { class: date.getDay() === 0 ? 'sunday' : '', tabindex: '0', 'data-day': id, onclick: open, onkeydown: (e) => (e.key === 'Enter' ? open() : null) },
       h('td', { class: 'dnum' }, h('span', {}, String(i + 1)), h('span', { class: 'wd' }, date.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2))),
       h('td', { class: 'dtext' }, d?.title || ''),
-      show.auf ? cell(d, d?.auf, id + 'auf') : null,
-      show.bett ? cell(d, d?.bett, id + 'bett') : null,
+      show.auf ? cell(d?.auf ? d : null, d?.auf, id + 'auf') : null,
+      show.bett ? cell(d?.bett ? d : null, d?.bett, id + 'bett') : null,
       show.sq ? h('td', { class: 'qualcell' }, d?.sleepQ ? smileyQ(d.sleepQ) : '') : null,
       cols.map((c) => cell(d, d?.cols[c], id + c)),
       show.rest ? h('td', { class: 'tcell', title: rest.join(', ') }, rest.length ? `+${rest.length}` : '') : null,
@@ -127,8 +128,8 @@ export async function oldMonth(ym, daysIn, own, rating) {
   const before = 2 + show.auf + show.bett + show.sq;
   const table = h('table', { class: 'month', id: 'month-table' },
     h('thead', {}, h('tr', {}, h('th', {}), h('th', { class: 'dtext' }),
-      show.auf ? head('Aufstehen', 'Aufgestanden: voll = früh oder normal, halb = spät') : null,
-      show.bett ? head('Ins Bett', 'Ins Bett: voll = früh oder normal, halb = spät') : null,
+      show.auf ? head('Aufstehen', 'Aufgestanden: voll = früh, halb = normal, leer = spät') : null,
+      show.bett ? head('Ins Bett', 'Ins Bett: voll = früh, halb = normal, leer = spät') : null,
       show.sq ? head('Schlaf', 'Schlafqualität') : null,
       cols.map((c) => head(c)),
       show.rest ? head('Weitere', 'Weitere Aktivitäten, einzeln auf der Tagesseite') : null,

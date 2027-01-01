@@ -110,7 +110,7 @@ export async function fileText(file) {
 
 // ---------- Zuordnung ----------
 // Aktionen: 'tag' nur Tagesseite · 'gef' Gefühl · 'sp' eigene Spalte · 'sp:Name' oder 'sp:Name:voll|halb' gemeinsame Spalte
-//           'auf:voll|halb' Aufstehen · 'bett:voll|halb' ins Bett · 'sq:gut|mittel|schlecht' Schlafqualität
+//           'auf:voll|halb|leer' Aufstehen · 'bett:voll|halb|leer' ins Bett (leer = spät, nicht „keine Angabe“) · 'sq:gut|mittel|schlecht' Schlafqualität
 const MOODS = {
   5: ['super', 'fantastisch', 'toll', 'großartig', 'sehr gut', 'rad', 'great'],
   4: ['gut', 'good'],
@@ -124,8 +124,8 @@ const KNOWN = {
   Schlaf: {
     Gut: 'sq:gut', Mäßig: 'sq:mittel', Schlecht: 'sq:schlecht',
     'Guter Schlaf': 'sq:gut', 'Mittlerer Schlaf': 'sq:mittel', 'Schlechter Schlaf': 'sq:schlecht',
-    'Früh im Bett': 'bett:voll', 'Normal im Bett': 'bett:voll', 'Spät im Bett': 'bett:halb',
-    'Früh aufgestanden': 'auf:voll', 'Normal aufgestanden': 'auf:voll', 'Spät aufgestanden': 'auf:halb',
+    'Früh im Bett': 'bett:voll', 'Normal im Bett': 'bett:halb', 'Spät im Bett': 'bett:leer',
+    'Früh aufgestanden': 'auf:voll', 'Normal aufgestanden': 'auf:halb', 'Spät aufgestanden': 'auf:leer',
     'Morgens Müde': 'tag', 'Morgens wach': 'tag', 'Abends müde': 'tag', 'Abends wach': 'tag',
   },
   Gefühle: Object.fromEntries(['Glücklich', 'Entspannt', 'Dankbar', 'Aufgeregt', 'Gelangweilt', 'Angespannt', 'Wütend', 'Gestresst',
@@ -181,7 +181,7 @@ export function fillMap(days, old = {}) {
   };
 }
 
-const ACTION = /^(tag|gef|auf:(voll|halb)|bett:(voll|halb)|sq:(gut|mittel|schlecht)|sp(:[^:|]{1,40}(:(voll|halb))?)?)$/;
+const ACTION = /^(tag|gef|auf:(voll|halb|leer)|bett:(voll|halb|leer)|sq:(gut|mittel|schlecht)|sp(:[^:|]{1,40}(:(voll|halb))?)?)$/;
 /** Woanders vorbereitete Zuordnung als Text: {"zuordnung":1,"acts":{"Stichwort":"Aktion"}}.
  *  Gibt { acts, hits } zurück; hits = wie viele Bezeichnungen aus der Datei (known) damit zugeordnet sind. */
 export function readMapText(text, known) {
@@ -320,7 +320,7 @@ function demoRaw() {
   for (let d = new Date(2026, 0, 9); d <= new Date(2026, 6, 26); d.setDate(d.getDate() + 1)) {
     if (rnd() < 0.14) continue;
     const id = `2026-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const acts = [pick(['Gut', 'Mäßig', 'Mäßig', 'Schlecht']), pick(['Normal im Bett', 'Spät im Bett']), pick(['Normal aufgestanden', 'Spät aufgestanden'])];
+    const acts = [pick(['Gut', 'Mäßig', 'Mäßig', 'Schlecht']), pick(['Früh im Bett', 'Normal im Bett', 'Spät im Bett']), pick(['Früh aufgestanden', 'Normal aufgestanden', 'Spät aufgestanden'])];
     for (const [a, p] of [['Dankbar', 0.3], ['Gestresst', 0.25], ['Gut gelaunt', 0.4], ['Sport', 0.3], ['Lesen', 0.4], ['Klein Kochen', 0.4], ['Groß Kochen', 0.15], ['Freunde', 0.35],
       ['Lernen', 0.5], ['Putzen', 0.15], ['Zocken', 0.3], ['Einkaufen', 0.25], ['Vorlesung', 0.3], ['Musik machen', 0.25], ['Familie', 0.12], ['Podcast', 0.1], ['Wäsche', 0.1], ['viel geschafft', 0.3], ['Sonnig', 0.4]]) if (rnd() < p) acts.push(a);
     const entry = (t) => ({ t, mood: pick(['Super', 'Gut', 'Gut', 'Gut', 'Neutral', 'Neutral', 'Schlecht', 'Furchtbar']), acts, scales: `Energie: ${1 + Math.floor(rnd() * 5)}`, title: '', note: rnd() < 0.35 ? pick(notes) : '' });

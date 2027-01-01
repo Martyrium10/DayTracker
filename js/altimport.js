@@ -10,8 +10,8 @@ import { COLL, hasContent } from './tracker.js';
 const nf = (n) => n.toLocaleString('de-DE');
 const ACTIONS = [
   ['sp', 'Eigene Spalte'], ['gef', 'Gefühl'], ['tag', 'Nur Tagesseite'],
-  ['auf:voll', 'Aufstehen: voll'], ['auf:halb', 'Aufstehen: halb'],
-  ['bett:voll', 'Ins Bett: voll'], ['bett:halb', 'Ins Bett: halb'],
+  ['auf:voll', 'Aufstehen: voll'], ['auf:halb', 'Aufstehen: halb'], ['auf:leer', 'Aufstehen: leer'],
+  ['bett:voll', 'Ins Bett: voll'], ['bett:halb', 'Ins Bett: halb'], ['bett:leer', 'Ins Bett: leer'],
   ['sq:gut', 'Schlaf: gut'], ['sq:mittel', 'Schlaf: mittel'], ['sq:schlecht', 'Schlaf: schlecht'],
 ];
 const monthText = (id) => new Date(Number(id.slice(0, 4)), Number(id.slice(5, 7)) - 1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
