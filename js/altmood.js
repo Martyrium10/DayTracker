@@ -109,7 +109,7 @@ export async function fileText(file) {
 }
 
 // ---------- Zuordnung ----------
-// Aktionen: 'tag' nur Tagesseite · 'gef' Gefühl · 'sp' eigene Spalte · 'sp:Name:voll|halb' gemeinsame Spalte
+// Aktionen: 'tag' nur Tagesseite · 'gef' Gefühl · 'sp' eigene Spalte · 'sp:Name' oder 'sp:Name:voll|halb' gemeinsame Spalte
 //           'auf:voll|halb' Aufstehen · 'bett:voll|halb' ins Bett · 'sq:gut|mittel|schlecht' Schlafqualität
 const MOODS = {
   5: ['super', 'fantastisch', 'toll', 'großartig', 'sehr gut', 'rad', 'great'],
@@ -179,6 +179,28 @@ export function fillMap(days, old = {}) {
     moods: { ...Object.fromEntries(n.moods.map(([m]) => [m, guessMood(m)])), ...(old.moods || {}) },
     acts: { ...Object.fromEntries(n.acts.map(([a]) => [a, known(a)?.action || 'sp'])), ...(old.acts || {}) },
   };
+}
+
+const ACTION = /^(tag|gef|auf:(voll|halb)|bett:(voll|halb)|sq:(gut|mittel|schlecht)|sp(:[^:|]{1,40}(:(voll|halb))?)?)$/;
+/** Woanders vorbereitete Zuordnung als Text: {"zuordnung":1,"acts":{"Stichwort":"Aktion"}}.
+ *  Gibt { acts, hits } zurück; hits = wie viele Bezeichnungen aus der Datei (known) damit zugeordnet sind. */
+export function readMapText(text, known) {
+  let given;
+  try {
+    given = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).acts;
+  } catch { /* unten gemeldet */ }
+  const valid = Object.entries(given || {}).filter(([, a]) => typeof a === 'string' && ACTION.test(a));
+  if (!valid.length) throw new Error('Das ist keine Zuordnung. Bitte den ganzen kopierten Text einfügen.');
+  const acts = Object.fromEntries(valid);
+  const low = Object.fromEntries(valid.map(([n, a]) => [n.toLowerCase(), a]));
+  let hits = 0;
+  for (const n of known) {
+    const a = acts[n] || low[n.toLowerCase()]; // genaue Schreibweise geht vor
+    if (!a) continue;
+    acts[n] = a;
+    hits++;
+  }
+  return { acts, hits };
 }
 
 /** Energie 1–5 aus der Spalte „scales“ („Energie: 3“, „Energie 3/5“), sonst null. */

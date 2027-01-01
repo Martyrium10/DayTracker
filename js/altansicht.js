@@ -10,7 +10,7 @@ import { thumbPair } from './fotos.js';
 import { demoOn } from './demo.js';
 
 const pad = (n) => String(n).padStart(2, '0');
-const MAX_COLS = 10; // mehr Tätigkeiten passen nicht in die Breite; der Rest zählt unter „Weitere“
+export const MAX_COLS = 12; // mehr Tätigkeiten passen nicht in die Breite; der Rest zählt unter „Weitere“
 const monthName = (ym, opt = { month: 'long' }) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1, 1).toLocaleDateString('de-DE', opt);
 const avg = (arr) => {
   const v = arr.filter((x) => x != null);

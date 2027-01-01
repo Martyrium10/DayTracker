@@ -1410,3 +1410,7 @@ button.sek-day:not(.has) { border-style: dashed; }
 .sync-log .sl-time { flex: none; width: 104px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sync-log li strong { font-weight: 500; }
 .sync-log li.bad strong { color: var(--danger); }
+#alt-paste { width: 100%; font: inherit; font-size: 0.9rem; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+#alt-overview { margin: 10px 0; }
+#alt-overview p { margin: 4px 0; }
+#alt-acts { padding-left: 14px; }

@@ -3,7 +3,8 @@
 
 import { h, msgLine, busy } from './ui.js';
 import { store } from './store.js';
-import { readMoodCSV, fileText, names, fillMap, realAlt, saveImport, saveMap, removeImport, energyOf, groupOf, GROUP_ORDER, UNKNOWN } from './altmood.js';
+import { readMoodCSV, fileText, names, fillMap, realAlt, saveImport, saveMap, removeImport, energyOf, groupOf, GROUP_ORDER, UNKNOWN, readMapText } from './altmood.js';
+import { MAX_COLS } from './altansicht.js';
 import { COLL, hasContent } from './tracker.js';
 
 const nf = (n) => n.toLocaleString('de-DE');
@@ -95,10 +96,45 @@ export function altImportCard() {
     const actRow = ([a, c]) => {
       const cur = map.acts[a];
       const [, col, state] = cur.split(':');
-      const special = cur.startsWith('sp:') ? [[cur, `Spalte „${col}“: ${state}`]] : [];
-      return line(a, c, select(cur, [...special, ...ACTIONS], `Zuordnung für ${a}`, (v) => (map.acts[a] = v)));
+      const special = cur.startsWith('sp:') ? [[cur, `Spalte „${col}“${state ? `: ${state}` : ''}`]] : [];
+      return line(a, c, select(cur, [...special, ...ACTIONS], `Zuordnung für ${a}`, (v) => {
+        map.acts[a] = v;
+        drawOverview();
+      }));
     };
+    // Kurzfassung: welche Stichworte zusammen eine Spalte ergeben
+    const overview = h('div', { id: 'alt-overview' });
+    const drawOverview = () => {
+      const by = new Map();
+      for (const [a] of n.acts) {
+        const [kind, name] = map.acts[a].split(':');
+        const key = { sp: name || a, gef: 'Gefühle', tag: 'Nur Tagesseite', auf: 'Aufstehen', bett: 'Ins Bett', sq: 'Schlaf' }[kind];
+        by.set(key, [...(by.get(key) || []), a]);
+      }
+      overview.replaceChildren(...[...by].map(([key, list]) => h('p', { class: 'small', 'data-col': key }, h('b', {}, key), list.length > 1 || list[0] !== key ? h('span', { class: 'muted' }, ` ${list.join(', ')}`) : null)));
+    };
+    const paste = h('textarea', { id: 'alt-paste', rows: '2', placeholder: 'Kopierte Zuordnung hier einfügen', 'aria-label': 'Zuordnung einfügen' });
+    const pasteMsg = msgLine();
+    paste.oninput = () => {
+      if (!paste.value.trim()) return pasteMsg.show('');
+      try {
+        const { acts, hits } = readMapText(paste.value, n.acts.map(([a]) => a));
+        Object.assign(map.acts, acts);
+        drawActs();
+        const rest = n.acts.filter(([a]) => !(a in acts)).map(([a]) => a);
+        pasteMsg.show(`Übernommen: ${nf(hits)} von ${nf(n.acts.length)} Stichworten.${rest.length ? ` Nicht dabei: ${rest.join(', ')}.` : ''}`, 'ok');
+      } catch (e) {
+        pasteMsg.show(e.message, 'error');
+      }
+    };
+    const actBox = h('div', { id: 'alt-acts' });
     const groups = [UNKNOWN, ...GROUP_ORDER.filter((g) => g !== UNKNOWN)].map((g) => [g, n.acts.filter(([a]) => groupOf(a) === g)]).filter(([, l]) => l.length);
+    const drawActs = () => {
+      actBox.replaceChildren(...groups.map(([g, list]) => h('details', { 'data-group': g },
+        h('summary', {}, g === UNKNOWN ? `Unbekannt, bitte prüfen (${list.length})` : `${g} (${list.length})`), h('div', { class: 'alt-rows' }, list.map(actRow)))));
+      drawOverview();
+    };
+    drawActs();
     save.onclick = () => busy(save, msg, async () => {
       if (stored) await saveMap(map);
       else await saveImport(data.days, map);
@@ -114,9 +150,10 @@ export function altImportCard() {
         : `Energie bei ${nf(scales.length)} Einträgen erkannt.`) : null,
       h('h4', {}, 'Stimmung'), h('div', { class: 'alt-rows', id: 'alt-moods' }, moodRows),
       n.acts.length ? h('h4', {}, 'Aktivitäten') : null,
-      n.acts.length ? h('p', { class: 'small muted' }, 'Im Monat stehen höchstens 10 Spalten, die häufigsten zuerst. Alles andere steht auf der Tagesseite.') : null,
-      h('div', { id: 'alt-acts' }, groups.map(([g, list]) => h('details', { open: g === UNKNOWN, 'data-group': g },
-        h('summary', {}, g === UNKNOWN ? `Unbekannt, bitte prüfen (${list.length})` : `${g} (${list.length})`), h('div', { class: 'alt-rows' }, list.map(actRow))))),
+      n.acts.length ? h('div', {},
+        h('p', { class: 'small muted' }, `Im Monat stehen höchstens ${MAX_COLS} Spalten, die häufigsten zuerst. Alles andere steht auf der Tagesseite.`),
+        paste, pasteMsg, overview,
+        h('details', { id: 'alt-single' }, h('summary', {}, 'Stichworte einzeln ändern'), actBox)) : null,
       hint,
       h('div', { class: 'row' }, save, h('button', { class: 'btn', type: 'button', id: 'alt-cancel', onclick: () => {
         msg.show('');
