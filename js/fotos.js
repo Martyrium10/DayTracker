@@ -389,10 +389,10 @@ async function startImport() {
       },
     });
     impUpdate({ state: imp.signal.stop && st.done < st.total ? 'stopped' : 'done' });
-    sync.syncNow({ quiet: true });
+    sync.syncNow({ quiet: true, why: 'Foto-Import' });
   } catch (e) {
     impUpdate({ state: e instanceof drive.AuthError ? 'auth' : 'error', error: e.message });
-    sync.syncNow({ quiet: true });
+    sync.syncNow({ quiet: true, why: 'Foto-Import' });
   }
 }
 

@@ -84,7 +84,7 @@ export async function loadEvents(from, to) {
   try {
     return { events: await gcal.events(from, to), status };
   } catch (e) {
-    return { events: last(), status: e instanceof gcal.CalAuthError ? 'auth' : 'error', error: e.message };
+    return { events: last(), status: e instanceof gcal.CalAuthError ? 'auth' : e instanceof gcal.CalManualError ? 'manual' : 'error', error: e.message };
   }
 }
 

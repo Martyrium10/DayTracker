@@ -11,6 +11,7 @@
 import { store, keyring, onChange } from './store.js';
 import { blobs, meta } from './db.js';
 import { encryptBytes, decryptBytes, randomId } from './crypto.js';
+import { autoOn } from './auto.js';
 import * as drive from './drive.js';
 import { placeName } from './ort.js';
 
@@ -252,7 +253,7 @@ export async function savePhoto({ day, takenAt = new Date().toISOString(), src =
   const id = (src === 'kamera' ? 'k-' : 'g-') + randomId();
   await editPending((list) => [...list, { id, data }]);
   changed();
-  preparePending().then(uploadPending).catch((e) => console.warn('Foto wird später fertig gespeichert', e));
+  preparePending().then(() => autoOn() && uploadPending()).catch((e) => console.warn('Foto wird später fertig gespeichert', e));
   if (data.placeQ) resolvePlaces();
   return id;
 }

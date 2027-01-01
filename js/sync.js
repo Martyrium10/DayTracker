@@ -8,12 +8,15 @@ import * as drive from './drive.js';
 import { meta } from './db.js';
 import { store, keyring, onChange } from './store.js';
 import { encryptJSON, decryptJSON } from './crypto.js';
+import { autoOn } from './auto.js';
+import { log } from './synclog.js';
 
 const KEYS_FILE = 'dt-keys.json';
 const collFile = (c) => `dt-c-${c}.json`;
 const DEBOUNCE_MS = 3000;
 
-const state = { status: 'off', message: '', lastSync: null, busy: false };
+// status: off (nicht verbunden), manual (nur per Klick, wartet), busy, ok, auth (Anmeldung nötig), error
+const state = { status: 'off', message: '', lastSync: null, busy: false, pending: false };
 const listeners = new Set();
 let timer = null;
 const changedDuringSync = new Set();
@@ -42,19 +45,31 @@ export function initSync() {
     if (m.connected) schedule();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') syncNow({ quiet: true });
+    if (document.visibilityState === 'visible') autoSync('Zurückgekehrt');
   });
   getSyncMeta().then((m) => {
     state.lastSync = m.lastSync;
     if (!drive.configured()) setState({ status: 'off', message: 'Abgleich nicht eingerichtet' });
     else if (!m.connected) setState({ status: 'off', message: 'Nicht mit Google verbunden' });
-    else syncNow({ quiet: true });
+    else autoSync('Geöffnet');
   });
 }
 
+/** Abgleich von selbst (why = Auslöser fürs Protokoll). Ist die Automatik aus, nur anzeigen, ob Änderungen auf einen Klick warten. */
+export async function autoSync(why) {
+  if (autoOn()) return syncNow({ quiet: true, why });
+  const m = await getSyncMeta();
+  if (!drive.configured() || !m.connected || state.busy || state.status === 'error') return;
+  const pending = m.dirty.length > 0;
+  setState({ status: 'manual', pending, message: pending ? 'Änderungen warten auf den Abgleich' : 'Nur per Klick', lastSync: m.lastSync });
+}
+
+/** Gibt es lokale Änderungen, die noch nicht hochgeladen sind? */
+export const hasPending = async () => (await getSyncMeta()).dirty.length > 0;
+
 function schedule() {
   clearTimeout(timer);
-  timer = setTimeout(() => syncNow({ quiet: true }), DEBOUNCE_MS);
+  timer = setTimeout(() => autoSync('Änderung'), autoOn() ? DEBOUNCE_MS : 0);
 }
 
 export async function isConnected() {
@@ -76,7 +91,7 @@ export async function connect() {
   m.dirty = [...new Set([...m.dirty, ...(await store.collections())])];
   m.keysSyncedAt = null;
   await saveSyncMeta(m);
-  return syncNow();
+  return syncNow({ why: 'Verbunden' });
 }
 
 export async function disconnect() {
@@ -106,11 +121,11 @@ function merge(local, remote) {
     }
   }
   const remoteById = new Map(remote.map((r) => [r.id, r]));
-  const remoteBehind = [...byId.values()].some((r) => {
+  const behind = [...byId.values()].filter((r) => {
     const x = remoteById.get(r.id);
     return !x || x.updatedAt < r.updatedAt;
-  });
-  return { merged: [...byId.values()], toLocal, remoteBehind };
+  }).length;
+  return { merged: [...byId.values()], toLocal, behind };
 }
 
 async function syncKeys(files, m) {
@@ -147,17 +162,26 @@ async function finishMeta(m) {
   changedDuringSync.clear();
 }
 
-/** Einen kompletten Abgleich durchführen. */
-export async function syncNow({ quiet = false } = {}) {
-  if (state.busy) return;
-  const m = await getSyncMeta();
+let running = null;
+/** Einen kompletten Abgleich durchführen. Läuft schon einer, wird auf diesen gewartet. */
+export function syncNow(opts) {
+  running ||= run(opts).finally(() => (running = null));
+  return running;
+}
+
+async function run({ quiet = false, why = 'Klick' } = {}) {
+  let m = await getSyncMeta();
   if (!drive.configured() || !m.connected || !keyring.key) return;
   if (!drive.hasToken() && !(await drive.trySilent())) {
+    log('Daten', why, false, 'Anmeldung nötig');
     setState({ status: 'auth', message: 'Für den Abgleich bei Google anmelden' });
     return;
   }
-  setState({ busy: true, status: 'busy', message: 'Gleiche ab …' });
   changedDuringSync.clear();
+  setState({ busy: true, status: 'busy', message: 'Gleiche ab …' });
+  m = await getSyncMeta(); // neu lesen: Während der Anmeldung kann sich etwas geändert haben
+  let got = 0;
+  let sent = 0;
   try {
     const files = await drive.listFiles();
     await syncKeys(files, m);
@@ -175,12 +199,14 @@ export async function syncNow({ quiet = false } = {}) {
       let remote = [];
       if (info) remote = (await decryptJSON(keyring.key, await drive.readFile(info.id))).records || [];
       const local = await store.dump(coll);
-      const { merged, toLocal, remoteBehind } = merge(local, remote);
+      const { merged, toLocal, behind } = merge(local, remote);
       await store.apply(coll, toLocal);
-      if (remoteBehind || !info) {
+      got += toLocal.length;
+      if (behind || !info) {
         const box = await encryptJSON(keyring.key, { records: merged });
         const r = await drive.writeFile(name, { v: 1, ...box }, info && info.id);
         m.known[name] = r.modifiedTime;
+        sent += behind;
       } else {
         m.known[name] = info.modifiedTime;
       }
@@ -188,10 +214,12 @@ export async function syncNow({ quiet = false } = {}) {
     }
     m.lastSync = Date.now();
     await finishMeta(m);
+    log('Daten', why, true, [got && `${got} geholt`, sent && `${sent} hochgeladen`].filter(Boolean).join(', ') || 'nichts Neues');
     setState({ busy: false, status: 'ok', message: 'Abgeglichen', lastSync: m.lastSync });
   } catch (e) {
     await finishMeta(m);
     const auth = e instanceof drive.AuthError;
+    log('Daten', why, false, auth ? 'Anmeldung nötig' : navigator.onLine ? e.message : 'kein Internet');
     setState({ busy: false, status: auth ? 'auth' : 'error', message: e.message });
     if (!quiet && !auth) throw e;
   }

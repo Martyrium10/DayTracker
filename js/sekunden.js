@@ -9,6 +9,7 @@
 import { store, onChange } from './store.js';
 import { blobs, meta } from './db.js';
 import { randomId } from './crypto.js';
+import { autoOn } from './auto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
 import { fileBytes, keepLocal, single } from './photos.js';
@@ -26,8 +27,6 @@ const isLocal = (id) => id?.startsWith('local:');
 const dropLocal = async (d) => {
   for (const id of [d?.raw?.o, ...FILES.map((k) => d?.[k])]) if (isLocal(id)) await blobs.del(id);
 };
-/** Hochladen ohne Klick erlaubt? (Schalter „Automatisch abgleichen“ in den Einstellungen) */
-const autoUpload = () => localStorage.getItem('dt_autoSync') !== 'aus';
 
 let cache = null;
 const changed = () => {
@@ -79,7 +78,7 @@ async function keepMade(made) {
   return out;
 }
 
-const goOn = () => prepareSeconds().then(() => autoUpload() && uploadSeconds()).catch((e) => console.warn('Sekunde wird später fertig gespeichert', e));
+const goOn = () => prepareSeconds().then(() => autoOn() && uploadSeconds()).catch((e) => console.warn('Sekunde wird später fertig gespeichert', e));
 
 /** Sekunde ab start aus einem Video speichern. Fertig, sobald die Aufnahme sicher auf dem Gerät liegt. */
 export async function saveSecond({ day, blob, start, src, onProgress }) {
