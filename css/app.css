@@ -1402,6 +1402,8 @@ button.sek-day:not(.has) { border-style: dashed; }
 .film-video { display: block; max-width: 100%; max-height: 70vh; aspect-ratio: 9 / 16; margin: 0 auto 12px; border-radius: 12px; background: #000; }
 .film-video[hidden], .film-card [hidden] { display: none; }
 .film-card { margin-bottom: 18px; }
+.sek-mode { margin-bottom: 14px; }
+.sek-mode a { min-width: 92px; text-align: center; }
 
 /* Protokoll der Abgleiche (Einstellungen → Sync) */
 #log-card summary { cursor: pointer; color: var(--accent); }
