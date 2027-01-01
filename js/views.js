@@ -20,8 +20,9 @@ import * as gcal from './gcal.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
-import { syncAll } from './autosync.js';
+import { syncAll, signInInfo, expireSignIn, onOverall } from './autosync.js';
 import { autoOn, setAuto } from './auto.js';
+import { entries, LOG_EVENT } from './synclog.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
 import * as widget from './widget.js';
@@ -80,7 +81,7 @@ function settingCards(id, onLock) {
     case 'hinweise':
       return [isApp() ? notifyCard() : null, eveningCard(), isApp() ? photoRemindCard() : null, isApp() ? ongoingCard() : null];
     case 'sync':
-      return [autoCard(), syncCard(), calendarCard(), isApp() ? null : importCard()];
+      return [autoCard(), syncCard(), calendarCard(), logCard(), isApp() ? null : importCard()];
     case 'sicherheit':
       return [passwordCard(), deviceCard(onLock)];
     case 'sonstiges':
@@ -188,10 +189,58 @@ function autoCard() {
     fill();
   };
   fill();
-  return h('div', { class: 'card', id: 'auto-card' },
+  const info = h('p', { class: 'small', id: 'auth-info' });
+  const test = h('button', { class: 'btn small', type: 'button', id: 'auth-expire', onclick: expireSignIn }, 'Anmeldung ablaufen lassen');
+  const testBox = h('div', {}, h('div', { class: 'row' }, test),
+    h('p', { class: 'small muted' }, isApp()
+      ? 'Zum Testen: App danach schließen und neu öffnen, sie muss sich selbst wieder anmelden.'
+      : 'Zum Testen: tut so, als wäre die Stunde um. Mit Automatik holt der nächste Klick die Anmeldung zurück.'));
+  const clock = (ts) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const fillInfo = () => {
+    const s = signInInfo();
+    info.hidden = testBox.hidden = !s.on;
+    info.textContent = 'Google-Anmeldung: ' + (s.until ? `gültig bis ${clock(s.until)}`
+      : s.pausedUntil ? `abgelaufen, pausiert bis ${clock(s.pausedUntil)} (Google-Fenster geschlossen). Der Knopf oben geht sofort.`
+      : !autoOn() ? 'abgelaufen, der Knopf oben meldet wieder an'
+      : isApp() ? 'abgelaufen, erneuert sich beim nächsten Abgleich' : 'abgelaufen, der nächste Klick meldet wieder an');
+  };
+  fillInfo();
+  let shown = false;
+  const unsub = onOverall(() => {
+    if (!card.isConnected && shown) return unsub();
+    shown ||= card.isConnected;
+    fillInfo();
+  });
+  const card = h('div', { class: 'card', id: 'auto-card' },
     h('h3', {}, 'Automatik'),
     h('label', { class: 'check', for: 'auto-sync' }, auto, isApp() ? 'Automatisch anmelden und abgleichen' : 'Automatisch anmelden und abgleichen (Daten und Google-Kalender)'),
-    text);
+    text, info, testBox);
+  return card;
+}
+
+/** Was wann abgeglichen wurde und woran es lag, wenn nicht. Neueste zuerst. */
+function logCard() {
+  const list = h('ul', { class: 'sync-log', id: 'sync-log' });
+  const fill = () => {
+    const all = entries().reverse();
+    list.replaceChildren(...(all.length ? all.map((e) => h('li', { class: e.ok ? 'ok' : 'bad' },
+      h('span', { class: 'sl-time' }, formatTime(e.t)),
+      h('span', {}, h('strong', {}, `${e.what}: ${e.text}`),
+        h('span', { class: 'muted' }, ` · ${e.why}${e.n > 1 ? ` · ${e.n}× seit ${formatTime(e.since)}` : ''}`)))) : [h('li', { class: 'muted' }, 'Noch keine Einträge.')]));
+  };
+  const card = h('div', { class: 'card', id: 'log-card' },
+    h('h3', {}, 'Protokoll'),
+    h('p', { class: 'small muted' }, 'Die letzten 100 Abgleiche und Anmeldungen mit Auslöser und Ergebnis. Bleibt auf diesem Gerät, enthält keine Inhalte.'),
+    h('details', {}, h('summary', {}, 'Anzeigen'), list));
+  let shown = false;
+  const update = () => {
+    if (!card.isConnected && shown) return window.removeEventListener(LOG_EVENT, update);
+    shown ||= card.isConnected;
+    fill();
+  };
+  fill();
+  window.addEventListener(LOG_EVENT, update);
+  return card;
 }
 
 function syncCard() {

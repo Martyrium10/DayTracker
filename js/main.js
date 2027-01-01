@@ -74,11 +74,11 @@ function syncPill() {
   const pill = h('button', { class: 'sync-pill', id: 'sync-pill', type: 'button' });
   const line = (name, x) => x && `${name}: ${formatTime(x.last)}${x.text ? ` (${x.text})` : ''}`;
   const update = (st) => {
-    pill.className = `sync-pill ${st.status}` + (st.pending ? ' pending' : '');
+    pill.className = `sync-pill ${st.status}` + (st.pending ? ' pending' : '') + (st.stale ? ' stale' : '');
     const label = { ok: 'Abgeglichen', busy: 'Abgleich …', error: 'Fehler', auth: 'Anmelden', off: 'Nur lokal', manual: st.pending ? 'Abgleichen' : 'Zuletzt' }[st.status];
     const time = st.last && st.status !== 'busy' ? shortTime(st.last) : '';
     pill.replaceChildren(h('span', { class: 'pill-label' }, label), ...(time ? [' ', h('span', { class: 'pill-time' }, time)] : []));
-    pill.title = [line('Daten', st.drive), line('Google-Kalender', st.cal), st.status === 'off' ? 'Nicht mit Google verbunden' : 'Klicken gleicht alles ab'].filter(Boolean).join('\n');
+    pill.title = [st.stale ? 'Seit über 24 Stunden nicht alles abgeglichen' : '', line('Daten', st.drive), line('Google-Kalender', st.cal), st.status === 'off' ? 'Nicht mit Google verbunden' : 'Klicken gleicht alles ab'].filter(Boolean).join('\n');
   };
   update(overall());
   const unsub = onOverall((st) => (pill.isConnected ? update(st) : unsub()));

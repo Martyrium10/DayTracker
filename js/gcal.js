@@ -10,6 +10,7 @@ import { GOOGLE_CLIENT_ID } from './config.js';
 import { loadGis, withPopup, setPartner, usesToken } from './drive.js';
 import { isApp, plugin } from './native.js';
 import { autoOn } from './auto.js';
+import { log } from './synclog.js';
 
 const Cal = () => plugin('Calendar');
 
@@ -59,20 +60,25 @@ setPartner({
   wanted: (driveAccount) => isOn() && !!driveAccount && account(driveAccount) === account(localStorage.getItem(HINT_KEY)),
   save: (token, seconds) => {
     saveToken(token, seconds);
-    refresh();
+    refresh('Anmeldung');
   },
 });
 
 /** Termine von heute neu holen und offene Seiten benachrichtigen, die dann ihren Zeitraum neu laden. */
-export async function refresh() {
+export async function refresh(why = 'Klick') {
   if (!isOn()) return;
   released = true;
   cache.forEach((c) => (c.at = 0));
   calendarsCache = null;
   if (hasToken()) {
     const now = new Date();
-    await events(isoDay(now), isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))).catch(() => {}); // Fehler steht in info()
-  }
+    try {
+      const list = await events(isoDay(now), isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)));
+      log('Kalender', why, true, `${list.length} ${list.length === 1 ? 'Termin' : 'Termine'} heute`);
+    } catch (e) {
+      log('Kalender', why, false, e instanceof CalAuthError ? 'Anmeldung nötig' : navigator.onLine ? e.message : 'kein Internet');
+    }
+  } else log('Kalender', why, false, 'Anmeldung nötig');
   window.dispatchEvent(new Event(EVENTS_EVENT));
 }
 
@@ -87,6 +93,10 @@ export const lastEvents = (from, to) => cache.get(`${from}|${to}`)?.events || []
 
 // App: Erlaubnis fehlt erst beim Lesen auf (dann Status „auth“).
 export const hasToken = () => isApp() || !!savedToken();
+
+/** Bis wann die Anmeldung im Browser noch benutzt wird (ms), null = abgelaufen. */
+export const tokenUntil = () => (savedToken() ? JSON.parse(localStorage.getItem(TOKEN_KEY)).exp - 60000 : null);
+export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
 /** Status für die Anzeige: off (nicht verbunden), auth (Anmeldung abgelaufen), ok. */
 export const status = () => (!isOn() ? 'off' : hasToken() ? 'ok' : 'auth');
@@ -124,7 +134,7 @@ async function doConnect({ consent = false } = {}) {
   });
   localStorage.setItem(ON_KEY, '1');
   cache.clear();
-  await refresh();
+  await refresh('Anmeldung');
 }
 
 async function connectDevice() {
