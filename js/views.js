@@ -451,7 +451,7 @@ function photoRemindCard() {
   show();
   return h('div', { class: 'card', id: 'photo-remind-card' },
     h('h3', {}, 'Tagesfoto-Erinnerung'),
-    h('p', { class: 'small muted' }, 'Eine Benachrichtigung pro Tag, solange es noch kein Tagesfoto gibt. Bei „zufällig“ ist die Uhrzeit jeden Tag anders. Gilt pro Gerät.'),
+    h('p', { class: 'small muted' }, 'Eine Benachrichtigung pro Tag, solange Tagesfoto oder Sekunde des Tages fehlen. Bei „zufällig“ ist die Uhrzeit jeden Tag anders. Gilt pro Gerät.'),
     h('div', { class: 'row' }, h('label', { class: 'check', for: 'pr-on' }, on, h('span', {}, 'Erinnern')), mode, at, range));
 }
 

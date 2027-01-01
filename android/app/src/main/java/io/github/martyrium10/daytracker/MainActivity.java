@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(DayWidgetPlugin.class); // eigener Baustein: Widgets + Tagesübersicht
         registerPlugin(AppSymbolPlugin.class); // eigener Baustein: App-Symbol wechseln
         registerPlugin(SleepUsagePlugin.class); // eigener Baustein: Handynutzung für Schlaf-Vorschläge
+        registerPlugin(FilmSaverPlugin.class); // eigener Baustein: Jahresfilm in die Galerie speichern
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

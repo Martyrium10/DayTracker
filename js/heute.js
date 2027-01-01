@@ -17,6 +17,7 @@ import { loadLayouts, currentKind, narrow } from './heuteordnung.js';
 import { demoNight } from './demo.js';
 import { dayNoteOn } from './todos.js';
 import { photoCard } from './fotos.js';
+import { secondCard } from './filmseite.js';
 import { suggestNight, setSuggestOn, openUsageSettings, whenVisible } from './schlaf.js';
 import {
   isDemo, demoTags, getPlan, savePlan, getDay, updateDay, getTasks, saveTask, loadEvents,
@@ -96,7 +97,7 @@ function todayPage(day) {
   // --- Karten in der eingestellten Anordnung (Einstellungen → Heute) ---
   const makeCard = {
     goals: goalsCard, todos: todosCard, schedule: scheduleCard, habits: habitsCard, minis: () => minis,
-    mood: () => momentCard('mood'), energy: () => momentCard('energy'), photo: () => photoCard(day),
+    mood: () => momentCard('mood'), energy: () => momentCard('energy'), photo: () => photoCard(day), sekunde: () => secondCard(day),
   };
   const grid = h('div', { class: 'today-grid' });
   let cards = {}; // seit dem letzten Zeichnen gebaute Karten

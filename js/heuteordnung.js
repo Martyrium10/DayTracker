@@ -10,22 +10,27 @@ import { dragRow } from './reihenfolge.js';
 const COLL = 'heute';
 const CARDS = {
   goals: 'Hauptziele', todos: 'To-dos', schedule: 'Zeitplan', habits: 'Gewohnheiten',
-  minis: 'Routinen', mood: 'Momentstimmung', energy: 'Momentenergie', photo: 'Tagesfoto',
+  minis: 'Routinen', mood: 'Momentstimmung', energy: 'Momentenergie', photo: 'Tagesfoto', sekunde: 'Sekunde des Tages',
 };
 const DEFAULTS = {
-  handy: [['minis', 'photo', 'goals', 'todos', 'schedule', 'habits', 'mood', 'energy']],
-  pc: [['schedule'], ['goals', 'todos', 'habits', 'minis', 'mood', 'energy', 'photo']],
+  handy: [['minis', 'photo', 'sekunde', 'goals', 'todos', 'schedule', 'habits', 'mood', 'energy']],
+  pc: [['schedule'], ['goals', 'todos', 'habits', 'minis', 'mood', 'energy', 'photo', 'sekunde']],
 };
 
 /** Schmale Ansicht (eine Spalte)? Gleiche Grenze wie in css/app.css. */
 export const narrow = matchMedia('(max-width: 820px)');
 export const currentKind = () => (narrow.matches ? 'handy' : 'pc');
 
-/** Gespeichertes prüfen: Unbekanntes und Doppeltes weg, neue Karten ans Ende ihrer Standardspalte. */
+/** Gespeichertes prüfen: Unbekanntes und Doppeltes weg, neue Karten hinter ihre Nachbarin aus dem Standard, sonst ans Ende der Spalte. */
 function clean(kind, saved) {
   const seen = new Set();
   const cols = DEFAULTS[kind].map((def, i) => (saved?.cols?.[i] || (saved ? [] : def)).filter((id) => CARDS[id] && !seen.has(id) && seen.add(id)));
-  DEFAULTS[kind].forEach((def, i) => cols[i].push(...def.filter((id) => !seen.has(id))));
+  DEFAULTS[kind].forEach((def, i) => def.forEach((id, k) => {
+    if (seen.has(id)) return;
+    const col = cols.find((c) => c.includes(def[k - 1]));
+    if (col) col.splice(col.indexOf(def[k - 1]) + 1, 0, id);
+    else cols[i].push(id);
+  }));
   return { cols, hidden: (saved?.hidden || []).filter((id) => CARDS[id]) };
 }
 

@@ -1,5 +1,6 @@
 // Foto-Kalender (Reiter „Fotos“), Großansicht, „An diesem Tag“ und der BeReal-Import
-// in den Einstellungen. Adressen: #fotos, #fotos/JJJJ-MM (zum Monat), #fotos/JJJJ-MM-TT (Großansicht).
+// in den Einstellungen. Adressen: #fotos, #fotos/JJJJ-MM (zum Monat), #fotos/JJJJ-MM-TT (Großansicht),
+// #fotos/film/JJJJ (Jahresfilm, js/filmseite.js).
 
 import { h, msgLine } from './ui.js';
 import { allPhotos, photosByDay, photosOf, onThisDay, fileUrl, PHOTO_COLL } from './photos.js';
@@ -9,6 +10,7 @@ import { logicalToday, parseDay, validDay } from './plan.js';
 import { openCamera, galleryForm } from './kamera.js';
 import { uploadPending, deletePhoto, updatePhoto, resolvePlaces } from './photos.js';
 import { placeText } from './ort.js';
+import { filmView, recordSecond, filmLink } from './filmseite.js';
 import * as drive from './drive.js';
 import * as sync from './sync.js';
 
@@ -61,18 +63,20 @@ export function thumbPair(p, { count = 0 } = {}) {
 
 // ---------- Reiter Fotos ----------
 export function fotosView(args = []) {
+  if (args[0] === 'film') return filmView(args[1]);
   const root = h('section', { class: 'fotos', id: 'fotos' });
   const body = h('div', {}, h('p', { class: 'muted' }, 'Lade …'));
   root.append(body);
   const arg = args[0] || '';
   if (arg === 'neu') setTimeout(() => openCamera({ onSaved: () => (location.hash = '#heute') }));
+  if (arg === 'filmen') setTimeout(() => recordSecond(logicalToday(), () => (location.hash = '#heute')));
 
   (async () => {
     const [byDay, list] = await Promise.all([photosByDay(), allPhotos()]);
     const days = Object.keys(byDay).sort();
     if (!days.length) {
       body.replaceChildren(
-        h('h2', {}, 'SeiEcht'),
+        h('div', { class: 'thead' }, h('h2', {}, 'SeiEcht'), filmLink()),
         h('div', { class: 'card placeholder', id: 'fotos-empty' },
           h('p', {}, 'Noch keine Fotos.'),
           h('p', { class: 'small' }, 'Alte BeReals holst du unter ', h('a', { href: '#einstellungen/sync' }, 'Einstellungen → Sync → BeReal importieren'), ' (am PC).')));
@@ -93,7 +97,7 @@ export function fotosView(args = []) {
     body.replaceChildren(
       h('div', { class: 'thead' },
         h('h2', {}, 'SeiEcht', h('span', { class: 'day-sub', id: 'fotos-count' }, `${nf(list.length)} Aufnahmen an ${nf(days.length)} Tagen`)),
-        h('div', { class: 'row tight ph-years' }, years.map((y) =>
+        h('div', { class: 'row tight ph-years' }, filmLink(), years.map((y) =>
           h('button', { class: 'btn small', type: 'button', onclick: () => root.querySelector(`[data-year="${y}"]`)?.scrollIntoView({ behavior: 'smooth' }) }, y)))),
       memory,
       h('div', { class: 'ph-months' }, months.map((ym, i) => monthBlock(ym, byDay, days, today, i === 0 || months[i - 1].slice(0, 4) !== ym.slice(0, 4)))));

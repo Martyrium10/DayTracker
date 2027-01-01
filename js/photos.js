@@ -105,18 +105,23 @@ function pump() {
   }
 }
 
+/** Entschlüsselter Inhalt einer Datei; lädt bei Bedarf aus Drive und behält sie verschlüsselt auf dem Gerät. */
+export async function fileBytes(id) {
+  let enc = await blobs.get(id);
+  if (!enc) {
+    enc = await drive.downloadBytes(id);
+    await blobs.set(id, enc);
+  }
+  return decryptBytes(keyring.key, enc);
+}
+
 /** Objekt-URL für eine Datei (Vorschau oder Original). Lädt bei Bedarf aus Drive. */
 export function fileUrl(id, mime = 'image/webp') {
   if (!id) return Promise.resolve(null);
   if (urls.has(id)) return Promise.resolve(urls.get(id));
   if (pending.has(id)) return pending.get(id);
   const p = limited(async () => {
-    let enc = await blobs.get(id);
-    if (!enc) {
-      enc = await drive.downloadBytes(id);
-      await blobs.set(id, enc);
-    }
-    const plain = await decryptBytes(keyring.key, enc);
+    const plain = await fileBytes(id);
     const url = URL.createObjectURL(new Blob([plain], { type: mime }));
     urls.set(id, url);
     return url;
@@ -202,14 +207,15 @@ const getPending = async () => (await meta.get(PENDING_KEY)) || [];
 const editPending = (fn) => meta.update(PENDING_KEY, (list) => fn(list || []));
 const isRaw = (item) => SIDES.some((s) => item.data[s]?.raw);
 
-async function keepLocal(bytes) {
+/** Bytes verschlüsselt auf dem Gerät ablegen, bis sie hochgeladen sind. Gibt „local:…“ zurück. */
+export async function keepLocal(bytes) {
   const key = 'local:' + randomId();
   await blobs.set(key, (await encryptBytes(keyring.key, bytes)).buffer);
   return key;
 }
 
 /** Läuft nie doppelt; ein Aufruf währenddessen startet danach noch einen Durchgang. */
-function single(fn) {
+export function single(fn) {
   let running = null;
   let again = false;
   const run = () => {
