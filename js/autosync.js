@@ -17,6 +17,7 @@ import { demoOn } from './demo.js';
 import { autoOn, AUTO_EVENT } from './auto.js';
 import { log } from './synclog.js';
 import { uploadPending, resolvePlaces } from './photos.js';
+import { uploadSeconds } from './sekunden.js';
 
 const PAUSE_MS = 30 * 60e3; // Fenster geschlossen oder abgelehnt: so lange nicht mehr von selbst fragen
 const RETRY_MS = 5 * 60e3; // nach einem Fehler (z. B. kein Netz)
@@ -120,8 +121,8 @@ export async function syncAll() {
 async function syncDrive() {
   await sync.syncNow();
   if (autoOn() || sync.syncState().status !== 'ok') return;
-  // Ohne Automatik muss ein Klick reichen: wartende Fotos mitnehmen und deren Einträge gleich hochladen.
-  await Promise.all([uploadPending(), resolvePlaces()]);
+  // Ohne Automatik muss ein Klick reichen: wartende Fotos und Sekunden mitnehmen und deren Einträge gleich hochladen.
+  await Promise.all([uploadPending(), uploadSeconds(), resolvePlaces()]);
   if (await sync.hasPending()) await sync.syncNow();
 }
 
