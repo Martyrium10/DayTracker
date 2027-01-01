@@ -16,6 +16,8 @@ import { demoOn } from './demo.js';
 import { demoTags } from './plan.js';
 import { loadMini, miniShare, miniDot } from './mini.js';
 import { monthQuota, miniMonth } from './minimonat.js';
+import { monthIndex, gapAround, gapPage, gapTitle, yearStrip, oldMonth, oldDay, importBadge } from './altansicht.js';
+import { DEMO_RANGE } from './altmood.js';
 
 export const COLL = 'tag';
 export const RATING_COLL = 'bewertung'; // Wochen-/Monatsbewertung, ID „W-2026-50“ bzw. „M-2026-12“
@@ -77,7 +79,7 @@ export function points(day, dayId) {
   const sum = habitsFor(dayId).reduce((s, hb) => s + ({ voll: 1, halb: 0.5 }[day?.habits?.[hb.id]] || 0), 0);
   return Math.min(MAX, sum);
 }
-const hasContent = (d) =>
+export const hasContent = (d) =>
   !!d && (Object.values(d.habits || {}).some(Boolean) || d.wake || d.sleep || d.sleepQ || d.mood != null || d.energy != null || d.text?.trim() || d.desc?.trim() || d.moments?.length || d.emoments?.length);
 
 export const fmt1 = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -404,7 +406,14 @@ export function dayPage(dayId, opts = {}) {
     data = normalize(rec);
     prevSleep = (await get(addDays(dayId, -1)))?.sleep || '';
     savedJSON = JSON.stringify(data);
+    const old = embed ? null : await oldDay(dayId); // Einträge aus der alten Mood-App
+    if (old && !hasContent(data)) {
+      body.replaceChildren(old);
+      if (!demoStore) body.append(trackerPhotos(dayId));
+      return;
+    }
     fill();
+    if (old) body.append(old);
   };
   load();
 
@@ -446,11 +455,22 @@ function monthPage(ym) {
   const body = h('div', { class: 'pbody' }, h('p', { class: 'pmuted' }, 'Lade …'));
   paper.append(body, h('p', { class: 'pmuted small rotate-hint' }, 'Tipp: Handy quer halten oder die Tabelle seitlich wischen.'));
 
+  const strip = h('div', { id: 'year-strip-slot' });
+  paper.querySelector('.ptools').after(strip);
+  let gapped = false;
+
   const load = async () => {
     const demo = demoOn(); // Beispieldaten (Schalter in den Einstellungen)
     let byDay, ratings;
+    let own = {}; // alle eigenen Tage mit Inhalt, für Jahresleiste und Pausen
     if (demo) {
-      ({ byDay, ratings } = demoMonth(ym, daysIn));
+      // Beispiel für alte Daten: Januar bis Juli 2026 importiert, dann Pause bis November
+      const noOwn = (id) => id >= DEMO_RANGE[0] && id < '2026-12';
+      for (let i = 1; i <= 12; i++) {
+        const id = `${y}-${pad(i)}`;
+        if (!noOwn(id)) own[`${id}-15`] = demoMonth(id, 28).byDay[`${id}-15`];
+      }
+      ({ byDay, ratings } = noOwn(ym) ? { byDay: {}, ratings: {} } : demoMonth(ym, daysIn));
       // Mit den Beispieldaten von Heute und Tagesseite abgleichen: dort Geänderte gewinnen,
       // Monatsdaten bis heute dorthin übernehmen, damit ein angeklickter Tag dasselbe zeigt.
       const tags = demoTags();
@@ -461,9 +481,35 @@ function monthPage(ym) {
     }
     else {
       const before = addDays(`${ym}-01`, -1); // letzter Tag des Vormonats, für die Schlafdauer am 1.
-      const recs = (await store.list(COLL)).filter((r) => r.id.startsWith(ym + '-') || r.id === before);
+      const all = await store.list(COLL);
+      own = Object.fromEntries(all.filter((r) => hasContent(r.data)).map((r) => [r.id, normalize(r.data)]));
+      const recs = all.filter((r) => r.id.startsWith(ym + '-') || r.id === before);
       byDay = Object.fromEntries(recs.map((r) => [r.id, normalize(r.data)]));
       ratings = Object.fromEntries((await store.list(RATING_COLL)).map((r) => [r.id, r.data?.v || '']));
+    }
+    const index = await monthIndex(own);
+    if (demo && y === 2026) index['2026-12'] ||= { old: false, mood: null };
+    strip.replaceChildren(yearStrip(index, ym));
+    const gap = ym < today().slice(0, 7) ? gapAround(index, ym) : null;
+    if (gap) {
+      const [name, yy] = gapTitle(gap);
+      paper.querySelector('.month-title').replaceChildren(h('span', { class: 'accent' }, name), ' ', h('span', {}, yy));
+      paper.querySelector('.month-title').classList.add('gap-head');
+      paper.querySelector('#prev-month').setAttribute('href', `#tracker/monat/${gap.before}`);
+      paper.querySelector('#next-month').setAttribute('href', `#tracker/monat/${gap.after}`);
+      paper.querySelector('.rotate-hint').hidden = true;
+      paper.querySelector('#kind-switch').hidden = true;
+      gapped = true;
+      body.replaceChildren(gapPage(gap));
+      return;
+    }
+    if (gapped) return window.dispatchEvent(new Event('hashchange')); // Abgleich hat die Lücke gefüllt: Seite neu aufbauen
+    if (index[ym]?.old) {
+      paper.querySelector('#kind-switch').hidden = true;
+      paper.querySelector('.imp-badge') || paper.querySelector('.pnav').after(h('p', { class: 'imp-line' }, importBadge()));
+      const mine = Object.fromEntries(Object.entries(own).filter(([id]) => id.startsWith(ym + '-')));
+      body.replaceChildren(...(await oldMonth(ym, daysIn, mine, ratings[`M-${ym}`])));
+      return;
     }
     const habits = habitsFor(ym);
     // Routinen: eine Spalte für alle zusammen, nur wenn es im Monat welche gibt. Antippen → eigener Monatstracker
@@ -497,7 +543,7 @@ function monthPage(ym) {
           h('td', { class: 'tcell' }, data?.sleep || ''),
           h('td', { class: 'tcell dcell' }, fmtDuration(sleepMinutes(byDay[addDays(id, -1)]?.sleep, data?.wake)).replace(' h', '')),
           h('td', { class: 'qualcell', title: data?.sleepQ ? `Schlafqualität: ${data.sleepQ}` : '' },
-            data?.sleepQ ? h('span', { class: `smiley mini ${data.sleepQ}` }, face(SLEEP_Q.find((q) => q[0] === data.sleepQ)[1])) : ''),
+            data?.sleepQ ? smileyQ(data.sleepQ) : ''),
           h('td', { class: 'ecell', title: data?.mood != null ? `Stimmung ${fmt1(data.mood)}` : '' }, data?.mood != null ? meter(data.mood, 'small mood') : ''),
           h('td', { class: 'ecell', title: data?.energy != null ? `Energie ${fmt1(data.energy)}` : '' }, data?.energy != null ? meter(data.energy, 'small energy') : ''),
           h('td', { class: 'barcell' }, pointsBar(p, '', id)),
@@ -651,6 +697,9 @@ const SLEEP_Q = [
   ['gut', 'gut', 'Gut geschlafen'],
 ];
 
+/** Kleines Gesicht für die Schlafqualität in der Monatstabelle. */
+export const smileyQ = (q) => h('span', { class: `smiley mini ${q}` }, face(SLEEP_Q.find((x) => x[0] === q)[1]));
+
 // ---------- Wochen- und Monatsbewertung (von Hand, nicht berechnet) ----------
 const RATINGS = [
   ['schlecht', 'Unzufrieden'],
@@ -669,7 +718,7 @@ function weekCell(date, d, daysIn, ratings) {
 }
 
 /** Drei Smileys; einer kann markiert werden, erneutes Antippen hebt die Markierung auf. */
-function ratingPicker(key, value, dir, label) {
+export function ratingPicker(key, value, dir, label) {
   const wrap = h('span', { class: `rating ${dir}`, role: 'group', 'aria-label': label, 'data-rating': key });
   let current = value || '';
   const draw = () =>
@@ -711,7 +760,7 @@ function face(kind) {
 }
 
 /** Leiste für Werte 1–5 (Stimmung rot, Energie grün wie eine Batterie). */
-function meter(v, cls = '') {
+export function meter(v, cls = '') {
   const wrap = h('span', { class: `mood-meter ${cls}`, title: v == null ? '' : `${fmt1(v)} von 5` });
   const fill = h('span', { class: 'mood-fill' });
   const share = v == null ? 0 : v / 5; // 1 = sehr niedrig, nicht leer
@@ -740,9 +789,14 @@ export function sleepBand(min) {
   return 1;
 }
 
-function moodCurve(moods, energies, sleepQ = [], sleepMin = [], trend = 0) {
+/** levels: Namen der 5 Stufen an der Achse statt Zahlen (importierte Monate), z. B. { 4: 'Gut' }. */
+function moodCurve(moods, energies, sleepQ = [], sleepMin = [], trend = 0, levels = null) {
   const n = moods.length;
-  const W = 30 + n * 20, H = 128, top = 10, bottom = 108, left = 24;
+  // Mit Stufennamen höher, am Handy mit größerer Schrift (das Bild wird dort stark verkleinert)
+  const narrow = levels && matchMedia('(max-width: 640px)').matches;
+  const left = narrow ? 112 : levels ? 72 : 24;
+  const H = narrow ? 330 : levels ? 190 : 128;
+  const W = left + 6 + n * 20, top = 10, bottom = H - (narrow ? 32 : 20);
   const x = (i) => left + i * 20 + 10;
   const yv = (v) => bottom - (v / 5) * (bottom - top); // Achse 0–5, Werte 1–5, Band für Schlaf 0–0,5
   const el = (tag, attrs, text) => {
@@ -751,10 +805,10 @@ function moodCurve(moods, energies, sleepQ = [], sleepMin = [], trend = 0) {
     if (text != null) e.textContent = text;
     return e;
   };
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'curve', id: 'mood-curve', role: 'img', 'aria-label': 'Stimmung, Energie und Schlafqualität' });
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'curve' + (levels ? ' levels' : ''), id: 'mood-curve', role: 'img', 'aria-label': 'Stimmung, Energie und Schlafqualität' });
   for (let v = 1; v <= 5; v++) {
     svg.append(el('line', { x1: left, x2: W - 4, y1: yv(v), y2: yv(v), class: 'gl' }));
-    svg.append(el('text', { x: 6, y: yv(v) + 4, class: 'ax' }, String(v)));
+    svg.append(el('text', { x: 6, y: yv(v) + 4, class: 'ax' }, axisName(levels?.[v]) || String(v)));
   }
   // Schlaf: Farbband über der x-Achse, Farbe = Qualität, Höhe = Schlafdauer (ein Abschnitt pro Tag)
   const gSleep = el('g', { class: 'g-sleep' });
@@ -850,6 +904,7 @@ function smoothPath(pts) {
   return d;
 }
 
+const axisName = (s) => (s && s.length > 10 ? `${s.slice(0, 9)}…` : s);
 const CURVE_KEY = 'dt_curveShow';
 const CURVE_PARTS = [
   ['mood', 'Stimmung'],
@@ -858,7 +913,10 @@ const CURVE_PARTS = [
 ];
 
 /** Graph mit Schaltern: Stimmung, Energie, Schlafqualität einzeln ein- und ausblenden (Wahl pro Gerät). */
-function curveBlock(moods, energies, sleepQ, sleepMin) {
+/** energies = null bzw. opts.sleep = false: Werte gibt es nicht, Schalter und Linie entfallen. */
+export function curveBlock(moods, energies, sleepQ, sleepMin, opts = {}) {
+  const parts = CURVE_PARTS.filter(([k]) => (k !== 'energy' || energies) && (k !== 'sleep' || opts.sleep !== false));
+  energies ||= moods.map(() => null);
   let show;
   try {
     show = { mood: true, energy: true, sleep: true, ...JSON.parse(localStorage.getItem(CURVE_KEY) || '{}') };
@@ -869,7 +927,7 @@ function curveBlock(moods, energies, sleepQ, sleepMin) {
   let svg = null;
   const apply = () => CURVE_PARTS.forEach(([k]) => svg.classList.toggle(`hide-${k}`, !show[k]));
   const build = () => {
-    const next = moodCurve(moods, energies, sleepQ, sleepMin, mode === 'trend' ? getSmooth() : 0);
+    const next = moodCurve(moods, energies, sleepQ, sleepMin, mode === 'trend' ? getSmooth() : 0, opts.levels);
     svg?.replaceWith(next);
     svg = next;
     apply();
@@ -900,7 +958,7 @@ function curveBlock(moods, energies, sleepQ, sleepMin) {
       return b;
     }));
   const toggles = h('div', { class: 'curve-toggles', role: 'group', 'aria-label': 'Im Graphen zeigen' },
-    CURVE_PARTS.map(([k, label]) => {
+    parts.map(([k, label]) => {
       const btn = h('button', { type: 'button', class: `ctoggle c-${k}`, 'data-part': k }, h('span', { class: 'swatch' }), label);
       const draw = () => {
         btn.classList.toggle('on', show[k]);
@@ -919,7 +977,7 @@ function curveBlock(moods, energies, sleepQ, sleepMin) {
     h('div', { class: 'curve-head' }, h('h3', { class: 'hand' }, 'Verlauf'), modeBtns),
     toggles,
     svg,
-    h('div', { class: 'legend small sleep-legend' }, 'Schlaf: ',
+    opts.sleep === false ? null : h('div', { class: 'legend small sleep-legend' }, 'Schlaf: ',
       h('i', { class: 'sq gut' }), 'gut ', h('i', { class: 'sq mittel' }), 'mittel ', h('i', { class: 'sq schlecht' }), 'schlecht'),
     smoothRow);
 }

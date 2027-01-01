@@ -16,6 +16,7 @@ import { layoutCard } from './heuteordnung.js';
 import { listSortCard, extraListsCard } from './listen.js';
 import { notizenView } from './notizen.js';
 import { fotosView, importCard } from './fotos.js';
+import { altImportCard } from './altimport.js';
 import * as gcal from './gcal.js';
 import { changePassword, unlock } from './crypto.js';
 import * as drive from './drive.js';
@@ -79,7 +80,7 @@ function settingCards(id, onLock) {
     case 'hinweise':
       return [isApp() ? notifyCard() : null, eveningCard(), isApp() ? photoRemindCard() : null, isApp() ? ongoingCard() : null];
     case 'sync':
-      return [syncCard(), calendarCard(), isApp() ? null : importCard()];
+      return [syncCard(), calendarCard(), isApp() ? null : importCard(), altImportCard()];
     case 'sicherheit':
       return [passwordCard(), deviceCard(onLock)];
     case 'sonstiges':
