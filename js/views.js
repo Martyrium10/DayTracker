@@ -24,6 +24,7 @@ import * as sync from './sync.js';
 import { syncAll, signInInfo, expireSignIn, onOverall } from './autosync.js';
 import { autoOn, setAuto } from './auto.js';
 import { entries, LOG_EVENT } from './synclog.js';
+import { checks, clearChecks, report, CHECK_EVENT } from './pruefliste.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
 import * as widget from './widget.js';
@@ -82,7 +83,7 @@ function settingCards(id, onLock) {
     case 'hinweise':
       return [isApp() ? notifyCard() : null, eveningCard(), isApp() ? photoRemindCard() : null, isApp() ? ongoingCard() : null];
     case 'sync':
-      return [autoCard(), syncCard(), calendarCard(), logCard(), isApp() ? null : importCard(), altImportCard()];
+      return [autoCard(), syncCard(), calendarCard(), checkCard(), logCard(), isApp() ? null : importCard(), altImportCard()];
     case 'sicherheit':
       return [passwordCard(), deviceCard(onLock)];
     case 'sonstiges':
@@ -216,6 +217,35 @@ function autoCard() {
     h('h3', {}, 'Automatik'),
     h('label', { class: 'check', for: 'auto-sync' }, auto, isApp() ? 'Automatisch anmelden und abgleichen' : 'Automatisch anmelden und abgleichen (Daten und Google-Kalender)'),
     text, info, testBox);
+  return card;
+}
+
+/** Testprotokoll: welche Situationen die Anmeldung schon ohne Klick geschafft hat. */
+function checkCard() {
+  const list = h('ul', { class: 'sync-check', id: 'sync-check' });
+  const fill = () => list.replaceChildren(...checks().map((c) => h('li', { class: c.kind, 'data-check': c.id },
+    h('span', { class: 'sc-mark', 'aria-hidden': 'true' }, c.mark),
+    h('div', {}, h('div', {}, c.title), h('div', { class: 'small muted' }, `Soll: ${c.goal}`), h('div', { class: 'small' }, c.text)))));
+  const copy = h('button', { class: 'btn small', type: 'button', id: 'check-copy' }, 'Bericht kopieren');
+  copy.onclick = async () => {
+    const ok = await navigator.clipboard.writeText(report()).then(() => true, () => false);
+    copy.textContent = ok ? '✓ Kopiert' : 'Kopieren ging nicht';
+    setTimeout(() => (copy.textContent = 'Bericht kopieren'), 2000);
+  };
+  const card = h('div', { class: 'card', id: 'check-card' },
+    h('h3', {}, 'Anmeldung prüfen'),
+    h('p', { class: 'small muted' }, 'Situationen auf diesem Gerät. Hakt sich im Alltag von selbst ab: ✓ ohne Klick, ~ erst nach einem Klick, ✗ nicht innerhalb einer Minute. Zählt nur mit eingeschalteter Automatik.'),
+    list,
+    h('div', { class: 'row' }, copy, h('button', { class: 'btn small', type: 'button', id: 'check-clear', onclick: clearChecks }, 'Liste und Protokoll leeren')),
+    h('p', { class: 'small muted' }, 'Der Bericht enthält auch das Protokoll, aber keine Konten, Schlüssel oder Inhalte.'));
+  let shown = false;
+  const update = () => {
+    if (!card.isConnected && shown) return window.removeEventListener(CHECK_EVENT, update);
+    shown ||= card.isConnected;
+    fill();
+  };
+  fill();
+  window.addEventListener(CHECK_EVENT, update);
   return card;
 }
 

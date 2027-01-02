@@ -21,6 +21,7 @@ import { uploadSeconds } from './sekunden.js';
 
 const PAUSE_MS = 30 * 60e3; // Fenster geschlossen oder abgelehnt: so lange nicht mehr von selbst fragen
 const RETRY_MS = 5 * 60e3; // nach einem Fehler (z. B. kein Netz)
+const RETRY_FAST_MS = [2e3, 5e3, 15e3, 30e3]; // davor schnell: Nach dem Aufwachen ist das Netz oft erst Sekunden später da
 const LOOK_MS = 15 * 60e3; // im Browser: so oft nach Änderungen anderer Geräte schauen
 const EVENTS_MS = 5 * 60e3; // so oft neue Termine holen
 const STALE_MS = 24 * 60 * 60e3; // so lange nicht alles abgeglichen: Knopf warnt
@@ -224,6 +225,13 @@ export function initAutoSync() {
   window.addEventListener('online', () => freshEvents('Wieder online'));
   setInterval(() => freshEvents('Regelmäßig'), EVENTS_MS);
   setInterval(() => sync.syncState().status === 'error' && again('Neuer Versuch nach Fehler'), RETRY_MS);
+  let tries = 0;
+  sync.onSyncState((st) => {
+    if (st.status === 'ok') tries = 0;
+    if (st.status === 'error' && autoOn() && tries < RETRY_FAST_MS.length) {
+      setTimeout(() => sync.syncState().status === 'error' && again('Neuer Versuch nach Fehler'), RETRY_FAST_MS[tries++]);
+    }
+  });
   // Ein dauerhaft offener Tab bekäme sonst nichts Neues mit. Die Handy-App schaut beim Öffnen.
   if (!isApp()) setInterval(() => again('Regelmäßig'), LOOK_MS);
 }

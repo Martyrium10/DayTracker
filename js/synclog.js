@@ -16,7 +16,8 @@ export function entries() {
   }
 }
 
-export function log(what, why, ok, text) {
+/** extra geht nur an die Zuhörer von LOG_EVENT (detail), wird nicht gespeichert. */
+export function log(what, why, ok, text, extra = {}) {
   const list = entries();
   const t = Date.now();
   // Daten und Kalender wechseln sich ab, deshalb auch die vorletzten Einträge ansehen.
@@ -30,5 +31,10 @@ export function log(what, why, ok, text) {
   } catch {
     /* Speicher voll: Abgleich geht vor */
   }
-  window.dispatchEvent(new Event(LOG_EVENT));
+  window.dispatchEvent(new CustomEvent(LOG_EVENT, { detail: { what, why, ok, text, ...extra } }));
+}
+
+export function clearLog() {
+  localStorage.removeItem(KEY);
+  window.dispatchEvent(new CustomEvent(LOG_EVENT));
 }

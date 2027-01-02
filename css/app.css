@@ -1440,6 +1440,14 @@ button.sek-day:not(.has) { border-style: dashed; }
 .sek-mode { margin-bottom: 14px; }
 .sek-mode a { min-width: 92px; text-align: center; }
 
+/* Testprotokoll der Anmeldung (Einstellungen → Sync) */
+.sync-check { list-style: none; margin: 10px 0 0; padding: 0; }
+.sync-check li { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); line-height: 1.45; }
+.sync-check .sc-mark { flex: none; width: 20px; text-align: center; font-weight: 700; color: var(--muted); }
+.sync-check .gut .sc-mark { color: var(--ok); }
+.sync-check .klick .sc-mark { color: var(--accent); }
+.sync-check .schlecht .sc-mark { color: var(--danger); }
+
 /* Protokoll der Abgleiche (Einstellungen → Sync) */
 #log-card summary { cursor: pointer; color: var(--accent); }
 .sync-log { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; font-size: 0.85rem; }

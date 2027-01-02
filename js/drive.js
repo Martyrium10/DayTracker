@@ -154,17 +154,26 @@ async function appSignIn() {
   saveToken(token, APP_TOKEN_SECONDS);
 }
 
+let silentError = '';
+/** Warum trySilent() zuletzt scheiterte (ohne Mailadressen), fürs Protokoll. */
+export const lastSilentError = () => silentError;
+
 /** Nur in der App: abgelaufenes Token ohne Fenster erneuern. true = geklappt. */
 export async function trySilent() {
+  silentError = '';
   if (!isApp() || !configured()) return false;
   try {
     const p = await socialLogin();
     await p.refresh({ provider: 'google', options: { scopes: [SCOPE] } });
     const r = await p.getAuthorizationCode({ provider: 'google' });
-    if (!r?.accessToken) return false;
+    if (!r?.accessToken) {
+      silentError = 'kein Zugang erhalten';
+      return false;
+    }
     saveToken(r.accessToken, APP_TOKEN_SECONDS);
     return true;
-  } catch {
+  } catch (e) {
+    silentError = String(e?.message || e).replace(/\S+@\S+/g, '…').slice(0, 100);
     return false;
   }
 }
