@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Datenschutz – Tagwerk</title>
+    <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+    <style>
+      body {
+        max-width: 680px; margin: 0 auto; padding: 24px;
+        background: #16171a; color: #e6e6e6;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; line-height: 1.6;
+      }
+      h1 { font-size: 1.5rem; }
+      h2 { font-size: 1.1rem; margin-top: 28px; color: #a37bf5; }
+      a { color: #a37bf5; }
+      li { margin: 6px 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Datenschutz bei Tagwerk</h1>
+    <p>
+      Tagwerk (auch „DayTracker“) ist ein privates, nicht kommerzielles Projekt: Tagesplanung, Gewohnheiten, To-dos,
+      Notizen und Tagesfotos im Browser und als Android-App. Es gibt keine Werbung und keine Auswertung des Verhaltens.
+    </p>
+
+    <h2>Welche Daten gespeichert werden</h2>
+    <p>
+      Was du selbst einträgst oder aufnimmst: Pläne, Gewohnheiten, Stimmung und Schlafzeiten, To-dos, Notizen, Fotos und
+      kurze Videos, auf Wunsch mit Ortsnamen, dazu deine Einstellungen.
+    </p>
+
+    <h2>Wo die Daten liegen</h2>
+    <ul>
+      <li>Auf deinem Gerät. Einträge, Fotos und Videos werden dort verschlüsselt gespeichert. Die Widgets der
+        Android-App nutzen eine unverschlüsselte Kurzfassung des Tages, die das Gerät nicht verlässt.</li>
+      <li>Wenn du dich mit Google verbindest: im versteckten App-Ordner deines eigenen Google Drive. Einträge, Fotos und
+        Videos werden vor dem Hochladen verschlüsselt, Google kann sie nicht lesen.</li>
+    </ul>
+    <p>Einen eigenen Server gibt es nicht. Die Daten werden nicht verkauft und nicht an andere weitergegeben. Welche Dienste beim
+      Benutzen beteiligt sind, steht unten.</p>
+
+    <h2>Zugriff auf das Google-Konto</h2>
+    <ul>
+      <li><strong>App-Ordner in Google Drive</strong> (<code>drive.appdata</code>): um deine Daten zwischen deinen
+        Geräten abzugleichen. Andere Dateien in Google Drive kann Tagwerk nicht sehen.</li>
+      <li><strong>Google Kalender, nur lesen</strong> (<code>calendar.readonly</code>): um deine Termine in der
+        Tagesplanung anzuzeigen. Tagwerk ändert keine Termine, speichert sie nicht dauerhaft und lädt sie nirgends
+        hoch.</li>
+      <li><strong>Mailadresse des Google-Kontos</strong>: wird nur auf dem Gerät gemerkt, damit Google nicht jedes Mal
+        nach dem Konto fragt.</li>
+    </ul>
+    <p>
+      Damit ein Browser angemeldet bleibt, kann man ihn koppeln. Dann verwahrt ein Google-Skript (Google Apps Script) im
+      Google-Konto des Betreibers die Google-Freigabe dieses Geräts und gibt ihm damit kurzlebige Zugänge. Koppeln kann
+      nur der Betreiber selbst. Einträge, Fotos und Termine laufen nicht über dieses Skript.
+    </p>
+    <p>
+      Daten aus dem Google-Konto werden nur für diese Funktionen benutzt, nicht für Werbung und nicht zum Trainieren von
+      KI-Modellen. Die Verwendung folgt der
+      <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>
+      einschließlich der Anforderungen zur eingeschränkten Nutzung („Limited Use“).
+    </p>
+
+    <h2>Android-App</h2>
+    <p>
+      Die App nutzt je nach Funktion Kamera, Standort, Handy-Kalender, Benachrichtigungen und Nutzungsdaten des Handys
+      (Vorschlag für Schlafzeiten, Erinnerung beim Start eines Musik-Players). Jede Erlaubnis ist freiwillig. Handy-Kalender und
+      Nutzungsdaten werden nur auf dem Gerät ausgewertet.
+    </p>
+
+    <h2>Andere Dienste</h2>
+    <ul>
+      <li>Ortsnamen für Fotos kommen von OpenStreetMap (Nominatim). Dorthin geht nur die auf etwa 100 Meter gerundete
+        Position. In den Einstellungen lässt sich das ausschalten.
+        <a href="https://osmfoundation.org/wiki/Privacy_Policy">Datenschutz der OpenStreetMap Foundation</a></li>
+      <li>Für die Anmeldung, Drive und den Kalender gilt die
+        <a href="https://policies.google.com/privacy">Datenschutzerklärung von Google</a>.</li>
+      <li>Die Seite liegt bei GitHub Pages. GitHub kann beim Aufruf technische Daten wie die IP-Adresse verarbeiten.
+        <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement">Datenschutz bei GitHub</a></li>
+    </ul>
+
+    <h2>Daten löschen</h2>
+    <ul>
+      <li>Auf dem Gerät: im Browser über „Websitedaten löschen“, am Handy durch Deinstallieren der App.</li>
+      <li>In Google Drive: Einstellungen → „Apps verwalten“ → ausgeblendete App-Daten löschen.</li>
+      <li>Zugriff entziehen: im <a href="https://myaccount.google.com/connections">Google-Konto</a>.</li>
+    </ul>
+
+    <h2>Kontakt</h2>
+    <p>Über <a href="https://github.com/Martyrium10/DayTracker/issues">GitHub</a>.</p>
+    <p><a href="./">Zurück zu Tagwerk</a></p>
+    <p>Stand: 02.01.2027</p>
+  </body>
+</html>

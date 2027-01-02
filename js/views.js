@@ -124,7 +124,8 @@ function deviceCard(onLock) {
           onLock();
         },
       }, 'Auf diesem Gerät sperren')),
-    h('p', { class: 'small muted' }, `Tagwerk v${APP_VERSION}`));
+    h('p', { class: 'small muted' }, `Tagwerk v${APP_VERSION} · `,
+      h('a', { href: 'https://martyrium10.github.io/daytracker/datenschutz.html', target: '_blank', rel: 'noopener' }, 'Datenschutz')));
 }
 
 function prioCard() {
