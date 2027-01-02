@@ -151,6 +151,12 @@ export function initCheck() {
   window.addEventListener(LOG_EVENT, ({ detail: d }) => {
     if (!d) return;
     if (d.what === 'Anmeldung' && d.ok && d.why.startsWith('Klick')) pending.forEach((p) => (p.clicked = true));
+    // Gekoppelt erneuert sich die Anmeldung, bevor der Takt oben den Ablauf bemerkt.
+    if (d.what === 'Anmeldung' && d.ok && d.why === 'Kopplung' && autoOn() && !openChecked && !pending.has('offen')
+      && document.visibilityState === 'visible' && Date.now() - visibleSince > OPEN_MS) {
+      openChecked = true;
+      start('offen');
+    }
     if (d.remoteAt && autoOn() && !['Klick', 'Verbunden', 'Foto-Import'].includes(d.why)) {
       // Die Dauer sagt nur etwas, wenn Tagwerk die ganze Zeit sichtbar war.
       const sec = visibleSince < d.remoteAt ? Math.max(0, Math.round((Date.now() - d.remoteAt) / 1000)) : null;
@@ -193,7 +199,7 @@ export function report() {
   return [
     `Tagwerk v${APP_VERSION} · ${new Date().toLocaleString('de-DE')}`,
     `${isApp() ? 'Handy-App' : 'Browser'}: ${navigator.userAgent}`,
-    `Automatik: ${autoOn() ? 'an' : 'aus'} · Stand: ${o.status} · Anmeldung: ${s.until ? `gültig bis ${when(s.until)}` : 'abgelaufen'}`,
+    `Automatik: ${autoOn() ? 'an' : 'aus'} · Stand: ${o.status} · Gekoppelt: ${s.coupled ? 'ja' : 'nein'} · Anmeldung: ${s.until ? `gültig bis ${when(s.until)}` : 'abgelaufen'}`,
     `Zuletzt: Daten ${o.drive?.last ? when(o.drive.last) : '–'} · Google-Kalender ${o.cal?.last ? when(o.cal.last) : '–'}`,
     '',
     ...checks().map((c) => `${c.mark} ${c.title}: ${c.text}`),

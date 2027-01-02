@@ -99,6 +99,7 @@ export async function disconnect() {
   m.connected = false;
   m.known = {};
   await saveSyncMeta(m);
+  drive.uncouple();
   drive.clearToken();
   drive.forgetAccount();
   drive.appSignOut();
@@ -173,7 +174,13 @@ async function run({ quiet = false, why = 'Klick' } = {}) {
   let m = await getSyncMeta();
   if (!drive.configured() || !m.connected || !keyring.key) return;
   if (!drive.hasToken() && !(await drive.trySilent())) {
-    const cause = drive.lastSilentError(); // nur in der App
+    const cause = drive.lastSilentError(); // nur in der App und bei gekoppeltem Browser
+    if (drive.silentRetry()) { // Verbindung fehlt gerade: kein Grund, neu anzumelden
+      log('Daten', why, false, cause);
+      setState({ status: 'error', message: cause });
+      if (!quiet) throw new Error(cause);
+      return;
+    }
     log('Daten', why, false, `Anmeldung nötig${cause ? ` (${cause})` : ''}`);
     setState({ status: 'auth', message: 'Für den Abgleich bei Google anmelden' });
     return;

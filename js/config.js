@@ -4,9 +4,14 @@
 // Client-ID aus dem Google-Cloud-Projekt „daytracker“ (leer = Abgleich aus).
 export const GOOGLE_CLIENT_ID = '430278202598-4tpl8gjm70tdl785oeo43kbsei92jn76.apps.googleusercontent.com';
 
+// Adresse des eigenen Google-Skripts (google-skript/Code.gs) für die dauerhafte Anmeldung im Browser. Darf öffentlich
+// sein: Es gibt Zugänge nur an gekoppelte Geräte aus und koppelt nur das eigene Google-Konto.
+// Leer = Koppeln aus, die Anmeldung gilt im Browser eine Stunde und braucht dann einen Klick.
+export const GOOGLE_SCRIPT_URL = '';
+
 // Steht in der Kopfzeile, Format x.xx. Jeder Pull Request zählt eins weiter (1.27, 1.28 …): hier 1.27,
 // in package.json und package-lock.json 1.27.0 (npm version 1.27.0 --no-git-tag-version). Android liest package.json.
-export const APP_VERSION = '1.34';
+export const APP_VERSION = '1.35';
 
 // Gewohnheiten im Tracker (Reihenfolge = Spalten). Die ID ist der Speicher-Schlüssel:
 // Namen dürfen sich ändern, die ID einer bestehenden Gewohnheit nicht.

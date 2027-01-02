@@ -39,7 +39,7 @@ const SKIP = `${TEXT}, a[target], a[download], #sync-pill, #sync-card, #cal-card
 const driveWaits = () => autoOn() && sync.syncState().status === 'auth';
 // Zählt der Google-Kalender mit? In der App nicht (Kalender des Handys), mit Beispieldaten auch nicht.
 const calCounts = () => !isApp() && gcal.isOn() && !demoOn();
-const calWaits = () => autoOn() && calCounts() && gcal.status() === 'auth';
+const calWaits = () => autoOn() && calCounts() && gcal.status() === 'auth' && !gcal.renews();
 // Nie während die Kamera offen ist (.cam-video)
 const waiting = () => (driveWaits() || calWaits()) && !running && !document.querySelector('.cam-video') && !drive.popupOpen() && !!keyring.key
   && navigator.onLine && Date.now() >= pauseUntil;
@@ -99,14 +99,17 @@ export async function syncAll() {
   const driveOn = sync.syncState().status !== 'off';
   let error = null;
   try {
-    if (driveOn && !drive.hasToken() && !(await drive.trySilent())) await logged('Klick', drive.signIn); // gleiches Konto: gilt auch für den Kalender
+    if (driveOn && !drive.hasToken() && !(await drive.trySilent())) {
+      if (drive.silentRetry()) throw new Error(drive.lastSilentError());
+      await logged('Klick', drive.signIn); // gleiches Konto: gilt auch für den Kalender
+    }
     pauseUntil = 0;
   } catch (e) {
     error = e;
   }
   try {
     // Zweites Fenster (anderes Konto) kann der Pop-up-Schutz blocken: Dann zeigt der Knopf weiter „Anmelden“.
-    if (calCounts() && !gcal.hasToken() && !error) await logged('Klick', gcal.connect);
+    if (calCounts() && !gcal.hasToken() && !error && !(await gcal.renew()) && !drive.silentRetry()) await logged('Klick', gcal.connect);
   } catch (e) {
     error = e;
   }
@@ -166,12 +169,13 @@ export function overall() {
   };
 }
 
-/** Stand der Google-Anmeldung: { on, until (ms, null = abgelaufen), pausedUntil (ms oder null) } */
+/** Stand der Google-Anmeldung: { on, coupled, until (ms, null = abgelaufen), pausedUntil (ms oder null) } */
 export function signInInfo() {
   const driveOn = sync.syncState().status !== 'off';
   const all = [...(driveOn ? [drive.tokenUntil()] : []), ...(calCounts() ? [gcal.tokenUntil()] : [])];
   return {
     on: all.length > 0,
+    coupled: drive.coupled(),
     until: all.length && all.every(Boolean) ? Math.min(...all) : null,
     pausedUntil: autoOn() && pauseUntil > Date.now() ? pauseUntil : null,
   };
@@ -224,14 +228,20 @@ export function initAutoSync() {
   window.addEventListener('online', () => again('Wieder online'));
   window.addEventListener('online', () => freshEvents('Wieder online'));
   setInterval(() => freshEvents('Regelmäßig'), EVENTS_MS);
-  setInterval(() => sync.syncState().status === 'error' && again('Neuer Versuch nach Fehler'), RETRY_MS);
+  // Gekoppelt hilft ein neuer Versuch auch, wenn Google den Zugang abgelehnt hat.
+  const stuck = () => sync.syncState().status === 'error' || (sync.syncState().status === 'auth' && drive.coupled());
+  setInterval(() => stuck() && again('Neuer Versuch nach Fehler'), RETRY_MS);
   let tries = 0;
   sync.onSyncState((st) => {
     if (st.status === 'ok') tries = 0;
-    if (st.status === 'error' && autoOn() && tries < RETRY_FAST_MS.length) {
-      setTimeout(() => sync.syncState().status === 'error' && again('Neuer Versuch nach Fehler'), RETRY_FAST_MS[tries++]);
+    if (stuck() && autoOn() && tries < RETRY_FAST_MS.length) {
+      setTimeout(() => stuck() && again('Neuer Versuch nach Fehler'), RETRY_FAST_MS[tries++]);
     }
   });
+  // Gekoppelt: gleich nach Ablauf erneuern, damit der nächste Abgleich nicht darauf warten muss.
+  setInterval(() => {
+    if (drive.coupled() && autoOn() && !drive.hasToken() && sync.syncState().status === 'ok') again('Anmeldung abgelaufen');
+  }, 20e3);
   // Ein dauerhaft offener Tab bekäme sonst nichts Neues mit. Die Handy-App schaut beim Öffnen.
   if (!isApp()) setInterval(() => again('Regelmäßig'), LOOK_MS);
 }

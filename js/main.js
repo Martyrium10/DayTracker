@@ -12,6 +12,8 @@ import { eveningBar } from './heute.js';
 import { applyTheme } from './theme.js';
 import { applySymbol, syncAppSymbol } from './symbol.js';
 import * as sync from './sync.js';
+import { takeReturn } from './drive.js';
+import { completeCoupling } from './koppeln.js';
 import { initAutoSync, syncAll, overall, onOverall } from './autosync.js';
 import { initCheck } from './pruefliste.js';
 import { initNotify, listenTaps } from './notify.js';
@@ -35,6 +37,7 @@ const TABS = [
 ];
 
 let started = false;
+const coupling = takeReturn(); // zurück von Google nach „Dieses Gerät koppeln“
 
 async function boot() {
   applyTheme();
@@ -58,6 +61,7 @@ function startApp() {
     initAutoSync(); // vor initSync, damit der erste Status ankommt
     sync.initSync();
     initCheck();
+    if (coupling) completeCoupling(coupling);
     initNotify();
     initWidget();
     initMini();

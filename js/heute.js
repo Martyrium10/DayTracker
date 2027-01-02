@@ -240,7 +240,7 @@ function todayPage(day) {
     const calLine = calStatus === 'off' && gcal.configured() && !isDemo()
       ? h('p', { class: 'muted small cal-hint' }, isApp() ? 'Termine aus dem Handy-Kalender: ' : 'Termine aus dem Google-Kalender: ', h('a', { href: '#einstellungen/sync' }, 'Kalender verbinden'))
       : calStatus === 'auth' || calStatus === 'manual'
-        ? h('p', { class: 'muted small cal-hint' }, calStatus === 'auth' ? 'Kalender-Anmeldung abgelaufen. ' : 'Termine werden nur per Klick geladen. ',
+        ? h('p', { class: 'muted small cal-hint' }, calStatus === 'auth' ? (gcal.renews() ? 'Kalender wird verbunden … ' : 'Kalender-Anmeldung abgelaufen. ') : 'Termine werden nur per Klick geladen. ',
           h('button', { type: 'button', class: 'link', id: 'cal-relogin', onclick: async () => {
             try {
               await gcal.loadNow(calStatus);
