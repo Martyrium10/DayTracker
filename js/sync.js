@@ -173,7 +173,8 @@ async function run({ quiet = false, why = 'Klick' } = {}) {
   let m = await getSyncMeta();
   if (!drive.configured() || !m.connected || !keyring.key) return;
   if (!drive.hasToken() && !(await drive.trySilent())) {
-    log('Daten', why, false, 'Anmeldung nötig');
+    const cause = drive.lastSilentError(); // nur in der App
+    log('Daten', why, false, `Anmeldung nötig${cause ? ` (${cause})` : ''}`);
     setState({ status: 'auth', message: 'Für den Abgleich bei Google anmelden' });
     return;
   }
@@ -182,6 +183,7 @@ async function run({ quiet = false, why = 'Klick' } = {}) {
   m = await getSyncMeta(); // neu lesen: Während der Anmeldung kann sich etwas geändert haben
   let got = 0;
   let sent = 0;
+  let remoteAt = 0; // wann ein anderes Gerät zuletzt etwas hochgeladen hat, das hier fehlte
   try {
     const files = await drive.listFiles();
     await syncKeys(files, m);
@@ -202,6 +204,7 @@ async function run({ quiet = false, why = 'Klick' } = {}) {
       const { merged, toLocal, behind } = merge(local, remote);
       await store.apply(coll, toLocal);
       got += toLocal.length;
+      if (toLocal.length) remoteAt = Math.max(remoteAt, Date.parse(info.modifiedTime) || 0);
       if (behind || !info) {
         const box = await encryptJSON(keyring.key, { records: merged });
         const r = await drive.writeFile(name, { v: 1, ...box }, info && info.id);
@@ -214,7 +217,7 @@ async function run({ quiet = false, why = 'Klick' } = {}) {
     }
     m.lastSync = Date.now();
     await finishMeta(m);
-    log('Daten', why, true, [got && `${got} geholt`, sent && `${sent} hochgeladen`].filter(Boolean).join(', ') || 'nichts Neues');
+    log('Daten', why, true, [got && `${got} geholt`, sent && `${sent} hochgeladen`].filter(Boolean).join(', ') || 'nichts Neues', { remoteAt });
     setState({ busy: false, status: 'ok', message: 'Abgeglichen', lastSync: m.lastSync });
   } catch (e) {
     await finishMeta(m);
