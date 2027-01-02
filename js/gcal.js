@@ -7,7 +7,7 @@
 // In der Handy-App stattdessen direkt der Kalender des Handys (alle Konten dort, ohne Google-Login).
 
 import { GOOGLE_CLIENT_ID } from './config.js';
-import { loadGis, withPopup, setPartner, usesToken } from './drive.js';
+import { loadGis, withPopup, setPartner, usesToken, renewsPartner, trySilent } from './drive.js';
 import { isApp, plugin } from './native.js';
 import { autoOn } from './auto.js';
 import { log } from './synclog.js';
@@ -60,9 +60,15 @@ setPartner({
   wanted: (driveAccount) => isOn() && !!driveAccount && account(driveAccount) === account(localStorage.getItem(HINT_KEY)),
   save: (token, seconds) => {
     saveToken(token, seconds);
-    refresh('Anmeldung');
+    refreshing = refresh('Anmeldung');
   },
 });
+let refreshing = null; // läuft nach einer gemeinsamen Anmeldung
+
+/** Gekoppelter Browser: abgelaufene Anmeldung ohne Fenster erneuern (holt dabei gleich die Termine). */
+export const renew = async () => !savedToken() && renewsPartner() && (await trySilent()) && !!savedToken();
+/** Wird die Anmeldung gerade von selbst erneuert? */
+export const renews = () => !isApp() && renewsPartner();
 
 /** Termine von heute neu holen und offene Seiten benachrichtigen, die dann ihren Zeitraum neu laden. */
 export async function refresh(why = 'Klick') {
@@ -70,6 +76,7 @@ export async function refresh(why = 'Klick') {
   released = true;
   cache.forEach((c) => (c.at = 0));
   calendarsCache = null;
+  if (!hasToken() && (await renew())) return refreshing;
   if (hasToken()) {
     const now = new Date();
     try {

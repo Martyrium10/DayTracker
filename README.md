@@ -12,6 +12,7 @@ Reines HTML/CSS/JS ohne Build-Schritt, läuft über GitHub Pages.
 - `js/crypto.js` – Verschlüsselung (AES-GCM 256, Hauptschlüssel mit Passwort und Notfallschlüssel verschlossen, PBKDF2-SHA256)
 - `js/db.js`, `js/store.js` – Speicher in IndexedDB (Datenbank `daytracker`, localStorage nur mit Präfix `dt_`)
 - `js/sync.js`, `js/drive.js` – Abgleich über Google Drive (versteckter App-Ordner), neueste Änderung pro Eintrag gewinnt
+- `js/koppeln.js`, `google-skript/Code.gs` – dauerhafte Google-Anmeldung im Browser über ein eigenes Google-Skript (Secret nur in dessen Skripteigenschaften)
 - `js/tracker.js` – Tracker: Tagesseite und Monatsseite (Bereich `tag`, ein Eintrag pro Datum)
 - `js/todos.js` – To-dos: Listen, Aktiv/Irgendwann, Priorität, Fälligkeit, Erinnerung (Hinweis oben in der App), Wiederholung, Teilschritte (Bereiche `todo`, `todoliste`, `todometa`)
 - `js/listen.js` – Einstellungen zu den To-do-Listen: Einteilung an/aus, bis zu zwei eigene Listen neben Einkauf (Bereich `todometa`, ID `listen`)

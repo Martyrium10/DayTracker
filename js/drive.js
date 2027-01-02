@@ -1,7 +1,8 @@
 // Google Drive, versteckter App-Ordner (appDataFolder). Nur dieser Ordner ist
 // für DayTracker sichtbar; andere Drive-Dateien bleiben unberührt.
 
-import { GOOGLE_CLIENT_ID } from './config.js';
+import { GOOGLE_CLIENT_ID, GOOGLE_SCRIPT_URL } from './config.js';
+import { log } from './synclog.js';
 import { isApp, plugin } from './native.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -10,6 +11,8 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const TOKEN_KEY = 'dt_driveToken';
 // Konto der letzten Anmeldung, nur auf diesem Gerät: Google fragt dann nicht jedes Mal nach dem Konto.
 const HINT_KEY = 'dt_driveHint';
+const DEVICE_KEY = 'dt_googleGeraet'; // gekoppelt: { key, cal } (siehe unten „Dauerhafte Anmeldung“)
+const COUPLE_KEY = 'dt_koppeln'; // laufendes Koppeln: { state, t }
 
 let gisLoaded = null;
 let tokenClient = null;
@@ -158,9 +161,21 @@ let silentError = '';
 /** Warum trySilent() zuletzt scheiterte (ohne Mailadressen), fürs Protokoll. */
 export const lastSilentError = () => silentError;
 
-/** Nur in der App: abgelaufenes Token ohne Fenster erneuern. true = geklappt. */
-export async function trySilent() {
+let silentNet = false;
+/** Scheiterte trySilent() nur an der Verbindung? Dann später nochmal statt neu anmelden. */
+export const silentRetry = () => silentNet;
+
+let silent = null;
+/** Abgelaufenes Token ohne Fenster erneuern (Handy-App oder gekoppelter Browser). true = geklappt. */
+export function trySilent() {
+  silent ||= doSilent().finally(() => (silent = null));
+  return silent;
+}
+
+async function doSilent() {
   silentError = '';
+  silentNet = false;
+  if (coupled()) return renewFromScript();
   if (!isApp() || !configured()) return false;
   try {
     const p = await socialLogin();
@@ -186,6 +201,121 @@ export async function appSignOut() {
   } catch {
     /* egal */
   }
+}
+
+// ---- Dauerhafte Anmeldung im Browser: Gerät koppeln (wie in Fokus-Tube) ----
+// Einmal zu Google und zurück, dann bewahrt das eigene Google-Skript (google-skript/Code.gs) die dauerhafte
+// Freigabe auf. Dieses Gerät bekommt einen Schlüssel und holt sich damit jede Stunde selbst einen neuen Zugang.
+function device() {
+  try {
+    return JSON.parse(localStorage.getItem(DEVICE_KEY));
+  } catch {
+    return null;
+  }
+}
+export const canCouple = () => !!GOOGLE_SCRIPT_URL && !isApp() && configured();
+export const coupled = () => canCouple() && !!device()?.key;
+/** Erneuert die Kopplung auch den Kalender? (erlaubt und gleiches Google-Konto) */
+export const renewsPartner = () => coupled() && !!device().cal && sharesSignIn();
+
+// Absichtlich ohne Content-Type application/json: Sonst lehnt der Browser die Anfrage an Google Apps Script ab.
+async function askScript(body) {
+  const res = await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(20e3) });
+  return res.json();
+}
+
+function useAccess(r) {
+  saveToken(r.token, r.sekunden);
+  if (renewsPartner()) partner.save(r.token, r.sekunden);
+}
+
+async function renewFromScript() {
+  let r;
+  try {
+    r = await askScript({ aktion: 'zugang', schluessel: device().key });
+  } catch {
+    silentNet = true;
+    silentError = navigator.onLine ? 'Google-Skript nicht erreichbar' : 'kein Internet';
+    return false;
+  }
+  if (r.token) {
+    useAccess(r);
+    log('Anmeldung', 'Kopplung', true, 'ohne Klick erneuert');
+    return true;
+  }
+  if (r.fehler === 'neu-koppeln') {
+    localStorage.removeItem(DEVICE_KEY);
+    silentError = 'Kopplung abgelaufen, bitte neu koppeln';
+  } else silentError = `Google-Skript: ${r.grund || r.fehler}`;
+  log('Anmeldung', 'Kopplung', false, silentError);
+  return false;
+}
+
+// Muss genau so im Google-Cloud-Projekt unter „Autorisierte Weiterleitungs-URIs“ stehen.
+const returnUrl = () => (location.hostname === 'martyrium10.github.io' ? 'https://martyrium10.github.io/daytracker/' : `${location.origin}/`);
+
+/** Zu Google wechseln; danach geht es in takeReturn() weiter. */
+export function startCoupling() {
+  const state = crypto.randomUUID();
+  localStorage.setItem(COUPLE_KEY, JSON.stringify({ state, t: Date.now() }));
+  const hint = localStorage.getItem(HINT_KEY);
+  location.href = `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID,
+    redirect_uri: returnUrl(),
+    response_type: 'code',
+    scope: [SCOPE, partner?.scope].filter(Boolean).join(' '),
+    access_type: 'offline', // Freigabe, die nicht nach einer Stunde endet
+    prompt: 'consent',
+    state,
+    ...(hint ? { login_hint: hint } : {}),
+  })}`;
+}
+
+/** Beim Start: Kommen wir vom Koppeln zurück? Nimmt den Code gleich aus der Adresse. Ergebnis { code, error } oder null. */
+export function takeReturn() {
+  const q = new URLSearchParams(location.search);
+  let begun = null;
+  try {
+    begun = JSON.parse(localStorage.getItem(COUPLE_KEY));
+  } catch {
+    /* wie nicht begonnen */
+  }
+  if (!q.get('state') || !begun) return null;
+  localStorage.removeItem(COUPLE_KEY);
+  history.replaceState(null, '', `${location.pathname}#einstellungen/sync`);
+  const valid = begun.state === q.get('state') && Date.now() - begun.t < 10 * 60e3;
+  return valid && q.get('code') ? { code: q.get('code') } : { error: 'Koppeln abgebrochen.' };
+}
+
+const sameAccount = (a, b) => [a, b].map((x) => x.toLowerCase().replace('@googlemail.com', '@gmail.com')).every((x, i, l) => x === l[0]);
+
+/** Koppeln abschließen. Wirft mit verständlicher Meldung. */
+export async function finishCoupling({ code, error }) {
+  if (error) throw new Error(error);
+  let r;
+  try {
+    r = await askScript({ aktion: 'koppeln', code, zurueck: returnUrl() });
+  } catch {
+    throw new Error('Das Google-Skript war nicht erreichbar.');
+  }
+  if (r.fehler === 'falsches-konto') throw new Error('Koppeln geht nur mit dem Google-Konto, in dem das Skript liegt.');
+  if (!r.token) throw new Error(`Koppeln hat nicht geklappt: ${r.grund || r.fehler}`);
+  const hint = localStorage.getItem(HINT_KEY);
+  if (hint && !sameAccount(hint, r.konto)) {
+    askScript({ aktion: 'trennen', schluessel: r.schluessel }).catch(() => {});
+    throw new Error('Das ist ein anderes Google-Konto als das, mit dem Tagwerk hier abgleicht.');
+  }
+  localStorage.setItem(HINT_KEY, r.konto);
+  localStorage.setItem(DEVICE_KEY, JSON.stringify({ key: r.schluessel, cal: !!r.kalender }));
+  navigator.storage?.persist?.(); // der Browser soll den Schlüssel nicht aufräumen
+  useAccess(r);
+  log('Anmeldung', 'Kopplung', true, 'Gerät gekoppelt');
+}
+
+export function uncouple() {
+  const d = device();
+  localStorage.removeItem(DEVICE_KEY);
+  if (d?.key && canCouple()) askScript({ aktion: 'trennen', schluessel: d.key }).catch(() => {});
 }
 
 export class AuthError extends Error {}

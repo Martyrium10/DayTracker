@@ -24,6 +24,7 @@ import * as sync from './sync.js';
 import { syncAll, signInInfo, expireSignIn, onOverall } from './autosync.js';
 import { autoOn, setAuto } from './auto.js';
 import { entries, LOG_EVENT } from './synclog.js';
+import { coupleCard } from './koppeln.js';
 import { checks, clearChecks, report, CHECK_EVENT } from './pruefliste.js';
 import { APP_VERSION } from './config.js';
 import * as notify from './notify.js';
@@ -83,7 +84,7 @@ function settingCards(id, onLock) {
     case 'hinweise':
       return [isApp() ? notifyCard() : null, eveningCard(), isApp() ? photoRemindCard() : null, isApp() ? ongoingCard() : null];
     case 'sync':
-      return [autoCard(), syncCard(), calendarCard(), checkCard(), logCard(), isApp() ? null : importCard(), altImportCard()];
+      return [autoCard(), coupleCard(), syncCard(), calendarCard(), checkCard(), logCard(), isApp() ? null : importCard(), altImportCard()];
     case 'sicherheit':
       return [passwordCard(), deviceCard(onLock)];
     case 'sonstiges':
@@ -184,6 +185,8 @@ function autoCard() {
       ? `Aus: Tagwerk gleicht nur ab, wenn du oben auf den Knopf klickst${isApp() ? '. Termine kommen weiter direkt aus dem Handy-Kalender' : '; das gilt auch für Google-Termine'}. Neue Einträge bleiben bis dahin nur auf diesem Gerät. Gilt pro Gerät.`
       : isApp()
         ? 'Gleicht beim Öffnen und nach Änderungen ab und meldet sich bei Google selbst wieder an. Gilt pro Gerät.'
+        : signInInfo().coupled
+          ? 'Gleicht beim Öffnen, nach Änderungen und alle 15 Minuten ab, Termine alle 5 Minuten. Die Google-Anmeldung erneuert sich selbst. Gilt pro Gerät.'
         : 'Gleicht beim Öffnen, nach Änderungen und alle 15 Minuten ab, Termine alle 5 Minuten. Die Google-Anmeldung gilt im Browser nur eine Stunde; danach geht beim nächsten Klick kurz ein Google-Fenster auf. Sind Pop-ups für diese Seite erlaubt, geht es beim Öffnen auch ohne Klick. Gilt pro Gerät.';
   };
   auto.onchange = () => {
@@ -196,7 +199,7 @@ function autoCard() {
   const testBox = h('div', {}, h('div', { class: 'row' }, test),
     h('p', { class: 'small muted' }, isApp()
       ? 'Zum Testen: App danach schließen und neu öffnen, sie muss sich selbst wieder anmelden.'
-      : 'Zum Testen: tut so, als wäre die Stunde um. Mit Automatik holt der nächste Klick die Anmeldung zurück.'));
+      : 'Zum Testen: tut so, als wäre die Stunde um. Mit Automatik holt der nächste Klick die Anmeldung zurück, ein gekoppeltes Gerät schafft es allein.'));
   const clock = (ts) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   const fillInfo = () => {
     const s = signInInfo();
@@ -204,13 +207,14 @@ function autoCard() {
     info.textContent = 'Google-Anmeldung: ' + (s.until ? `gültig bis ${clock(s.until)}`
       : s.pausedUntil ? `abgelaufen, pausiert bis ${clock(s.pausedUntil)} (Google-Fenster geschlossen). Der Knopf oben geht sofort.`
       : !autoOn() ? 'abgelaufen, der Knopf oben meldet wieder an'
-      : isApp() ? 'abgelaufen, erneuert sich beim nächsten Abgleich' : 'abgelaufen, der nächste Klick meldet wieder an');
+      : isApp() || s.coupled ? 'abgelaufen, erneuert sich beim nächsten Abgleich' : 'abgelaufen, der nächste Klick meldet wieder an');
   };
   fillInfo();
   let shown = false;
   const unsub = onOverall(() => {
     if (!card.isConnected && shown) return unsub();
     shown ||= card.isConnected;
+    fill();
     fillInfo();
   });
   const card = h('div', { class: 'card', id: 'auto-card' },
