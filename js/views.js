@@ -234,7 +234,7 @@ function checkCard() {
   };
   const card = h('div', { class: 'card', id: 'check-card' },
     h('h3', {}, 'Anmeldung prüfen'),
-    h('p', { class: 'small muted' }, 'Situationen auf diesem Gerät. Hakt sich im Alltag von selbst ab: ✓ ohne Klick, ◐ erst nach einem Klick, ✗ nicht innerhalb einer Minute. Zählt nur mit eingeschalteter Automatik.'),
+    h('p', { class: 'small muted' }, 'Situationen auf diesem Gerät. Hakt sich im Alltag von selbst ab: ✓ ohne Klick, ~ erst nach einem Klick, ✗ nicht innerhalb einer Minute. Zählt nur mit eingeschalteter Automatik.'),
     list,
     h('div', { class: 'row' }, copy, h('button', { class: 'btn small', type: 'button', id: 'check-clear', onclick: clearChecks }, 'Liste und Protokoll leeren')),
     h('p', { class: 'small muted' }, 'Der Bericht enthält auch das Protokoll, aber keine Konten, Schlüssel oder Inhalte.'));

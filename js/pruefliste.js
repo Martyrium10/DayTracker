@@ -176,7 +176,7 @@ export function checks() {
     const counts = [s.gut && `${s.gut}× gut`, s.klick && `${s.klick}× mit Klick`, s.schlecht && `${s.schlecht}× nicht`].filter(Boolean).join(', ');
     const now = s.kind === 'schlecht' ? `${when(s.t)}: ${s.text}` : `${when(s.t)}, ${duration(s.sec)}${s.kind === 'klick' ? ', aber erst nach einem Klick' : ''}`;
     const before = s.kind !== 'schlecht' && s.badAt ? ` (zuletzt nicht: ${when(s.badAt)}, ${s.badText})` : '';
-    return { id, title, goal, kind: s.kind, mark: { gut: '✓', klick: '◐', schlecht: '✗' }[s.kind], text: `${now} · ${counts}${before}` };
+    return { id, title, goal, kind: s.kind, mark: { gut: '✓', klick: '~', schlecht: '✗' }[s.kind], text: `${now} · ${counts}${before}` };
   });
 }
 
